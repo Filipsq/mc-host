@@ -8,8 +8,17 @@ import { adminOnline } from "./presence";
 /** How long the bot stays quiet in a chat an admin answered, it handed over, or the user asked a person in. */
 export const BOT_PAUSE_MS = 24 * 60 * 60_000;
 
-/** OpenBot's webhook address and signing secret are in deploy/.env. */
-export const botConfigured = () => !!process.env.OPENBOT_WEBHOOK_URL && !!process.env.OPENBOT_WEBHOOK_SECRET;
+/**
+ * Who answers: "claude" (built in, SUPPORT_BOT=claude and ANTHROPIC_API_KEY in deploy/.env)
+ * or "openbot" (OPENBOT_WEBHOOK_URL and OPENBOT_WEBHOOK_SECRET in deploy/.env).
+ */
+export function botProvider(): "claude" | "openbot" | null {
+  if (process.env.SUPPORT_BOT === "claude" && process.env.ANTHROPIC_API_KEY) return "claude";
+  if (process.env.OPENBOT_WEBHOOK_URL && process.env.OPENBOT_WEBHOOK_SECRET) return "openbot";
+  return null;
+}
+
+export const botConfigured = () => botProvider() !== null;
 
 export type BotSwitches = { whenOnline: boolean; whenOffline: boolean };
 

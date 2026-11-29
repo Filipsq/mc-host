@@ -7,7 +7,8 @@ import { chatContextText } from "./claudeContext";
 import { SUPPORT_KNOWLEDGE } from "./supportKnowledge";
 import { screenPicture, SUPPORT_SCREENS, takeScreenMarker } from "./supportScreens";
 import { IMAGE_MAX_BYTES, imageType, MAX_LENGTH, notify } from "./support";
-import { botActive, BOT_PAUSE_MS } from "./supportBotState";
+import { botActive, botProvider, BOT_PAUSE_MS } from "./supportBotState";
+import { askClaude } from "./supportBotClaude";
 
 // The support bot (Fiq asked 2026-11-17): OpenBot answers simple questions in the
 // Help chat and hands the rest to the admins.
@@ -40,7 +41,8 @@ const STYLE =
   "Pisz na luzie, po koleżeńsku, jak gracz do gracza: na Ty, krótko (2-5 zdań), bez urzędowych formułek, emoji z umiarem. " +
   "Gdy klient pyta, gdzie coś jest w panelu, dołącz gotowy zrzut z listy screenshots: wpisz jego key w pole screenshot. Nie rób własnych zrzutów.";
 
-const secret = () => process.env.OPENBOT_WEBHOOK_SECRET ?? "";
+// Reply tokens are signed with the OpenBot secret, or the site's own when only the built-in bot runs.
+const secret = () => process.env.OPENBOT_WEBHOOK_SECRET || process.env.AUTH_SECRET || "";
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
 const hmac = (key: string, data: string) => createHmac("sha256", key).update(data).digest();
@@ -99,6 +101,20 @@ export async function askBot(userId: string, messageId: string) {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CONTEXT_WAIT_MS));
   const full = ((await Promise.race([chatContextText(userId).catch(() => null), timeout])) ?? "").split(message.chat.user.email).join("(adres ukryty)");
   const context = lastBytes(full, CONTEXT_MAX_BYTES);
+  if (botProvider() === "claude") {
+    // The built-in bot (Fiq 2026-11-29: OpenBot's relay kept answering 503): the site asks Claude itself.
+    const answer = await askClaude({ language: message.chat.user.locale, customerMessage: message.body || "", sentPicture: !!message.image, sentConsole: !!message.log, context }, userId);
+    if (!answer) {
+      await handOver(userId, null, "failed");
+      return;
+    }
+    const result = await applyBotReply(userId, new Date(now), answer.text, answer.escalate, undefined, answer.screenshot ?? undefined);
+    if (!result.ok) {
+      console.error(`[support-bot] chat ${userId}: built-in answer refused (${result.error})`);
+      if (result.error !== "notWaiting") await handOver(userId, null, "failed");
+    }
+    return;
+  }
   const body = JSON.stringify({
     type: "support.message",
     occurredAt: new Date(now).toISOString(),
@@ -261,8 +277,19 @@ export async function handleBotReply(
 ): Promise<BotReplyResult> {
   const checked = checkReplyToken(token);
   if (!checked) return { ok: false, error: "badToken", status: 401 };
-  const { userId, askedAt } = checked;
-  console.log(`[support-bot] chat ${userId}: OpenBot answered after ${((Date.now() - askedAt.getTime()) / 1000).toFixed(1)} s${escalate ? " (handed over)" : ""}`);
+  return applyBotReply(checked.userId, checked.askedAt, text, escalate, image, screenshot);
+}
+
+/** The bot's answer to the question asked at `askedAt`, from OpenBot or the built-in bot. */
+export async function applyBotReply(
+  userId: string,
+  askedAt: Date,
+  text: string,
+  escalate: boolean,
+  image?: string,
+  screenshot?: string,
+): Promise<BotReplyResult> {
+  console.log(`[support-bot] chat ${userId}: bot answered after ${((Date.now() - askedAt.getTime()) / 1000).toFixed(1)} s${escalate ? " (handed over)" : ""}`);
   // A ready screenshot named in the "screenshot" field or as [zrzut:key] in the text.
   const marked = takeScreenMarker(text.replace(/\r\n?/g, "\n"));
   const body = marked.text;

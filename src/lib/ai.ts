@@ -38,6 +38,14 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },
 };
 
+/** Estimated USD cost of a call from its usage, by list prices. */
+export function estimateCostUsd(model: string, u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
+  const price = PRICES[model] ?? PRICES["claude-opus-5-5"];
+  const cacheRead = u.cache_read_input_tokens ?? 0;
+  const cacheWrite = u.cache_creation_input_tokens ?? 0;
+  return (u.input_tokens * price.input + cacheRead * price.input * 0.1 + cacheWrite * price.input * 1.25 + u.output_tokens * price.output) / 1_000_000;
+}
+
 const PLUGIN_NOTES: Record<KnownPlugin, string> = {
   essentialsx: "/home, /tpa, /spawn, kits and a simple economy (/balance, /pay)",
   luckperms: "ranks and permissions",
