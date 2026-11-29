@@ -6,6 +6,7 @@ import { getServerFor } from "@/lib/access";
 import { db } from "@/lib/db";
 import { javaHost } from "@/lib/servers";
 import { LINKS_MAX, canLink, linkName } from "@/lib/links";
+import { canHubLink, parsePeers } from "@/lib/hubLink";
 import LinksForm from "./LinksForm";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> };
@@ -23,6 +24,10 @@ export default async function LinksPage({ params, searchParams }: Props) {
     orderBy: { createdAt: "asc" },
   });
   const linked = server.linkGroup ? others.filter((o) => o.linkGroup === server.linkGroup) : [];
+  // Paper servers also get /serwer, /lobby and logins that carry over (mchosting-link).
+  const peers = canHubLink(server) && server.hubLinkPrivateKey ? parsePeers(server.linkPeers) : [];
+  const plugin = peers.length > 0;
+  const lobbyName = linked.find((l) => l.id === server.linkLobby && peers.some((p) => p.id === l.id))?.name;
 
   return (
     <div className="wide-form stack">
@@ -37,6 +42,8 @@ export default async function LinksPage({ params, searchParams }: Props) {
       ) : (
         <LinksForm
           serverId={server.id}
+          selfName={server.name}
+          lobby={server.linkLobby}
           servers={others.map((o) => ({
             id: o.id,
             name: o.name,
@@ -60,6 +67,25 @@ export default async function LinksPage({ params, searchParams }: Props) {
               </li>
             ))}
           </ul>
+          {plugin && (
+            <>
+              <p>{t.pluginText}</p>
+              <ul className="stack-tight">
+                {peers.map((p) => (
+                  <li key={p.id}>
+                    <code>/serwer {p.name}</code>
+                  </li>
+                ))}
+                {lobbyName && (
+                  <li>
+                    <code>/lobby</code> {format(t.goesTo, { name: lobbyName })}
+                  </li>
+                )}
+              </ul>
+              <p className="muted small">{t.authMeText}</p>
+            </>
+          )}
+          {!plugin && server.linkGroup && <p className="muted small">{t.pluginPaperOnly}</p>}
         </section>
       )}
       <section className="card stack">

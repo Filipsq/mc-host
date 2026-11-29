@@ -2617,6 +2617,13 @@ const en: Messages = {
     failed: "Couldn't save. Try again in a moment.",
     tooOld: "Moving between servers works on Minecraft 1.20.5 and newer. Change the server's version in Settings to link it.",
     noOthers: "This is your only Java server. Buy or create another one, then come back here to link them.",
+    lobbyPick: "Which server is the lobby?",
+    lobbyHint: "On servers with plugins (Paper), players type /lobby to go to the server you pick.",
+    lobbyNone: "No lobby",
+    pluginText: "On servers with plugins (Paper 1.20.6 and newer) these commands work too:",
+    authMeText:
+      "With AuthMe a player types their password on one server only and is logged in after moving to the other. Someone who already has a separate account with that name on the other server types its password there once, then never again. A new player gets an account there at once.",
+    pluginPaperOnly: "/serwer, /lobby and the shared AuthMe login work on Paper servers from version 1.20.6 (both servers).",
     howTitle: "How do players move?",
     howText: "When players join they see the linked servers' names in chat and just click one. They can also type:",
     goesTo: "goes to {name}",
@@ -2625,7 +2632,7 @@ const en: Messages = {
       "Each server is paid for separately, as before.",
       "Bedrock players (crossplay) can't move this way; they join the other server from the menu.",
       "If the other server is off, players see that it's starting or turned off.",
-      "On a non-premium server (AuthMe) players log in with their password again on the other server.",
+      "With AuthMe players log in once: after /serwer or /lobby they are logged in on the other server (Paper 1.20.6+). Clicking a name in chat or /trigger needs the password again.",
     ],
   },
   xbox: {

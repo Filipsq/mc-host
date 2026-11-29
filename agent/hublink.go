@@ -27,6 +27,46 @@ type hubLink struct {
 	PrivateKey string `json:"privateKey"` // base64 PKCS#8 Ed25519
 	HubHost    string `json:"hubHost"`
 	HubPort    int    `json:"hubPort"`
+	// The plugin also comes for the owner's linked servers alone (links.go); then there's no /hub.
+	NoHub bool `json:"noHub"`
+	// The owner's other linked Paper servers: /serwer, /lobby and AuthMe logins that carry over.
+	Network *hubNetwork `json:"network"`
+}
+
+// hubNetwork is what the plugin needs of the owner's other linked servers; this one is never in it.
+type hubNetwork struct {
+	Lobby   string    `json:"lobby"` // a server's id from Servers, or empty for no /lobby
+	Servers []hubPeer `json:"servers"`
+}
+
+type hubPeer struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"` // what players type after /serwer
+	Host      string `json:"host"`
+	Port      int    `json:"port"`
+	PublicKey string `json:"publicKey"` // base64 SPKI Ed25519: login tickets it signs are trusted here
+}
+
+func (n *hubNetwork) valid(self string) error {
+	if n == nil {
+		return nil
+	}
+	if len(n.Servers) > linksMax {
+		return fmt.Errorf("hubLink: at most %d servers", linksMax)
+	}
+	lobby := n.Lobby == ""
+	for _, p := range n.Servers {
+		key, err := base64.StdEncoding.DecodeString(p.PublicKey)
+		if !validHubServerID.MatchString(p.ID) || p.ID == self || !validLinkName.MatchString(p.Name) || !validHost.MatchString(p.Host) ||
+			p.Port < 1 || p.Port > 65535 || err != nil || len(key) < 32 || len(key) > 128 {
+			return fmt.Errorf("hubLink: invalid server %q", p.Name)
+		}
+		lobby = lobby || p.ID == n.Lobby
+	}
+	if !lobby {
+		return errors.New("hubLink: the lobby is not one of the servers")
+	}
+	return nil
 }
 
 var validHubServerID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -55,22 +95,35 @@ func (l *hubLink) valid() error {
 	case l.HubPort < 1 || l.HubPort > 65535:
 		return errors.New("hubLink: invalid hubPort")
 	}
-	return nil
+	return l.Network.valid(l.ServerID)
 }
 
 // hubLinkYAML is the plugin's config.yml. Every value was checked by valid, so none needs quoting rules beyond single quotes.
 func hubLinkYAML(l *hubLink) string {
-	return strings.Join([]string{
+	lines := []string{
 		"# Ustawia panel mchosting.pl przy każdym starcie serwera; zmiany wpisane tutaj znikną.",
 		"# Połączenie z hubem włączasz i wyłączasz w panelu: Ustawienia serwera.",
+		"# Inne serwery właściciela (/serwer, /lobby): w panelu Połączone serwery.",
 		"hub:",
+		fmt.Sprintf("  command: %v", !l.NoHub),
 		fmt.Sprintf("  host: '%s'", l.HubHost),
 		fmt.Sprintf("  port: %d", l.HubPort),
 		fmt.Sprintf("server-id: '%s'", l.ServerID),
 		fmt.Sprintf("private-key: '%s'", l.PrivateKey),
 		"cooldown-seconds: 3",
-		"",
-	}, "\n")
+	}
+	if n := l.Network; n != nil && len(n.Servers) > 0 {
+		lines = append(lines, "network:", fmt.Sprintf("  lobby: '%s'", n.Lobby), "  servers:")
+		for _, p := range n.Servers {
+			lines = append(lines,
+				fmt.Sprintf("    - id: '%s'", p.ID),
+				fmt.Sprintf("      name: '%s'", p.Name),
+				fmt.Sprintf("      host: '%s'", p.Host),
+				fmt.Sprintf("      port: %d", p.Port),
+				fmt.Sprintf("      public-key: '%s'", p.PublicKey))
+		}
+	}
+	return strings.Join(append(lines, ""), "\n")
 }
 
 // prepareHubLink writes the plugin's config for a server with the link, or takes the plugin

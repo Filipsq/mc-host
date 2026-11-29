@@ -35,7 +35,7 @@ MENU SERWERA W PANELU (po lewej, na telefonie na dole "Więcej"; Ctrl+K = wyszuk
 - Addony (Bedrock): wgrywanie .mcaddon / .mcpack.
 - Paczka tekstur (Java): link do resource packa.
 - Czat głosowy: Simple Voice Chat, port pokazany na karcie. Mapa: BlueMap.
-- Połączone serwery: przejście między dwoma serwerami klienta komendą /rg.
+- Połączone serwery (menu serwera > Połączone serwery): przejście między serwerami klienta przez kliknięcie nazwy w czacie albo /trigger <nazwa>; na Paper 1.20.6+ także /serwer <nazwa> i /lobby (lobby wybiera właściciel), a z AuthMe gracz loguje się raz (kto ma już osobne konto na drugim serwerze, wpisuje tam hasło jeden raz).
 - Dostęp znajomych: zaproszenie po e-mailu, wybór uprawnień.
 - Płatności / Ulepsz plan / Dodatki.
 - Usunięcie serwera: Ustawienia > na dole "Usuń serwer". Nie da się tego cofnąć: znika świat razem z kopiami zapasowymi, więc kto chce go zachować, niech najpierw pobierze świat (Światy).

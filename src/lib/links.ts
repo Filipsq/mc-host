@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Server } from "@prisma/client";
 import { db } from "./db";
 import { applyToHost, javaHost } from "./servers";
+import { canHubLink, hubLinkKeys, peerEntry } from "./hubLink";
 
 // Linked servers: an owner's Java servers that players move between in the
 // game, without a proxy. Minecraft 1.20.5 added the transfer command, which
@@ -10,6 +11,11 @@ import { applyToHost, javaHost } from "./servers";
 // /trigger <name> (or click the name in chat) to go there. Each server keeps
 // its own world, inventory, plugins and payment; players land on the other
 // one as if they had typed its address.
+//
+// Paper servers (1.20.6+) in a group also get the mchosting-link plugin (src/lib/hubLink.ts,
+// Filipsq/mc-server module link): /serwer <name>, /lobby to the server the owner picked as the
+// group's lobby, and AuthMe logins that carry over with a signed ticket, so players type their
+// password once. Each such server has its own key pair; linkPeers holds the others' public keys.
 
 /** Most servers in one group. */
 export const LINKS_MAX = 6;
@@ -39,8 +45,8 @@ export function linkEntries(others: Pick<Server, "subdomain">[]) {
  * leave behind, are updated too, and every server whose list changed is rebuilt
  * (a running one restarts). Returns how many servers were rebuilt.
  */
-export async function setLinks(ownerId: string, serverId: string, otherIds: string[]) {
-  const owned = await db.server.findMany({ where: { ownerId } });
+export async function setLinks(ownerId: string, serverId: string, otherIds: string[], lobbyId?: string | null) {
+  let owned = await db.server.findMany({ where: { ownerId } });
   const self = owned.find((s) => s.id === serverId);
   if (!self || !canLink(self)) throw new Error("server can't be linked");
   const picked = owned.filter((s) => s.id !== serverId && otherIds.includes(s.id) && canLink(s)).slice(0, LINKS_MAX - 1);
@@ -60,13 +66,32 @@ export async function setLinks(ownerId: string, serverId: string, otherIds: stri
     if (left.length === 1) members.set(left[0].id, null);
   }
 
+  // Paper members need a key pair before the others can list them; made once and kept.
+  const keyless = owned.filter((s) => members.get(s.id) && canHubLink(s) && !s.hubLinkPrivateKey);
+  if (keyless.length) {
+    await Promise.all(keyless.map((s) => db.server.update({ where: { id: s.id }, data: hubLinkKeys() })));
+    owned = await db.server.findMany({ where: { ownerId } });
+  }
+  // The lobby is kept when the page didn't say (a server deleted from the group), and only if it stays in.
+  const lobbyFor = (g: string | null) => {
+    if (!g) return null;
+    const pick = lobbyId === undefined ? (owned.find((s) => members.get(s.id) === g)?.linkLobby ?? null) : lobbyId;
+    return pick && members.get(pick) === g ? pick : null;
+  };
+
   let rebuilt = 0;
   for (const s of owned) {
     const g = members.get(s.id) ?? null;
-    const links = g ? linkEntries(owned.filter((o) => o.id !== s.id && members.get(o.id) === g)) : [];
-    const changed = links.join("\n") !== s.links.join("\n");
+    const mates = g ? owned.filter((o) => o.id !== s.id && members.get(o.id) === g) : [];
+    const links = linkEntries(mates);
+    const linkPeers = mates
+      .filter((o) => o.subdomain && canHubLink(o) && o.hubLinkPublicKey)
+      .map((o) => peerEntry({ id: o.id, name: linkName(o), host: javaHost(o), publicKey: o.hubLinkPublicKey! }));
+    const linkLobby = lobbyFor(g);
+    const changed =
+      links.join("\n") !== s.links.join("\n") || linkPeers.join("\n") !== s.linkPeers.join("\n") || linkLobby !== s.linkLobby;
     if (g === s.linkGroup && !changed) continue;
-    const updated = await db.server.update({ where: { id: s.id }, data: { linkGroup: g, links } });
+    const updated = await db.server.update({ where: { id: s.id }, data: { linkGroup: g, links, linkPeers, linkLobby } });
     if (!changed) continue;
     try {
       await applyToHost(updated);
