@@ -604,6 +604,10 @@ const pl = {
           title: "Plugin nie pasuje do wersji serwera",
           fix: "Ten plugin jest zrobiony na inną wersję Minecrafta i się nie włączył. Jeśli wgrałeś go sam w Plikach, pobierz jego wersję na Minecrafta Twojego serwera albo usuń go z folderu plugins. Pluginy dodane w zakładce Pluginy pobieramy na właściwą wersję same.",
         },
+        alphaOnly: {
+          title: "Mod jest tylko w wersji alpha",
+          fix: "Któryś mod (albo mod, którego potrzebuje inny mod) ma tylko wersje alpha, czyli wczesne, testowe wydania. Serwer instaluje domyślnie tylko wersje beta i pełne, więc się nie uruchomił. Możesz włączyć mody alpha dla tego serwera w Ustawieniach (na własną odpowiedzialność) albo usunąć ten mod w Modach.",
+        },
         overloaded: {
           title: "Serwer nie nadąża",
           fix: "Serwer chwilowo się przycina. Pomaga mniej pluginów lub modów, mniejsza liczba graczy naraz albo większy plan. Jedna taka linia przy starcie to nic złego.",
@@ -762,6 +766,22 @@ const pl = {
       upgrade: "Zobacz plany",
       suspendedNote: "Serwer jest zawieszony, ale nadal możesz pobrać jego kopie.",
       unavailable: "Nie udało się wczytać kopii. Odśwież stronę za chwilę.",
+    },
+    alphaMods: {
+      title: "Mod w wersji alpha",
+      addTitle: "Ten mod potrzebuje wersji alpha",
+      crashTitle: "Serwer nie wstał: mod jest tylko w wersji alpha",
+      text: "{mods} ma tylko wersje alpha, czyli wczesne, testowe wydania. Mogą mieć błędy, zawieszać serwer albo psuć świat.",
+      crashText: "Domyślnie serwer instaluje tylko wersje beta i pełne, dlatego się nie uruchomił. {mods} ma tylko wersje alpha, czyli wczesne, testowe wydania. Mogą mieć błędy, zawieszać serwer albo psuć świat.",
+      risk: "Jeśli się zgodzisz, ten serwer będzie pobierał mody także w wersji alpha. Robisz to na własną odpowiedzialność. Przed włączeniem warto zrobić kopię zapasową świata. Wyłączysz to w każdej chwili w Ustawieniach.",
+      someMod: "Któryś mod",
+      yesAdd: "Tak, włączam mody alpha i dodaję",
+      yesStart: "Tak, włączam mody alpha i uruchamiam",
+      noAdd: "Nie, nie dodawaj",
+      noCrash: "Nie, usunę ten mod",
+      working: "Włączam…",
+      failed: "Nie udało się. Spróbuj jeszcze raz za chwilę.",
+      close: "Zamknij",
     },
     queue: {
       title: "Czekasz w kolejce.",
@@ -938,6 +958,8 @@ const pl = {
     hubLinkHint:
       "Gracze wpisują /hub i trafiają do huba sieci mchosting.pl (minigry, tryby, serwery innych graczy). W hubie wpisują /wroc albo klikają drzwi i wracają tutaj. Dodamy plugin mchosting-link i włączymy przyjmowanie przeniesionych graczy. Działa od Minecrafta 1.20.6, gracze też potrzebują 1.20.6 lub nowszej.",
     hubLinkPaperOnly: "Połączenie z hubem działa na serwerach bez modów od wersji 1.20.6.",
+    alphaMods: "Mody w wersji alpha (na własną odpowiedzialność)",
+    alphaModsHint: "Serwer pobiera też wczesne, testowe wersje modów. Potrzebne, gdy mod albo mod, którego on potrzebuje, ma tylko wersje alpha. Takie wersje mogą mieć błędy i psuć świat. Wyłączone: tylko wersje beta i pełne.",
     restartNote: "Ustawienia zaczną działać po ponownym uruchomieniu. Włączony serwer uruchomimy ponownie od razu, a wyłączony zastosuje je przy następnym starcie.",
     save: "Zapisz ustawienia",
     saving: "Zapisywanie...",

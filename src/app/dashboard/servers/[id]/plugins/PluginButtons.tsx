@@ -5,6 +5,7 @@ import { Check, Plus, RotateCw, Trash2 } from "lucide-react";
 import { addCurseforgeLinkAction, addPluginAction, addSiteLinkAction, addPluginSetAction, addWorkshopModAction, applyPluginsAction, removePluginAction, setPluginVersionAction, type PluginResult } from "./actions";
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
+import AlphaModsDialog, { type AlphaT } from "../AlphaModsDialog";
 
 type T = Messages["plugins"];
 
@@ -25,14 +26,37 @@ function Message({ message }: { message: { text: string; error: boolean } | null
   return message && <span className={message.error ? "error small" : "muted small"}>{message.text}</span>;
 }
 
-export function AddPluginButton({ id, pluginId, added, t }: { id: string; pluginId: string; added: boolean; t: T }) {
+/**
+ * Adds a plugin or mod. A mod that needs alpha builds (itself or a library it needs) asks
+ * first, in a window, whether to allow alpha mods on this server (`alphaT` has its words).
+ */
+export function AddPluginButton({ id, pluginId, added, t, alphaT }: { id: string; pluginId: string; added: boolean; t: T; alphaT?: AlphaT }) {
   const { pending, message, save } = useSave(t);
+  const [alpha, setAlpha] = useState<string[] | null>(null);
+  const add = (allowAlpha: boolean) => async () => {
+    const res = await addPluginAction(id, pluginId, allowAlpha);
+    if (res.alpha && alphaT) setAlpha(res.alpha);
+    else setAlpha(null);
+    // Without the window's words, say plainly why it wasn't added.
+    return res.alpha && !alphaT ? { error: "failed" as const } : res;
+  };
   return (
     <span className="plugin-action">
-      <button className="secondary small" disabled={added || pending} onClick={() => save(() => addPluginAction(id, pluginId))}>
+      <button className="secondary small" disabled={added || pending} onClick={() => save(add(false))}>
         {added ? <Check size={15} aria-hidden /> : <Plus size={15} aria-hidden />} {added ? t.added : t.install}
       </button>
-      <Message message={message} />
+      <Message message={alpha ? null : message} />
+      {alphaT && (
+        <AlphaModsDialog
+          open={alpha !== null}
+          when="add"
+          mods={alpha ?? []}
+          pending={pending}
+          onYes={() => save(add(true))}
+          onNo={() => setAlpha(null)}
+          t={alphaT}
+        />
+      )}
     </span>
   );
 }

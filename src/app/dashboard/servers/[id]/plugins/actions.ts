@@ -9,11 +9,12 @@ import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
 import { agentSpec } from "@/lib/servers";
 import { getServerFor } from "@/lib/access";
-import { PAPER_INSTALL_LOADERS, addonBuilds, addonLoaders, getAddon, getPluginInfos, projectsWithoutBuild } from "@/lib/modrinth";
+import { PAPER_INSTALL_LOADERS, addonBuilds, alphaOnlyMods, addonLoaders, getAddon, getPluginInfos, projectsWithoutBuild } from "@/lib/modrinth";
 import { downloadVersion, versionsToCheck } from "@/lib/addonVersions";
 import { curseforgeModId, pinCurseforgeMods } from "@/lib/curseforge";
 import { apiTooNew, downloadSitePlugin, pluginApiVersion, sitePluginFromLink } from "@/lib/sitePlugins";
 import { canChangeFiles } from "@/lib/files";
+import { isModLoader } from "@/lib/modpacks";
 import {
   GAME_MODE_PLUGINS,
   PLUGINS_MAX,
@@ -33,7 +34,14 @@ import { POPULAR_TMOD_MODS, parseWorkshopInput } from "@/lib/terraria";
 import { resolveWorkshopItem } from "@/lib/steam";
 import type { Messages } from "@/i18n/messages";
 
-export type PluginResult = { error?: keyof Messages["plugins"]["errors"]; name?: string; version?: string; pending?: boolean };
+export type PluginResult = {
+  error?: keyof Messages["plugins"]["errors"];
+  name?: string;
+  version?: string;
+  pending?: boolean;
+  /** Not added yet: these mods (the one added or a library it needs) have only alpha builds; the owner is asked first. */
+  alpha?: string[];
+};
 
 /** Of these Modrinth projects, the ones with no build for the Minecraft the server runs (none when that isn't known). */
 async function withoutBuild(server: Server & { type: string }, ids: string[]) {
@@ -52,8 +60,12 @@ async function addonServer(id: string) {
   return server && type ? { ...server, type } : null;
 }
 
-/** Adds a Modrinth plugin or mod (by project ID, as search results give it), or a popular tModLoader mod, to the server. */
-export async function addPluginAction(id: string, projectId: string): Promise<PluginResult> {
+/**
+ * Adds a Modrinth plugin or mod (by project ID, as search results give it), or a popular tModLoader mod, to the server.
+ * A mod that needs alpha builds comes back with `alpha` unless `allowAlpha` (the owner said yes in the window),
+ * which turns alpha mods on for this server.
+ */
+export async function addPluginAction(id: string, projectId: string, allowAlpha = false): Promise<PluginResult> {
   const server = await addonServer(id);
   if (server?.type === "workshop") {
     // One of the popular mods, with the mods it needs.
@@ -79,6 +91,18 @@ export async function addPluginAction(id: string, projectId: string): Promise<Pl
   // Modrinth, so the image wouldn't add it and the server wouldn't start.
   const fabricApi = server.kind === "fabric" && plugin.id !== FABRIC_API && !server.plugins.includes(FABRIC_API) ? [FABRIC_API] : [];
   if (server.plugins.length + 1 + fabricApi.length > PLUGINS_MAX) return { error: "tooMany" };
+  // The image takes betas or better on a mod server: a mod (or a library it needs) with only
+  // alphas would stop the start, so the owner chooses first whether to allow alphas.
+  if (server.type === "mod" && isModLoader(server.kind) && !server.alphaMods) {
+    const versions = await versionsToCheck(server.kind, server.version);
+    const alpha = versions ? await alphaOnlyMods(plugin.id, server.kind, versions) : [];
+    if (alpha.length && !allowAlpha) return { alpha, name: plugin.title };
+    if (alpha.length) {
+      await db.server.update({ where: { id: server.id }, data: { alphaMods: true } });
+      await logServerEvent(server, "settings", `mody alpha wł. (dla: ${alpha.join(", ").slice(0, 80)})`);
+      server.alphaMods = true;
+    }
+  }
   return savePlugins(server, [...server.plugins, plugin.id, ...fabricApi]);
 }
 

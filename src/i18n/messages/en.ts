@@ -605,6 +605,10 @@ const en: Messages = {
           title: "A plugin doesn't fit the server's version",
           fix: "This plugin is made for another Minecraft version and didn't load. If you uploaded it yourself in Files, get its build for your server's Minecraft version or delete it from the plugins folder. Plugins added on the Plugins page are downloaded for the right version by us.",
         },
+        alphaOnly: {
+          title: "A mod only has alpha builds",
+          fix: "A mod (or a mod another mod needs) only has alpha builds, which are early test releases. The server installs only betas and full releases by default, so it didn't start. You can allow alpha mods for this server in Settings (at your own risk) or remove that mod in Mods.",
+        },
         overloaded: {
           title: "The server can't keep up",
           fix: "The server is lagging for a moment. Fewer plugins or mods, fewer players at once or a bigger plan helps. One such line while starting is fine.",
@@ -763,6 +767,22 @@ const en: Messages = {
       upgrade: "See plans",
       suspendedNote: "The server is suspended, but you can still download its backups.",
       unavailable: "Couldn't load backups. Refresh the page in a moment.",
+    },
+    alphaMods: {
+      title: "Alpha mod",
+      addTitle: "This mod needs alpha builds",
+      crashTitle: "The server didn't start: a mod only has alpha builds",
+      text: "{mods} only has alpha builds, which are early test releases. They may have bugs, freeze the server or break the world.",
+      crashText: "By default the server installs only betas and full releases, which is why it didn't start. {mods} only has alpha builds, which are early test releases. They may have bugs, freeze the server or break the world.",
+      risk: "If you agree, this server will download alpha builds of mods too. You do this at your own risk. It's worth making a backup of the world first. You can turn it off any time in Settings.",
+      someMod: "A mod",
+      yesAdd: "Yes, allow alpha mods and add it",
+      yesStart: "Yes, allow alpha mods and start",
+      noAdd: "No, don't add it",
+      noCrash: "No, I'll remove that mod",
+      working: "Turning on…",
+      failed: "That didn't work. Try again in a moment.",
+      close: "Close",
     },
     queue: {
       title: "You're in the queue.",
@@ -939,6 +959,8 @@ const en: Messages = {
     hubLinkHint:
       "Players type /hub and land in the mchosting.pl network's hub (minigames, modes, other players' servers). In the hub they type /wroc or click the door to come back here. We add the mchosting-link plugin and let transferred players in. Works from Minecraft 1.20.6; players need 1.20.6 or newer too.",
     hubLinkPaperOnly: "The hub link works on servers without mods, from version 1.20.6.",
+    alphaMods: "Alpha mods (at your own risk)",
+    alphaModsHint: "The server also downloads early test builds of mods. Needed when a mod, or a mod it needs, only has alpha builds. Those builds may have bugs and break the world. Off: only betas and full releases.",
     restartNote: "Settings apply when the server restarts. A running server restarts right away; a stopped one uses them next time it starts.",
     save: "Save settings",
     saving: "Saving...",

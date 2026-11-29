@@ -160,6 +160,31 @@ func TestNeedsAlpha(t *testing.T) {
 	}
 }
 
+func TestAlphaOnlyName(t *testing.T) {
+	for _, c := range []struct{ line, want string }{
+		{`NoApplicableVersionsException(project=Project(slug=null, id=wJ32u9Oq, title=wJ32u9Oq, projectType=null, serverSide=null), versions=[Version(id=4LSYFidm, projectId=wJ32u9Oq, name=Showbiz 0.5.3-alpha+1.21.1 (Fabric), versionType=alpha)], versionType=VersionTypePref(versionType=beta, prefersBest=false))`, "Showbiz"},
+		{`NoApplicableVersionsException(project=Project(slug=null, id=abcdEFGH, title=x), versions=[Version(id=1, projectId=abcdEFGH, name=v1.0.0-alpha, versionType=alpha)], versionType=VersionTypePref(versionType=beta))`, "abcdEFGH"},
+		{`NoApplicableVersionsException(projectRef=wJ32u9Oq, versions=[Version(versionType=alpha)], versionType=VersionTypePref(versionType=beta))`, "wJ32u9Oq"},
+	} {
+		if got := alphaOnlyName(c.line); got != c.want {
+			t.Errorf("alphaOnlyName = %q, want %q", got, c.want)
+		}
+	}
+}
+
+// Alpha builds only where the owner allowed them in the panel.
+func TestPluginEnvAlphaOnlyWhenAllowed(t *testing.T) {
+	if env := pluginEnv("fabric", "1.21.1", []string{"AAAAAAAA"}, nil, false, false, false); !slices.Contains(env, betaMods) || slices.Contains(env, alphaMods) {
+		t.Errorf("without consent: %v", env)
+	}
+	if env := pluginEnv("fabric", "1.21.1", []string{"AAAAAAAA"}, nil, false, false, true); !slices.Contains(env, alphaMods) || slices.Contains(env, betaMods) {
+		t.Errorf("with consent: %v", env)
+	}
+	if env := pluginEnv("vanilla", "1.21.1", []string{"AAAAAAAA"}, nil, false, false, true); slices.Contains(env, alphaMods) {
+		t.Errorf("plugins on Paper got alphas: %v", env)
+	}
+}
+
 // A free server's container built before free servers were the kernel's first pick is rebuilt with it; a paid one isn't.
 func TestHealEnvMakesFreeServersFirstToGoOnLowMemory(t *testing.T) {
 	for _, free := range []bool{true, false} {

@@ -116,7 +116,7 @@ const signalingPort = "19132/tcp"
 // even empty, because the image removes the plugins and mods it installed
 // that are no longer listed. pins holds the builds the owner picked in the
 // panel (project ID -> Modrinth version ID); those go in as "<id>?:<version>".
-func pluginEnv(kind, version string, plugins []string, pins map[string]string, login, crossplay bool) []string {
+func pluginEnv(kind, version string, plugins []string, pins map[string]string, login, crossplay, alpha bool) []string {
 	var projects []string
 	if base := gameModePlugins[kind]; base != "" {
 		projects = strings.Split(base, ",")
@@ -167,8 +167,14 @@ func pluginEnv(kind, version string, plugins []string, pins map[string]string, l
 		// (MezzConfig, which JEI needs), and with releases only the image stopped
 		// the start ("NoApplicableVersionsException"). Only "beta" itself: the
 		// image's version lookup refuses "alpha+" and then stops every start
-		// (2026-11-03). Plugins on Paper stay on releases.
-		env = append(env, betaMods)
+		// (2026-11-03). Plugins on Paper stay on releases. Alpha builds only
+		// where the owner said yes in the panel (alphaMods): a mod that needs a
+		// library with only alphas then installs, at their own risk.
+		if alpha {
+			env = append(env, alphaMods)
+		} else {
+			env = append(env, betaMods)
+		}
 		// Always set on a mod loader, so the mods removed in the panel leave the server.
 		env = append(env, "CURSEFORGE_FILES="+strings.Join(curseforge, ","))
 	}
@@ -422,6 +428,9 @@ type createRequest struct {
 	OnlineMode *bool `json:"onlineMode"`
 	// Non-premium with the owner's own login plugin or mod: we add no login addon (loginAddon).
 	OwnLogin bool `json:"ownLogin"`
+	// Mod loaders only: the image may install alpha builds of mods, which the
+	// owner agreed to in the panel (a mod needs a library that only has alphas).
+	AlphaMods bool `json:"alphaMods"`
 	// Java on Paper only: Bedrock players (phones, consoles, Windows) join too,
 	// through the Geyser plugin on the server's port over UDP.
 	Crossplay bool `json:"crossplay"`
@@ -1015,7 +1024,7 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 			env = append(env, "TYPE=PAPER", "VERSION="+req.Version)
 		}
 		if req.Kind != "modpack" {
-			env = append(env, fitPluginEnv(&req, image, pluginEnv(req.Kind, req.Version, req.Plugins, req.PluginVersions, req.ourLogin(), req.Crossplay))...)
+			env = append(env, fitPluginEnv(&req, image, pluginEnv(req.Kind, req.Version, req.Plugins, req.PluginVersions, req.ourLogin(), req.Crossplay, req.AlphaMods))...)
 		}
 		// Always set: the image only writes the properties it's given, so going back
 		// from non-premium has to say so.
@@ -1190,7 +1199,15 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 		"restartCount": info.RestartCount,
 	}
 	if info.State.Status != "running" && info.State.Status != "restarting" {
-		resp["stopReason"] = a.stopReason(id, info)
+		reason := a.stopReason(id, info)
+		resp["stopReason"] = reason
+		// The start stopped on a mod with only alpha builds: the panel asks the
+		// owner whether to allow them (alphaMods), and names the mods.
+		if reason == "crashed" && slices.Contains(info.Config.Env, betaMods) {
+			if names := a.lastStartAlphaOnly(r.Context(), id); len(names) > 0 {
+				resp["alphaOnly"] = names
+			}
+		}
 	}
 	if info.State.Health != nil {
 		resp["health"] = info.State.Health.Status // starting, healthy, unhealthy

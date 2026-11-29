@@ -284,7 +284,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                       </span>
                       {p.blocked && <span className="small">{t.siteBlockedNote}</span>}
                     </span>
-                    {!p.blocked && <AddPluginButton id={server.id} pluginId={p.entry} added={server.plugins.includes(p.entry)} t={t} />}
+                    {!p.blocked && <AddPluginButton id={server.id} pluginId={p.entry} added={server.plugins.includes(p.entry)} t={t} alphaT={all.server.alphaMods} />}
                   </li>
                 ))}
               </ul>
@@ -325,7 +325,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                     )}
                   </span>
                 </span>
-                <AddPluginButton id={server.id} pluginId={p.id} added={server.plugins.includes(p.id)} t={t} />
+                <AddPluginButton id={server.id} pluginId={p.id} added={server.plugins.includes(p.id)} t={t} alphaT={all.server.alphaMods} />
               </li>
             ));
             const cfItems = cfList.map((m) => (
@@ -341,7 +341,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                   </span>
                   {m.blocked && <span className="small">{all.mods.cfBlockedNote}</span>}
                 </span>
-                {!m.blocked && <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} />}
+                {!m.blocked && <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} alphaT={all.server.alphaMods} />}
               </li>
             ));
             const items = interleave(mrItems, cfItems);
@@ -493,7 +493,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                   </span>
                 ))}
               </span>
-              <AddPluginButton id={server.id} pluginId={VOICE_CHAT.id} added={server.plugins.includes(VOICE_CHAT.id)} t={t} />
+              <AddPluginButton id={server.id} pluginId={VOICE_CHAT.id} added={server.plugins.includes(VOICE_CHAT.id)} t={t} alphaT={all.server.alphaMods} />
             </li>
           </ul>
           <div className="address-card">
@@ -528,7 +528,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                   </span>
                 ))}
               </span>
-              <AddPluginButton id={server.id} pluginId={BLUEMAP.id} added={server.plugins.includes(BLUEMAP.id)} t={t} />
+              <AddPluginButton id={server.id} pluginId={BLUEMAP.id} added={server.plugins.includes(BLUEMAP.id)} t={t} alphaT={all.server.alphaMods} />
             </li>
           </ul>
           <div className="address-card">

@@ -323,6 +323,7 @@ export function agentSpec(server: Server): CreateServerSpec {
     whitelistPlayers: server.whitelistPlayers,
     onlineMode: server.onlineMode || !canRunNonPremium(server),
     ownLogin: !server.onlineMode && server.ownLogin,
+    alphaMods: server.alphaMods && isModLoader(server.kind),
     crossplay: server.crossplay && canCrossplay(server),
     voiceHost: voiceAddress(server)?.host,
     xbox: xboxOn(server),

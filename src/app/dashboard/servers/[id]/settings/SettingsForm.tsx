@@ -23,6 +23,7 @@ type Props = {
   nonPremium?: { offered: boolean; on: boolean; ownLogin?: boolean; loginHint: string; versions?: readonly string[] };
   crossplay?: { offered: boolean; on: boolean; host: string; port: number }; // the same, with where Bedrock players join
   hubLink?: { offered: boolean; on: boolean }; // Java only: /hub to the network's hub (src/lib/hubLink.ts)
+  alphaMods?: boolean; // mod loaders only: mods with only alpha builds may install
   initial: {
     version: string;
     gameMode: string;
@@ -45,7 +46,7 @@ type Props = {
   t: Messages["settings"];
 };
 
-export default function SettingsForm({ serverId, edition, name, versions, latestLabel, versionNote, versionHint, playerLimit, viewDistance, nonPremium, crossplay, hubLink, initial, t }: Props) {
+export default function SettingsForm({ serverId, edition, name, versions, latestLabel, versionNote, versionHint, playerLimit, viewDistance, nonPremium, crossplay, hubLink, alphaMods, initial, t }: Props) {
   const [state, action, pending] = useActionState(saveSettingsAction.bind(null, serverId), {});
   const [version, setVersion] = useState(initial.version);
   const [whitelist, setWhitelist] = useState(initial.whitelist);
@@ -231,6 +232,15 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
         </label>
       )}
       {hubLink && !hubLink.offered && <p className="muted small">{t.hubLinkPaperOnly}</p>}
+      {alphaMods !== undefined && (
+        <label className="check">
+          <input type="checkbox" name="alphaMods" defaultChecked={alphaMods} />
+          <span className="stack-tight">
+            <span>{t.alphaMods}</span>
+            <span className="muted small">{t.alphaModsHint}</span>
+          </span>
+        </label>
+      )}
       <label className="check">
         <input type="checkbox" name="whitelist" checked={whitelist} onChange={(e) => setWhitelist(e.target.checked)} />
         <span>{t.whitelist}</span>

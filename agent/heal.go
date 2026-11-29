@@ -18,19 +18,30 @@ import (
 const badVersionType = "MODRINTH_PROJECTS_DEFAULT_VERSION_TYPE=alpha+"
 
 // betaMods is what a mod loader gets (pluginEnv); alphaMods lets the image take
-// alpha builds too, for a server whose last start stopped because a mod needs
-// one that only ever came out as alphas: "FNaF Mod Showbiz Demo" needs Showbiz
-// (wJ32u9Oq), all alphas, and the image stopped every start with
-// NoApplicableVersionsException (2026-11-16). Only that server: with alpha
-// allowed the image takes a mod's newest alpha even when a release exists.
+// alpha builds too, for a server with a mod that needs one that only ever came
+// out as alphas: "FNaF Mod Showbiz Demo" needs Showbiz (wJ32u9Oq), all alphas,
+// and the image stopped every start with NoApplicableVersionsException
+// (2026-11-16). Only where the owner said yes in the panel (createRequest
+// AlphaMods), since alphas may break a world: with alpha allowed the image
+// takes a mod's newest alpha even when a release exists. Until 29.11.2026
+// healEnv switched such a server to alphas by itself.
 const (
 	betaMods  = "MODRINTH_PROJECTS_DEFAULT_VERSION_TYPE=beta"
 	alphaMods = "MODRINTH_PROJECTS_DEFAULT_VERSION_TYPE=alpha"
 )
 
-// lastStartNeededAlpha tells whether the last start stopped on a mod with only alpha builds.
-func (a *agent) lastStartNeededAlpha(ctx context.Context, id string) bool {
-	return a.lastStartHad(ctx, id, needsAlpha)
+// lastStartAlphaOnly names the mods with only alpha builds the last start stopped on.
+func (a *agent) lastStartAlphaOnly(ctx context.Context, id string) []string {
+	var names []string
+	a.lastStartHad(ctx, id, func(line string) bool {
+		if needsAlpha(line) {
+			if n := alphaOnlyName(line); n != "" && !slices.Contains(names, n) {
+				names = append(names, n)
+			}
+		}
+		return false
+	})
+	return names
 }
 
 // lastStartHad tells whether a line near the end of the server's log matches.
@@ -101,6 +112,24 @@ func needsAlpha(line string) bool {
 
 var versionTypeField = regexp.MustCompile(`versionType=(\w+)\)`)
 
+// alphaOnlyName is the name of the mod a needsAlpha line is about, from its
+// first build ("Showbiz 0.5.3-alpha+1.21.1 (Fabric)" -> "Showbiz"), else its
+// project: the image often has only the project's ID for a dependency.
+func alphaOnlyName(line string) string {
+	if m := buildName.FindStringSubmatch(line); m != nil {
+		return strings.TrimSpace(m[1])
+	}
+	if m := projectRef.FindStringSubmatch(line); m != nil {
+		return m[1] + m[2]
+	}
+	return ""
+}
+
+var (
+	buildName  = regexp.MustCompile(`versions=\[Version\([^)]*?\bname=([^,]+?)\s+v?\d[^,]*, versionType=`)
+	projectRef = regexp.MustCompile(`Project\([^)]*?\bid=([A-Za-z0-9]+)|projectRef=([A-Za-z0-9]+)`)
+)
+
 // healEnv rebuilds a stopped server's container whose env healedEnv puts
 // right, with the same settings otherwise. Its world is in a named volume,
 // which stays.
@@ -169,13 +198,6 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 			}
 			why += "with builds made for its Java"
 		}
-	}
-	if i := slices.Index(fixed, betaMods); i >= 0 && a.lastStartNeededAlpha(ctx, id) {
-		fixed[i] = alphaMods
-		if why != "" {
-			why += ", "
-		}
-		why += "with alpha builds, a mod needs one"
 	}
 	if names := a.lastStartUnknownPlayers(ctx, id); len(names) > 0 {
 		if listed := offlineWhitelist(fixed, names); !slices.Equal(listed, fixed) {

@@ -101,6 +101,7 @@ export type CreateServerSpec = {
   whitelistPlayers: string[];
   onlineMode: boolean; // false: non-premium (Java on Paper, or a mod loader or pack where a login mod runs)
   ownLogin?: boolean; // non-premium with the owner's own login plugin: no AuthMe/EasyAuth/EasyLogin from us
+  alphaMods?: boolean; // mod loaders: mods with only alpha builds may install (the owner agreed)
   crossplay?: boolean; // Bedrock players join too, through Geyser (Java on Paper only)
   voiceHost?: string; // Java only: the machine players' games reach Simple Voice Chat on
   xbox?: boolean; // Bedrock, or Java with crossplay: console players join through an Xbox account (src/lib/xbox.ts); false signs it out
@@ -157,6 +158,7 @@ export type AgentState = {
   startedAt: string;
   health?: "starting" | "healthy" | "unhealthy";
   stopReason?: "sleeping" | "stopped" | "crashed" | "disk" | "repairing";
+  alphaOnly?: string[]; // crashed: mods with only alpha builds the start stopped on (agent/heal.go)
   diskMb?: number; // what its files take, as last measured
   diskLimitMb?: number;
 };
