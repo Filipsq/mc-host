@@ -29,6 +29,8 @@ import { ADSENSE_SLOT } from "@/lib/ads";
 import LeaveButton from "./LeaveButton";
 import ServerControls from "./ServerControls";
 import QueueNotice from "./QueueNotice";
+import AlphaModsPrompt from "./AlphaModsPrompt";
+import { isModLoader } from "@/lib/modpacks";
 import { queuePlace } from "@/lib/startQueue";
 import LiveBadge from "./LiveBadge";
 import ServerNav, { type NavGroup } from "./ServerNav";
@@ -52,7 +54,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
   const { server } = access;
   const can = (need: ServerNeed) => allows(access, need);
 
-  const [all, { live }, others, owner, latest, classic] = await Promise.all([
+  const [all, { live, agent: agentState }, others, owner, latest, classic] = await Promise.all([
     getMessages(),
     getLiveDetailsOnce(server.id, server.status),
     db.server.findMany({
@@ -183,6 +185,9 @@ export default async function ServerLayout({ children, params }: { children: Rea
   const queue = queued ? await queuePlace(server.queuedAt!).catch(() => null) : null;
   const banners = (
     <>
+      {live === "crashed" && !!agentState?.alphaOnly?.length && can("settings") && isModLoader(server.kind) && (
+        <AlphaModsPrompt id={server.id} crash={agentState.startedAt} mods={agentState.alphaOnly} t={t.alphaMods} />
+      )}
       {queued && queue && (
         <QueueNotice
           id={server.id}

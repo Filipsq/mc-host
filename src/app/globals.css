@@ -2983,3 +2983,11 @@ a.quest-item:hover { background: var(--surface-2); }
 .guide-toc a:hover { border-color: var(--border-strong); }
 .content-links { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 16px; }
 .home-guides-more { margin-top: 16px; text-align: center; }
+
+/* Alpha mods window (AlphaModsDialog.tsx): the queue window's box, with a test-tube badge. */
+.alpha-dialog .alpha-badge {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px;
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem;
+  color: var(--amber); background: rgb(240 180 41 / 0.12); border: 1px solid rgb(240 180 41 / 0.35);
+}
+.alpha-dialog .notice { margin: 14px 0 0; }

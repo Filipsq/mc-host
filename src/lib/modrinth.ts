@@ -432,3 +432,47 @@ export const autoBuild = (builds: AddonBuild[], type: AddonType) =>
 
 /** The loaders a plugin or mod's builds must be for on a server of this kind. */
 export const addonLoaders = (type: AddonType, kind: string) => (type === "plugin" ? PAPER_INSTALL_LOADERS : [kind]);
+
+/**
+ * The mods among this one and the libraries it needs (required dependencies,
+ * a few levels down) that have only alpha builds for the server's loader and
+ * Minecraft, by name: the image takes betas or better on a mod server, so it
+ * would stop the start on them (NoApplicableVersionsException) unless the
+ * owner allows alphas (Server.alphaMods). Empty when Modrinth doesn't answer,
+ * so adding a mod never waits on it.
+ */
+export async function alphaOnlyMods(project: string, loader: string, gameVersions: string[]): Promise<string[]> {
+  if (gameVersions.length === 0) return [];
+  const filter = new URLSearchParams({ loaders: JSON.stringify([loader]), game_versions: JSON.stringify(gameVersions), include_changelog: "false" });
+  type Build = { name: string; version_type: string; date_published: string; dependencies: { project_id: string | null; dependency_type: string }[] };
+  const seen = new Set<string>();
+  const alphaOnly: string[] = [];
+  let level = [project];
+  try {
+    for (let depth = 0; depth < 4 && level.length && seen.size < 30; depth++) {
+      const next: string[] = [];
+      await Promise.all(
+        level.map(async (id) => {
+          if (seen.has(id)) return;
+          seen.add(id);
+          const builds = ((await get<Build[]>(`/v2/project/${encodeURIComponent(id)}/version?${filter}`, 600)) ?? []).sort((a, b) =>
+            b.date_published.localeCompare(a.date_published),
+          );
+          if (builds.length === 0) return; // nothing for this version at all: not an alpha question
+          const usable = builds.filter((b) => b.version_type !== "alpha");
+          if (usable.length === 0) alphaOnly.push(id);
+          // The libraries of the build the image would take.
+          const build = usable[0] ?? builds[0];
+          for (const d of build.dependencies) if (d.dependency_type === "required" && d.project_id && !seen.has(d.project_id)) next.push(d.project_id);
+        }),
+      );
+      level = [...new Set(next)];
+    }
+  } catch (err) {
+    console.error("modrinth alpha check failed", project, err);
+    return [];
+  }
+  if (alphaOnly.length === 0) return [];
+  const names = await getPluginInfos(alphaOnly);
+  return alphaOnly.map((id) => names.get(id)?.title ?? id);
+}

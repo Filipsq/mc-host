@@ -62,7 +62,7 @@ import {
 import { activeLevel } from "@/lib/worlds";
 import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBoostAfterWatch } from "@/lib/adReward";
 import { undoSnapshot } from "@/lib/undoChange";
-import { CURATED_PACKS, MODPACK_MIN_PLAN, MOD_LOADERS, planAtLeast, planForRam } from "@/lib/modpacks";
+import { CURATED_PACKS, MODPACK_MIN_PLAN, MOD_LOADERS, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
 import { fitAddonsToVersion, offeredVersions } from "@/lib/addonVersions";
 import { canChangeFiles } from "@/lib/files";
 import { GAME_IDS, gameById } from "@/lib/games";
@@ -762,6 +762,19 @@ async function startServer(id: string): Promise<{ error?: ServerErrorCode; queue
   return {};
 }
 
+/**
+ * The owner agreed, in the window after a start that stopped on a mod with only
+ * alpha builds, that such mods may install on this server (at their own risk):
+ * it is rebuilt with alphas allowed and started.
+ */
+export async function enableAlphaModsAction(id: string): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
+  const server = await serverOrThrow(id, "settings");
+  if (!isModLoader(server.kind)) return {};
+  await db.server.update({ where: { id: server.id }, data: { alphaMods: true, pluginsPending: true } });
+  if (!server.alphaMods) await logServerEvent(server, "settings", "mody alpha wł.");
+  return startAndLog(id, "start");
+}
+
 /** Gives up a free server's place in the line for room to start. */
 export async function leaveQueueAction(id: string) {
   const server = await serverOrThrow(id, "view");
@@ -854,6 +867,7 @@ const settingsSchema = z.object({
   nonPremium: z.literal("on").optional(),
   crossplay: z.literal("on").optional(),
   hubLink: z.literal("on").optional(),
+  alphaMods: z.literal("on").optional(),
 });
 
 /** Saves the game settings and rebuilds the server with them (a running one restarts). */
@@ -926,6 +940,8 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
       // Kept as it was on a mod server, which has no checkbox for it.
       crossplay: canCrossplay(server) ? s.crossplay === "on" : server.crossplay,
       hubLink,
+      // Only mod loaders have the checkbox.
+      alphaMods: isModLoader(server.kind) ? s.alphaMods === "on" : server.alphaMods,
       // Made once and kept: players' return tickets stay valid while the link is on.
       ...(hubLink && !server.hubLinkPrivateKey && hubLinkKeys()),
       // A new version can be taken back with "Cofnij zmianę" (src/lib/undoChange.ts).
@@ -970,6 +986,7 @@ const SETTING_FIELDS = [
   "onlineMode",
   "crossplay",
   "hubLink",
+  "alphaMods",
 ] as const;
 
 // Polish names, since the history is read by the admin (Fiq writes Polish).
@@ -993,6 +1010,7 @@ const SETTING_NAMES: Record<(typeof SETTING_FIELDS)[number], string> = {
   onlineMode: "premium",
   crossplay: "crossplay",
   hubLink: "połączenie z hubem",
+  alphaMods: "mody alpha",
 };
 
 function settingText(key: (typeof SETTING_FIELDS)[number], value: unknown) {

@@ -19,7 +19,7 @@ import (
 // started again by the agent, so its owner doesn't find it in "Awaria" and
 // have to click Uruchom for the fixes to happen. The fixes themselves are the
 // ones every start already makes (startServer: healEnv adds the mods Fabric
-// said were missing or lets the image take alpha builds, fixBrokenMods sets
+// said were missing, fixBrokenMods sets
 // aside the owner's jars that stopped the start); a lost network gets waited
 // out. Nothing here touches a world.
 //
@@ -270,7 +270,8 @@ func crashCauseFrom(lines []string, env []string) string {
 	case fabric && len(missingModIDs(lines)) > 0:
 		return "missing mods " + strings.Join(missingModIDs(lines), ",")
 	case slices.Contains(env, betaMods) && slices.ContainsFunc(lines, needsAlpha):
-		return "alpha builds"
+		// A mod with only alpha builds: the owner decides in the panel (alphaMods).
+		return causeNone
 	case !findModCrash(lines).empty():
 		return "broken mods"
 	case slices.ContainsFunc(env, func(e string) bool { _, ok := loaderTypes[strings.ToLower(strings.TrimPrefix(e, "TYPE="))]; return ok }) && len(unavailableDeps(lines)) > 0:

@@ -10,6 +10,8 @@ export const HINTS: { id: HintId; pattern: RegExp }[] = [
   { id: "oldWorld", pattern: /must be opened in an older version/ },
   { id: "worldTooNew", pattern: /No key dimensions in MapLike|No key seed|DETECTED OLD PLAYER DIRECTORY|saved with newer version of minecraft/i },
   { id: "brokenWorld", pattern: /Unable to read or access the world gen settings file|Overworld settings missing/ },
+  // The image refused a mod whose every build is an alpha (agent/heal.go needsAlpha).
+  { id: "alphaOnly", pattern: /NoApplicableVersionsException\(.*versionType=alpha\).*VersionTypePref\(versionType=(?:beta|release)/ },
   { id: "duplicatePlugin", pattern: /Duplicate key|Ambiguous plugin name|Duplicate mod/i },
   { id: "missingMod", pattern: /HARD_DEP_NO_CANDIDATE \S+ \S+ \{depends [a-z0-9_.-]+ @|requires .* of (?:'[^']*' \()?[a-z0-9_.-]+\)?, which is missing/ },
   { id: "missingDependency", pattern: /Missing or unsupported mandatory dependencies|Mod resolution failed|requires .{1,80} which is missing|Unknown\/missing dependency|Incompatible mods found/i },

@@ -309,6 +309,9 @@ model Server {
   allowFlight          Boolean        @default(false)
   hardcore             Boolean        @default(false)
   commandBlocks        Boolean        @default(false)
+  // Mod loaders only: the owner agreed that mods with only alpha (test) builds may install,
+  // at their own risk (agent MODRINTH_PROJECTS_DEFAULT_VERSION_TYPE=alpha). Off: betas or better.
+  alphaMods            Boolean        @default(false)
   // Java only: players may go to the Nether, everyone joins in the server's game mode
   // (not the one they had), and hostile mobs spawn.
   allowNether          Boolean        @default(true)

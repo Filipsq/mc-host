@@ -149,6 +149,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
             : undefined
         }
         hubLink={server.edition === "JAVA" ? { offered: canHubLink(server), on: server.hubLink } : undefined}
+        alphaMods={isModLoader(server.kind) ? server.alphaMods : undefined}
         initial={{
           version: server.version,
           gameMode: server.gameMode,
