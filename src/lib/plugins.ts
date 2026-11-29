@@ -11,6 +11,9 @@ export const PLUGINS_MAX = 50;
 /** A Modrinth project ID, which is what the panel stores. */
 export const isProjectId = (s: string) => /^[A-Za-z0-9]{8}$/.test(s);
 
+/** A mod picked on a plain server's Mods page: a Modrinth project ID, or "cf:<CurseForge project ID>" (pinned to a file on the switch). */
+export const isPickedMod = (s: string) => isProjectId(s) || /^cf:\d{1,10}$/.test(s);
+
 /** A build the owner picked for a Modrinth plugin or mod, saved as "<project>:<version ID>:<server version>". */
 export type PluginPin = { project: string; build: string; mc: string };
 

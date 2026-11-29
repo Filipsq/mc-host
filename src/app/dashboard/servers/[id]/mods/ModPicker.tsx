@@ -4,11 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Plus, Puzzle } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
-import type { PluginHit } from "@/lib/modrinth";
+import { SourceTag, type ModSource } from "@/components/ModSources";
+
+/** A mod in the list: a Modrinth project, or a CurseForge one as "cf:<id>". */
+export type PickerHit = { id: string; title: string; description: string; icon?: string; downloads: number; blocked?: boolean; source: ModSource };
 
 type Props = {
   id: string;
-  hits: PluginHit[];
+  hits: PickerHit[];
   needsPlan: boolean; // the server's plan has less memory than mods want
   planName: string; // the plan mods want
   t: Messages["modsOnPlain"];
@@ -46,7 +49,7 @@ export default function ModPicker({ id, hits, needsPlan, planName, t, downloads,
     } catch {}
   };
   const has = (pid: string) => picked.some((p) => p.id === pid);
-  const toggle = (h: PluginHit) => save(has(h.id) ? picked.filter((p) => p.id !== h.id) : [...picked, { id: h.id, title: h.title }].slice(0, 50));
+  const toggle = (h: PickerHit) => save(has(h.id) ? picked.filter((p) => p.id !== h.id) : [...picked, { id: h.id, title: h.title }].slice(0, 50));
   const typeHref = `/dashboard/servers/${id}/type?${new URLSearchParams({ type: "mods", loader: "fabric", mods: picked.map((p) => p.id).join(",") })}`;
 
   return (
@@ -64,13 +67,18 @@ export default function ModPicker({ id, hits, needsPlan, planName, t, downloads,
               <span className="plugin-main">
                 <strong>{h.title}</strong>
                 <span className="muted small">{h.description}</span>
-                <span className="muted small">{format(downloads, { n: numbers.format(h.downloads) })}</span>
+                <span className="muted small">
+                  {format(downloads, { n: numbers.format(h.downloads) })} · <SourceTag source={h.source} />
+                </span>
+                {h.blocked && <span className="small">{t.cfBlocked}</span>}
               </span>
-              <span className="plugin-action">
-                <button type="button" className="secondary small" onClick={() => toggle(h)}>
-                  {has(h.id) ? <Check size={15} aria-hidden /> : <Plus size={15} aria-hidden />} {has(h.id) ? t.picked : t.pick}
-                </button>
-              </span>
+              {!h.blocked && (
+                <span className="plugin-action">
+                  <button type="button" className="secondary small" onClick={() => toggle(h)}>
+                    {has(h.id) ? <Check size={15} aria-hidden /> : <Plus size={15} aria-hidden />} {has(h.id) ? t.picked : t.pick}
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

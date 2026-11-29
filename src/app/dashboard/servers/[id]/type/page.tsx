@@ -7,7 +7,7 @@ import { getPackArt } from "@/lib/modrinth";
 import { curseforgeEnabled, curseforgePackOptions } from "@/lib/curseforge";
 import { CURATED_PACKS, isModLoader } from "@/lib/modpacks";
 import { plans } from "@/lib/plans";
-import { PLUGINS_MAX, isProjectId, supportsPlugins } from "@/lib/plugins";
+import { PLUGINS_MAX, isPickedMod, supportsPlugins } from "@/lib/plugins";
 import { onHost } from "@/lib/servers";
 import { kindLabel, typeOfKind, usesMods } from "@/lib/serverType";
 import { latestVersionNumber } from "@/lib/addonVersions";
@@ -21,7 +21,7 @@ export default async function ServerTypePage({ params, searchParams }: Props) {
   if (!session?.user?.id) redirect("/login");
   const [{ id }, query] = await Promise.all([params, searchParams]);
   // Mods picked on a plain server's Mods page come along, to be added once it runs Fabric.
-  const pickedMods = query.type === "mods" ? [...new Set((query.mods ?? "").split(","))].filter(isProjectId).slice(0, PLUGINS_MAX) : [];
+  const pickedMods = query.type === "mods" ? [...new Set((query.mods ?? "").split(","))].filter(isPickedMod).slice(0, PLUGINS_MAX) : [];
   const server = await getServerFor(id, session.user.id, "owner");
   if (!server || server.edition !== "JAVA") notFound();
   const [t, { locale }, packArt, cfPacks, latest] = await Promise.all([

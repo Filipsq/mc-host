@@ -730,6 +730,25 @@ textarea.editor:focus { box-shadow: none; }
 .miss-list .plugin-main strong { color: var(--muted); }
 .miss-list .miss-why { color: #c3cfdd; }
 .miss-list button:disabled { cursor: not-allowed; }
+/* Modrinth / CurseForge: both on, a tap greys one out. */
+.source-toggles { display: flex; gap: 8px; flex-wrap: wrap; }
+.source-toggle {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 600; text-decoration: none;
+  transition: border-color 0.15s, color 0.15s, opacity 0.15s;
+}
+.source-toggle:not(.on) { opacity: 0.55; }
+.source-toggle:not(.on) .source-icon { filter: grayscale(1); }
+.source-toggle.on { color: var(--fg); border-color: var(--border-strong); background: var(--surface-2); }
+a.source-toggle:hover { border-color: var(--accent); }
+.source-toggle[aria-disabled="true"] { cursor: default; }
+.source-icon {
+  display: inline-grid; place-items: center; flex: none; border-radius: 4px; font-size: 0.6rem; font-weight: 800; line-height: 1;
+  letter-spacing: -0.02em; vertical-align: middle;
+}
+.source-modrinth { background: #1bd96a; color: #0b1a10; }
+.source-cf { background: #f16436; color: #fff; }
+.source-tag { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
 .category-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .category-chips .chip { text-decoration: none; min-height: 36px; padding: 6px 12px; font-weight: 500; transition: border-color 0.15s, color 0.15s; }
 .category-chips .chip:hover { color: var(--fg); border-color: var(--border-strong); }

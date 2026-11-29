@@ -1515,6 +1515,8 @@ const en: Messages = {
     cartSwitch: "Switch to a server with mods",
     cartUpgrade: "Change plan to {plan}",
     cartClear: "Clear",
+    introBoth: "Mods from Modrinth and CurseForge for Fabric{version}. Pick the ones you want on the server. On the switch we pick their files and the mods they need.",
+    cfBlocked: "Its author allows downloads from CurseForge only. After switching to mods, download the .jar and upload it in Files, into the mods folder.",
   },
   mods: {
     jarTitle: "Upload your own mod (.jar)",
