@@ -1,31 +1,7 @@
-import { planById } from "@/lib/plans";
+import type { Guide, GuidePlans } from "./types";
 
-// Polish guide pages at /poradniki, written for people searching Google for
-// "hosting Minecraft", "jak założyć serwer Minecraft" and similar. Plan sizes
-// come from plans.ts, so the text stays right when a plan changes.
-// Inline links use [text](/path); a line starting with "- " is a list item.
-
-export type GuideSection = { heading: string; body: string[] };
-// A short vertical video from our TikTok/YouTube, served from public/poradniki.
-export type GuideVideo = { src: string; poster: string; name: string; seconds: number; uploaded: string };
-export type Guide = {
-  slug: string;
-  title: string; // <title> and the card on /poradniki
-  h1: string;
-  description: string; // meta description, ~150 characters
-  updated: string; // YYYY-MM-DD
-  intro: string;
-  video?: GuideVideo;
-  sections: GuideSection[];
-  faq: { q: string; a: string }[];
-};
-
-export function guides(): Guide[] {
-  const free = planById("FREE");
-  const starter = planById("STARTER");
-  const standard = planById("STANDARD");
-  const pro = planById("PRO");
-  const max = planById("MAX");
+// The first guides (PR #263): starting a server, RAM and mods.
+export function basicGuides({ free, starter, standard, pro, max }: GuidePlans): Guide[] {
   return [
     {
       slug: "jak-zalozyc-serwer-minecraft",
@@ -33,6 +9,7 @@ export function guides(): Guide[] {
       h1: "Jak założyć serwer Minecraft za darmo",
       description:
         "Załóż darmowy serwer Minecraft na Javę lub Bedrock w kilka minut: konto, wybór wersji, adres serwera i dołączanie znajomych. Poradnik krok po kroku.",
+      category: "start",
       updated: "2026-11-24",
       intro:
         "Własny serwer Minecraft to najprostszy sposób, żeby grać ze znajomymi na jednym świecie, nawet gdy Ciebie nie ma w grze. Nie musisz mieć mocnego komputera ani zostawiać go włączonego całą noc: serwer może działać na hostingu Minecraft. Poniżej pokazujemy, jak założyć go za darmo w kilka minut.",
@@ -110,6 +87,7 @@ export function guides(): Guide[] {
       h1: "Ile RAM potrzebuje serwer Minecraft?",
       description:
         "Ile pamięci RAM potrzebuje serwer Minecraft: bez modów, z pluginami i z paczkami modów. Prosta ściąga według liczby graczy i rodzaju serwera.",
+      category: "konfiguracja",
       updated: "2026-11-24",
       intro:
         "RAM to pamięć, w której serwer trzyma świat, graczy i mody. Za mało RAM-u oznacza lagi i wyłączanie się serwera, a za dużo to przepłacanie. Ile go naprawdę potrzebujesz, zależy głównie od dwóch rzeczy: czy masz mody i ilu graczy gra naraz.",
@@ -184,6 +162,7 @@ export function guides(): Guide[] {
       h1: "Jak zrobić serwer Minecraft z modami",
       description:
         "Serwer Minecraft z modami krok po kroku: gotowa paczka z Modrinth lub CurseForge albo własne mody na Fabricu, Forge i NeoForge. Jak dołączyć i ile RAM wybrać.",
+      category: "konfiguracja",
       updated: "2026-11-24",
       intro:
         "Serwer z modami daje dużo więcej niż zwykły Minecraft: nowe wymiary, maszyny, magię i bossów. Najważniejsze jest to, żeby serwer i gracze mieli te same mody w tych samych wersjach. Pokażemy, jak to zrobić bez ręcznego wgrywania plików.",
@@ -248,4 +227,3 @@ export function guides(): Guide[] {
   ];
 }
 
-export const guideBySlug = (slug: string) => guides().find((g) => g.slug === slug);

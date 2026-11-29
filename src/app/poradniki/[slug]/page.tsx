@@ -30,7 +30,12 @@ export default async function GuidePage({ params }: Props) {
   if (!guide) notFound();
   const base = siteUrl();
   const url = `${base}/poradniki/${guide.slug}`;
-  const others = guides().filter((g) => g.slug !== guide.slug);
+  const all = guides();
+  // Same group first, then the rest, so each guide links to a handful of related ones.
+  const others = [
+    ...all.filter((g) => g.slug !== guide.slug && g.category === guide.category),
+    ...all.filter((g) => g.category !== guide.category),
+  ].slice(0, 6);
   const date = new Intl.DateTimeFormat("pl-PL", { dateStyle: "long" }).format(new Date(guide.updated));
   return (
     <main className="legal guide" lang="pl">
@@ -86,7 +91,9 @@ export default async function GuidePage({ params }: Props) {
         <Link href="/">{BRAND_NAME}</Link> / <Link href="/poradniki">Poradniki</Link>
       </nav>
       <h1>{guide.h1}</h1>
-      <p className="muted small">Aktualizacja: {date}</p>
+      <p className="muted small">
+        Aktualizacja: {date} · Autor: <Link href="/o-nas">zespół {BRAND_NAME}</Link>
+      </p>
       <p className="lead">{guide.intro}</p>
       {guide.video && (
         <figure className="guide-video">
@@ -127,6 +134,7 @@ export default async function GuidePage({ params }: Props) {
             <li key={g.slug}><Link href={`/poradniki/${g.slug}`}>{g.h1}</Link></li>
           ))}
         </ul>
+        <p><Link href="/poradniki">Wszystkie poradniki</Link> · <Link href="/faq">Najczęstsze pytania</Link></p>
       </section>
     </main>
   );
