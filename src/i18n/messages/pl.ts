@@ -1514,6 +1514,8 @@ const pl = {
     cartSwitch: "Przełącz na serwer z modami",
     cartUpgrade: "Zmień plan na {plan}",
     cartClear: "Wyczyść",
+    introBoth: "Mody z Modrinth i CurseForge na Fabric{version}. Wybierz te, które chcesz mieć na serwerze. Przy przełączeniu dobierzemy ich pliki i mody, których potrzebują.",
+    cfBlocked: "Autor pozwala pobierać go tylko ze strony CurseForge. Po przełączeniu na mody pobierz plik .jar i wgraj go w Plikach, do folderu mods.",
   },
   mods: {
     jarTitle: "Wgraj własny mod (.jar)",

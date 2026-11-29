@@ -11,10 +11,10 @@ import { getServerFor } from "@/lib/access";
 import { applyToHost, onHost } from "@/lib/servers";
 import { planById } from "@/lib/plans";
 import { MOD_LOADERS, PACK_HAND_MODS_DIR, PACK_UPLOAD_DIR, parseCurseforgeLink, planAtLeast, planForRam } from "@/lib/modpacks";
-import { curseforgeEnabled, readUploadedManifest, resolveUploadedPack, type UploadedPackError } from "@/lib/curseforge";
+import { curseforgeEnabled, pinCurseforgeMods, readUploadedManifest, resolveUploadedPack, type UploadedPackError } from "@/lib/curseforge";
 import { fitAddonsToVersion, offeredVersions } from "@/lib/addonVersions";
 import { LOADER_VERSIONS, MOD_DEFAULT_VERSION } from "@/lib/settings";
-import { PLUGINS_MAX, canRunNonPremium, isProjectId, supportsPlugins } from "@/lib/plugins";
+import { PLUGINS_MAX, canRunNonPremium, curseforgeEntry, isPickedMod, isProjectId, supportsPlugins } from "@/lib/plugins";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
 import { SERVER_TYPES, minPlanFor, usesMods } from "@/lib/serverType";
 import { activeLevel, nextWorldName, randomSeed } from "@/lib/worlds";
@@ -104,7 +104,7 @@ const typeSchema = z.object({
   modVersion: z.string().max(20).optional(),
   pack: z.string().optional(), // a curated pack's slug, or "custom" for packLink
   packLink: z.string().max(300).optional(), // a Modrinth or CurseForge link, or a pack from the Modrinth search
-  mods: z.string().max(600).optional(), // Modrinth mods picked on a plain server's Mods page, comma-separated
+  mods: z.string().max(1200).optional(), // mods picked on a plain server's Mods page (Modrinth IDs, cf:<id>), comma-separated
 });
 
 /**
@@ -151,11 +151,36 @@ export async function changeTypeAction(id: string, _: TypeState, form: FormData)
   if (same) return { error: "same", values };
 
   // Mods picked before the switch; their versions are checked when the server starts, like any added mod.
-  const picked = type === "mods" ? [...new Set((parsed.data.mods ?? "").split(","))].filter(isProjectId).slice(0, PLUGINS_MAX) : [];
+  const asked = type === "mods" ? [...new Set((parsed.data.mods ?? "").split(","))].filter(isPickedMod).slice(0, PLUGINS_MAX) : [];
+  // CurseForge picks get the file for the chosen version and loader now, with what they need; the ones without one are named.
+  const { picked, skipped } = await pinPicked(asked, version, loader);
   const dropped = await switchType(server, kind, version, pack, picked);
   if (!dropped) return { error: "failed", values };
+  dropped.push(...skipped);
   revalidatePath(`/dashboard/servers/${id}`);
   redirect(`/dashboard/servers/${id}?type=changed${dropped.length ? `&dropped=${encodeURIComponent(dropped.join(", ").slice(0, 300))}` : ""}`);
+}
+
+/** Picked mods as Server.plugins entries: Modrinth IDs as they are, CurseForge ones pinned to a file (src/lib/curseforge.ts). */
+async function pinPicked(asked: string[], version: string, loader: string): Promise<{ picked: string[]; skipped: string[] }> {
+  const picked = asked.filter(isProjectId);
+  const skipped: string[] = [];
+  const have = new Set<number>();
+  for (const entry of asked.filter((p) => !isProjectId(p))) {
+    const modId = Number(entry.slice(3));
+    if (have.has(modId)) continue;
+    const pinned = await pinCurseforgeMods([modId], version, loader, have);
+    if ("error" in pinned) {
+      skipped.push(pinned.name ?? `CurseForge ${modId}`);
+      continue;
+    }
+    for (const f of pinned.curseforge) {
+      have.add(f.modId);
+      picked.push(curseforgeEntry(f.modId, f.fileId));
+    }
+    picked.push(...pinned.modrinth.filter((id) => !picked.includes(id)));
+  }
+  return { picked: picked.slice(0, PLUGINS_MAX), skipped };
 }
 
 type OwnedServer = NonNullable<Awaited<ReturnType<typeof getServerFor>>>;

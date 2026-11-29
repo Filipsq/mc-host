@@ -9,6 +9,7 @@ import UndoNotice from "../undo/UndoNotice";
 import { ADDON_CATEGORIES, addonBuilds, addonCategory, addonLoaders, autoBuild, getPluginInfos, searchAddonMisses, searchAddons, versionSpan, type AddonBuild, type MissHit } from "@/lib/modrinth";
 import { curseforgeEnabled, getCurseforgeModInfos, searchCurseforgeMods } from "@/lib/curseforge";
 import { getSitePluginInfos, searchSitePlugins } from "@/lib/sitePlugins";
+import { SourceTag, SourceToggles, interleave, offSource, sameName } from "@/components/ModSources";
 import { downloadVersion, versionsToCheck } from "@/lib/addonVersions";
 import {
   GAME_MODE_PLUGINS,
@@ -41,12 +42,12 @@ import { AddPluginButton, AddSetButton, AddWorkshopForm, ApplyPlugins, PluginVer
 
 const FABRIC_API = "P7dR8mSH"; // added for CurseForge mods that need it
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; src?: string; cat?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; src?: string; cat?: string; off?: string }> };
 
 export default async function PluginsPage({ params, searchParams }: Props) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
-  const [{ id }, { q = "", src, cat }] = await Promise.all([params, searchParams]);
+  const [{ id }, { q = "", src, cat, off: offParam }] = await Promise.all([params, searchParams]);
   const access = await getServerAccess(id, session.user.id);
   if (!access || !allows(access, "plugins")) notFound();
   const { server } = access;
@@ -134,17 +135,20 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   const runsOn = runs ? downloadVersion(runs) : undefined;
   // Mod servers can also take mods from CurseForge, when it's set up.
   const cfOffered = type === "mod" && curseforgeEnabled();
-  const fromCf = cfOffered && src === "cf";
+  // Modrinth and CurseForge are searched together; a source button switches one off.
+  const off = cfOffered ? offSource(offParam, src) : null;
+  const useMr = off !== "modrinth";
+  const useCf = cfOffered && off !== "cf";
   // Plugins also come from Hangar and SpigotMC; the panel downloads those itself.
   const site: PluginSite | null = type === "plugin" && (src === "hangar" || src === "spigot") ? src : null;
-  const sources = type === "plugin" ? ["", "hangar", "spigot"] : cfOffered ? ["", "cf"] : [];
+  const sources = type === "plugin" ? ["", "hangar", "spigot"] : [];
   const sourceNames: Record<string, string> = {
     "": all.mods.sourceModrinth,
     cf: all.mods.sourceCurseforge,
     hangar: all.plugins.sourceHangar,
     spigot: all.plugins.sourceSpigot,
   };
-  const active = fromCf ? "cf" : (site ?? "");
+  const active = site ?? (useMr ? "" : "cf");
   // A Modrinth category picked from the chips over the results.
   const category = active === "" ? addonCategory(type, cat) : undefined;
   const cfIds = server.plugins.map((p) => curseforgeMod(p)?.modId).filter((m) => m !== undefined);
@@ -152,13 +156,14 @@ export default async function PluginsPage({ params, searchParams }: Props) {
     getPluginInfos(server.plugins.filter((p) => !curseforgeMod(p) && !sitePlugin(p))),
     getCurseforgeModInfos(cfIds),
     getSitePluginInfos(server.plugins.filter((p) => sitePlugin(p))),
-    fromCf || site ? null : searchAddons(type, query, { gameVersion: runsOn, loader: server.kind, category }),
+    site || !useMr ? null : searchAddons(type, query, { gameVersion: runsOn, loader: server.kind, category }),
     // A CurseForge file is picked for one Minecraft version, so "newest" has none.
-    fromCf && mc ? searchCurseforgeMods(query, { gameVersion: mc, loader: server.kind }) : null,
+    // (Modrinth categories don't exist there, so a picked one leaves CurseForge out.)
+    useCf && mc && !category ? searchCurseforgeMods(query, { gameVersion: mc, loader: server.kind }) : null,
     site ? searchSitePlugins(site, query, site === "hangar" ? runsOn : undefined) : null,
     // A searched name that the filters hide (another version or loader, players-only) is
     // shown greyed out with why, instead of just missing from the list.
-    fromCf || site ? [] : searchAddonMisses(type, query, { gameVersion: runsOn, loader: server.kind }),
+    site || !useMr ? [] : searchAddonMisses(type, query, { gameVersion: runsOn, loader: server.kind }),
   ]);
   const found = new Set(Array.isArray(results) ? results.map((r) => r.id) : []);
   const misses = missed.filter((m) => !found.has(m.id) && !server.plugins.includes(m.id)).slice(0, 5);
@@ -181,6 +186,8 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   const pins = pinsFor(server);
   const buildLabel = (b: AddonBuild) => (b.type === "release" ? b.number : `${b.number} (${t.buildTest})`);
   const searchHref = (from: string) => `/dashboard/servers/${server.id}/plugins?${new URLSearchParams({ ...(query && { q: query }), ...(from && { src: from }) })}#szukaj`;
+  const sourceHref = (o: string | null) =>
+    `/dashboard/servers/${server.id}/plugins?${new URLSearchParams({ ...(query && { q: query }), ...(o && { off: o }), ...(category && o !== "modrinth" && { cat: category }) })}#szukaj`;
   const categoryHref = (c?: string) => `/dashboard/servers/${server.id}/plugins?${new URLSearchParams({ ...(c && { cat: c }) })}#szukaj`;
 
   const kind = isServerKind(server.kind) ? server.kind : "vanilla";
@@ -218,6 +225,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
             {type === "mod" && <a href="#dla-graczy">{all.playerMods.title}</a>}
           </p>
         )}
+        {cfOffered && <SourceToggles off={off} href={sourceHref} label={t.search} />}
         {sources.length > 0 && (
           <nav className="tabs">
             {sources.map((from) => (
@@ -228,7 +236,8 @@ export default async function PluginsPage({ params, searchParams }: Props) {
           </nav>
         )}
         <form className="plugin-search" action={`/dashboard/servers/${server.id}/plugins#szukaj`}>
-          {active && <input type="hidden" name="src" value={active} />}
+          {site && <input type="hidden" name="src" value={site} />}
+          {off && <input type="hidden" name="off" value={off} />}
           {category && <input type="hidden" name="cat" value={category} />}
           <input name="q" type="search" defaultValue={query} placeholder={t.searchPlaceholder} aria-label={t.search} maxLength={100} />
           <button>
@@ -250,7 +259,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
         <p className="muted small">
           {query ? format(t.results, { q: query }) : category ? format(t.categoryHits, { category: t.categories[category] }) : t.popular}
           {type === "mod" && ` · ${loader}`}
-          {(fromCf ? mc : runsOn) && site !== "spigot" && ` · ${format(t.forVersion, { mc: (fromCf ? mc : runsOn)! })}`}
+          {(useMr ? runsOn : mc) && site !== "spigot" && ` · ${format(t.forVersion, { mc: (useMr ? runsOn : mc)! })}`}
         </p>
         {site ? (
           <>
@@ -286,49 +295,13 @@ export default async function PluginsPage({ params, searchParams }: Props) {
               {t.otherSites} <Link href={`/dashboard/servers/${server.id}/files?path=plugins`}>{t.openConfig}</Link>
             </p>
           </>
-        ) : fromCf ? (
-          cfResults === null ? (
-            <p className="notice">{all.mods.errors.cfNeedsVersion}</p>
-          ) : cfResults === "curseforgeUnavailable" ? (
-            <p className="notice warn">{all.mods.errors.curseforgeUnavailable}</p>
-          ) : (
-            <>
-              <p className="muted small">{format(all.mods.cfIntro, { loader, version: server.version })}</p>
-              {cfResults.length === 0 ? (
-                <p className="muted">{t.noResults}</p>
-              ) : (
-                <ul className="card plugin-list">
-                  {cfResults.map((m) => (
-                    <li key={m.modId}>
-                      <PluginIcon src={m.icon} />
-                      <span className="plugin-main">
-                        <a href={curseforgeModPage(m.slug)} target="_blank" rel="noreferrer">
-                          <strong>{m.title}</strong>
-                        </a>
-                        <span className="muted small">{m.description}</span>
-                        <span className="muted small">{format(t.downloads, { n: numbers.format(m.downloads) })}</span>
-                        {m.blocked && <span className="small">{all.mods.cfBlockedNote}</span>}
-                      </span>
-                      {!m.blocked && (
-                        <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} />
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <h3>{all.mods.cfAddLink}</h3>
-              <AddWorkshopForm id={server.id} t={t} placeholder={all.mods.cfLinkPlaceholder} site="curseforge" />
-            </>
-          )
-        ) : results === null ? null : results === "modrinthUnavailable" ? (
-          <p className="notice warn">{t.errors.modrinthUnavailable}</p>
-        ) : results.length === 0 && misses.length === 0 ? (
-          <p className="muted">{t.noResults}</p>
         ) : (
-          <>
-            {results.length > 0 && (
-          <ul className="card plugin-list">
-            {results.map((p) => (
+          (() => {
+            // Modrinth's hits and CurseForge's as one list, taking turns; a mod on both is listed from Modrinth.
+            const mrList = Array.isArray(results) ? results : [];
+            const mrNames = new Set(mrList.map((p) => sameName(p.title)));
+            const cfList = Array.isArray(cfResults) ? cfResults.filter((m) => !mrNames.has(sameName(m.title))) : [];
+            const mrItems = mrList.map((p) => (
               <li key={p.id}>
                 <PluginIcon src={p.icon} />
                 <span className="plugin-main">
@@ -344,25 +317,63 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                     {runsOn
                       ? ` · ${hitBuildText(builds.get(p.id), type, runsOn, t)}`
                       : p.newestVersion && ` · ${format(t.upTo, { version: p.newestVersion })}`}
+                    {cfOffered && (
+                      <>
+                        {" · "}
+                        <SourceTag source="modrinth" />
+                      </>
+                    )}
                   </span>
                 </span>
                 <AddPluginButton id={server.id} pluginId={p.id} added={server.plugins.includes(p.id)} t={t} />
               </li>
-            ))}
-          </ul>
-            )}
-            {misses.length > 0 && (
-              <Misses
-                misses={misses}
-                type={type}
-                mc={runsOn}
-                loader={loader}
-                serverId={server.id}
-                versionPicked={server.kind === "vanilla" || server.kind === "halloween" || type === "mod"}
-                t={t}
-              />
-            )}
-          </>
+            ));
+            const cfItems = cfList.map((m) => (
+              <li key={`cf${m.modId}`}>
+                <PluginIcon src={m.icon} />
+                <span className="plugin-main">
+                  <a href={curseforgeModPage(m.slug)} target="_blank" rel="noreferrer">
+                    <strong>{m.title}</strong>
+                  </a>
+                  <span className="muted small">{m.description}</span>
+                  <span className="muted small">
+                    {format(t.downloads, { n: numbers.format(m.downloads) })} · <SourceTag source="cf" />
+                  </span>
+                  {m.blocked && <span className="small">{all.mods.cfBlockedNote}</span>}
+                </span>
+                {!m.blocked && <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} />}
+              </li>
+            ));
+            const items = interleave(mrItems, cfItems);
+            return (
+              <>
+                {results === "modrinthUnavailable" && <p className="notice warn">{t.errors.modrinthUnavailable}</p>}
+                {cfResults === "curseforgeUnavailable" && <p className="notice warn">{all.mods.errors.curseforgeUnavailable}</p>}
+                {useCf && !mc && !category && <p className="notice">{all.mods.errors.cfNeedsVersion}</p>}
+                {items.length === 0 && misses.length === 0 && results !== "modrinthUnavailable" && cfResults !== "curseforgeUnavailable" && (
+                  <p className="muted">{t.noResults}</p>
+                )}
+                {items.length > 0 && <ul className="card plugin-list">{items}</ul>}
+                {misses.length > 0 && (
+                  <Misses
+                    misses={misses}
+                    type={type}
+                    mc={runsOn}
+                    loader={loader}
+                    serverId={server.id}
+                    versionPicked={server.kind === "vanilla" || server.kind === "halloween" || type === "mod"}
+                    t={t}
+                  />
+                )}
+                {useCf && (
+                  <>
+                    <h3>{all.mods.cfAddLink}</h3>
+                    <AddWorkshopForm id={server.id} t={t} placeholder={all.mods.cfLinkPlaceholder} site="curseforge" />
+                  </>
+                )}
+              </>
+            );
+          })()
         )}
       </section>
 
