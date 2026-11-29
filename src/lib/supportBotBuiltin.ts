@@ -16,6 +16,8 @@ import { SUPPORT_SCREENS } from "./supportScreens";
 
 const claudeModel = () => process.env.SUPPORT_BOT_MODEL || "claude-haiku-5-5";
 const geminiModel = () => process.env.GEMINI_MODEL || "gemini-flash-latest";
+// Google answers 503 "high demand" now and then; the lighter model is the second try.
+const geminiFallbackModel = () => process.env.GEMINI_FALLBACK_MODEL || "gemini-flash-lite-latest";
 const monthlyLimit = () => Number(process.env.SUPPORT_BOT_MONTHLY_LIMIT) || 3000;
 
 const AnswerSchema = z.object({
@@ -103,28 +105,40 @@ async function askClaude(q: BotQuestion, userId: string): Promise<BotAnswer | nu
 
 /** Google Gemini over its REST API, with the answer as JSON in the same shape. */
 async function askGemini(q: BotQuestion, userId: string): Promise<BotAnswer | null> {
-  const usedModel = geminiModel();
+  let usedModel = geminiModel();
   const started = Date.now();
   try {
-    const res = await fetch(`${process.env.GEMINI_API_URL || "https://generativelanguage.googleapis.com/v1beta"}/models/${encodeURIComponent(usedModel)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM() }] },
-        contents: [{ role: "user", parts: [{ text: userPrompt(q) }] }],
-        generationConfig: {
-          maxOutputTokens: 1500,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: { text: { type: "STRING" }, escalate: { type: "BOOLEAN" }, screenshot: { type: "STRING", nullable: true } },
-            required: ["text", "escalate", "screenshot"],
+    const request = (model: string) =>
+      fetch(`${process.env.GEMINI_API_URL || "https://generativelanguage.googleapis.com/v1beta"}/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM() }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt(q) }] }],
+          generationConfig: {
+            maxOutputTokens: 1500,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: { text: { type: "STRING" }, escalate: { type: "BOOLEAN" }, screenshot: { type: "STRING", nullable: true } },
+              required: ["text", "escalate", "screenshot"],
+            },
           },
-        },
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (!res.ok) throw new Error(`Gemini answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+    // Try the main model, once more after a pause, then the lighter one, only for overload and rate limits.
+    const tries = [geminiModel(), geminiModel(), geminiFallbackModel()];
+    let res!: Response;
+    for (let i = 0; i < tries.length; i++) {
+      usedModel = tries[i];
+      if (i === 1) await new Promise((r) => setTimeout(r, 2000));
+      res = await request(usedModel);
+      if (res.ok) break;
+      const body = (await res.text()).replace(/\s+/g, " ").slice(0, 400);
+      console.error(`[support-bot] chat ${userId}: Gemini ${usedModel} answered ${res.status}: ${body}`);
+      if (![429, 500, 503, 504].includes(res.status) || i === tries.length - 1) throw new Error(`Gemini answered ${res.status}: ${body}`);
+    }
     const json = (await res.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
       usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
