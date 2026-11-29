@@ -437,16 +437,20 @@ export default async function Home() {
           <div className="container">
             <header className="section-head">
               <h2 className="display">Poradniki</h2>
-              <p className="muted">Jak założyć serwer Minecraft, ile RAM-u wybrać i jak grać na modach.</p>
+              <p className="muted">Jak założyć serwer, dołączyć z telefonu, dodać pluginy i mody i co zrobić, gdy serwer laguje.</p>
             </header>
             <div className="home-guides">
-              {guides().map((g) => (
+              {guides().slice(0, 6).map((g) => (
                 <Link key={g.slug} href={`/poradniki/${g.slug}`} className="card guide-card">
                   <h3>{g.h1}</h3>
                   <p className="muted small">{g.description}</p>
                 </Link>
               ))}
             </div>
+            <p className="muted home-guides-more">
+              <Link href="/poradniki">Wszystkie poradniki</Link> · <Link href="/faq">Najczęstsze pytania</Link> ·{" "}
+              <Link href="/gry">Gry, które hostujemy</Link>
+            </p>
           </div>
         </section>
       )}

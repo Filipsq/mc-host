@@ -176,6 +176,12 @@ export default async function RootLayout({
               <Link href="/#faq">{t.nav.faq}</Link>
               <Link href="/porownanie">{t.compare.nav}</Link>
               <Link href="/poradniki">{t.footer.guides}</Link>
+              {locale === "pl" && (
+                <>
+                  <Link href="/faq">Najczęstsze pytania</Link>
+                  <Link href="/gry">Gry, które hostujemy</Link>
+                </>
+              )}
               <Link href="/prezent">{t.gifts.homeTitle}</Link>
               <Link href="/aplikacja">{t.mobileApp.nav}</Link>
             </div>
@@ -183,6 +189,7 @@ export default async function RootLayout({
               <p className="footer-title">{t.legal.footerTitle}</p>
               <Link href="/regulamin">{t.legal.terms}</Link>
               <Link href="/polityka-prywatnosci">{t.legal.privacy}</Link>
+              {locale === "pl" && <Link href="/o-nas">O nas</Link>}
               <Link href="/kontakt">{t.legal.contact}</Link>
             </div>
             <div className="footer-col">

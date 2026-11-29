@@ -2949,3 +2949,18 @@ a.quest-item:hover { background: var(--surface-2); }
 .motd-preview { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--radius-sm); background: #1e1e1e; border: 1px solid #000; }
 .motd-preview-label { font-size: 0.75rem; color: #8a8a8a; }
 .motd-preview-text { font-family: var(--font-mono); color: #aaaaaa; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Guide screenshots and grouped guide list (/poradniki) */
+.guide-shot { margin: 16px 0 20px; }
+.guide-shot img { display: block; width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+.guide-shot figcaption { margin-top: 6px; text-align: center; }
+.guide-group + .guide-group { margin-top: 36px; }
+.guide-group > p { margin: 4px 0 0; }
+.guide-toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; padding: 0; list-style: none; }
+.legal .guide-toc { list-style: none; padding-left: 0; }
+.legal .guide-toc li + li { margin-top: 0; }
+.legal .guide-toc li::marker { content: none; }
+.guide-toc a { display: inline-block; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.9rem; text-decoration: none; }
+.guide-toc a:hover { border-color: var(--border-strong); }
+.content-links { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 16px; }
+.home-guides-more { margin-top: 16px; text-align: center; }
