@@ -2944,3 +2944,8 @@ a.quest-item:hover { background: var(--surface-2); }
 .sale-price { color: var(--accent-strong); }
 .sale-note { border-left-color: #ffd23f; }
 .plans-sale { margin: 0 auto 16px; max-width: 720px; text-align: center; font-weight: 700; }
+
+/* Server description preview in the settings: the Minecraft server list's dark strip and grey text. */
+.motd-preview { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--radius-sm); background: #1e1e1e; border: 1px solid #000; }
+.motd-preview-label { font-size: 0.75rem; color: #8a8a8a; }
+.motd-preview-text { font-family: var(--font-mono); color: #aaaaaa; white-space: pre-wrap; overflow-wrap: anywhere; }

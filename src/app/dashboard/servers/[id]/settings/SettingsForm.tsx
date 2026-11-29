@@ -5,6 +5,8 @@ import type { Edition } from "@prisma/client";
 import { saveSettingsAction } from "../../actions";
 import { DIFFICULTIES, GAME_MODES, MOTD_MAX, SPAWN_PROTECTION_MAX, VIEW_DISTANCE_MIN, isDowngrade } from "@/lib/settings";
 import { format, type Messages } from "@/i18n/messages";
+import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
+import MotdPreview from "./MotdPreview";
 
 type Props = {
   /** How "Najnowsza" reads in the picker, with its number when known: "Najnowsza (26.1.2)". */
@@ -47,6 +49,7 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
   const [state, action, pending] = useActionState(saveSettingsAction.bind(null, serverId), {});
   const [version, setVersion] = useState(initial.version);
   const [whitelist, setWhitelist] = useState(initial.whitelist);
+  const [motd, setMotd] = useState(initial.motd);
   const [nonPremiumOn, setNonPremiumOn] = useState(nonPremium?.on ?? false);
   const [view, setView] = useState(initial.viewDistance);
   const java = edition === "JAVA";
@@ -110,8 +113,10 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
       </label>
       <label>
         {t.motd}
-        <input name="motd" defaultValue={initial.motd} maxLength={MOTD_MAX} placeholder={name} />
-        <span className="muted small">{t.motdHint}</span>
+        <input name="motd" value={motd} onChange={(e) => setMotd(e.target.value)} maxLength={MOTD_RAW_MAX} placeholder={name} />
+        <span className="muted small">{format(t.motdColorHint, { n: MOTD_MAX })}</span>
+        <MotdPreview motd={motd || name} label={t.motdPreview} />
+        {motdVisible(motd).length > MOTD_MAX && <span className="error small">{t.errors.motdTooLong}</span>}
       </label>
       <label>
         {t.maxPlayers}

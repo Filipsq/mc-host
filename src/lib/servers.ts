@@ -30,6 +30,8 @@ import { isPreYearVersion, maxPlayersFor, viewDistanceMax } from "./settings";
 import { isModLoader } from "./modpacks";
 import { xboxOn } from "./xbox";
 import { hubLinkSpec } from "./hubLink";
+import { motdForMinecraft } from "./motd";
+import { isMinecraft } from "./otherGames";
 import { adBonus } from "./adReward";
 import { kindText, logServerEvent } from "./serverEvents";
 
@@ -315,7 +317,7 @@ export function agentSpec(server: Server): CreateServerSpec {
     diskMb: diskGbFor(server) * 1024,
     gameMode: server.gameMode,
     difficulty: server.difficulty,
-    motd: server.motd,
+    motd: isMinecraft(server.edition) ? motdForMinecraft(server.motd) : server.motd,
     pvp: server.pvp,
     whitelist: server.whitelist && (server.edition === "JAVA" || server.edition === "BEDROCK"),
     whitelistPlayers: server.whitelistPlayers,

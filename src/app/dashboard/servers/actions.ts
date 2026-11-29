@@ -1,5 +1,6 @@
 "use server";
 
+import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
 import { change, logServerEvent } from "@/lib/serverEvents";
 import { isRenewCodeFor } from "@/lib/renewCode";
 import { cookies } from "next/headers";
@@ -867,7 +868,7 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
   // their pack; plain Java and mod loaders keep their version unless a listed one is picked.
   const offered = java ? await offeredVersions(server.kind) : [];
   const version = s.version && (offered.includes(s.version) || s.version === server.version) ? s.version : server.version;
-  if (s.motd.length > MOTD_MAX || /[\p{Cc}]/u.test(s.motd)) return { error: "motdTooLong" };
+  if (motdVisible(s.motd).length > MOTD_MAX || s.motd.length > MOTD_RAW_MAX || /[\p{Cc}]/u.test(s.motd)) return { error: "motdTooLong" };
   const limit = serverPlayerLimit(server, planById(server.plan));
   if (s.maxPlayers !== undefined && (s.maxPlayers < 1 || s.maxPlayers > limit)) return { error: "maxPlayersRange" };
   if (s.viewDistance !== undefined && (s.viewDistance < VIEW_DISTANCE_MIN || s.viewDistance > viewDistanceMax(server.plan))) return { error: "viewDistanceRange" };

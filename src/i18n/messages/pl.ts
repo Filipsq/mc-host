@@ -880,6 +880,8 @@ const pl = {
     difficulties: { peaceful: "Pokojowy", easy: "Łatwy", normal: "Normalny", hard: "Trudny" },
     motd: "Opis na liście serwerów",
     motdHint: "Puste pole: nazwa serwera.",
+    motdColorHint: "Puste pole: nazwa serwera. Kolory jak w pluginach: &a zielony, &c czerwony, &e żółty, &b błękitny, &6 złoty, &l pogrubienie, &o kursywa, &r bez kolorów. Najwyżej {n} widocznych znaków.",
+    motdPreview: "Tak zobaczą to gracze na liście serwerów",
     maxPlayers: "Maksymalna liczba graczy naraz",
     maxPlayersHint: "Najwięcej {n} na tym planie. Mniejsza liczba nie zmienia RAM-u serwera.",
     pvp: "Gracze mogą walczyć ze sobą (PvP)",
@@ -942,7 +944,7 @@ const pl = {
     saved: "Zapisano ustawienia. Włączony serwer uruchamia się ponownie, by je zastosować.",
     errors: {
       invalidSettings: "Sprawdź ustawienia i spróbuj ponownie",
-      motdTooLong: "Opis może mieć najwyżej 60 znaków w jednej linii",
+      motdTooLong: "Opis może mieć najwyżej 60 widocznych znaków (kody kolorów się nie liczą) w jednej linii",
       invalidPassword: "Hasło może mieć do 32 znaków, bez spacji",
       invalidValheimPassword: "Hasło do Valheim: 5–20 liter lub cyfr, i nie może być częścią nazwy serwera",
       whitelistEmpty: "Dopisz co najmniej jednego gracza albo wyłącz listę",
