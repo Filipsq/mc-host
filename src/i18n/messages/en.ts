@@ -3019,7 +3019,7 @@ const en: Messages = {
       botWhenOffline: "When I'm away",
       botOn: "On",
       botOff: "Off",
-      botNotConfigured: "First put OPENBOT_WEBHOOK_URL and OPENBOT_WEBHOOK_SECRET in deploy/.env and update the site.",
+      botNotConfigured: "First put SUPPORT_BOT=gemini and GEMINI_API_KEY (or the OpenBot settings) in deploy/.env and update the site.",
       botMessage: "Bot",
       botReport: "Bot's daily report",
       report: {

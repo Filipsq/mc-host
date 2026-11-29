@@ -138,6 +138,12 @@ export default function PrivacyEn({ site }: { site: string }) {
           address. It passes harder questions to the admin, and you can ask for a person at any time.
         </li>
         <li>
+          <strong>Google</strong> (Gemini, USA) or <strong>Anthropic</strong> (Claude, USA): the AI model of the help
+          bot built into the site, used when OpenBot doesn’t answer. It receives the same data as OpenBot, not your
+          email address. On free Gemini access Google may use this data to improve its services. Data is transferred
+          to the USA under standard contractual clauses.
+        </li>
+        <li>
           Your browser’s or phone’s notification service (such as Google for Chrome and Android, Apple for iPhone,
           Mozilla for Firefox), only if you turn on notifications in the panel. It delivers them to your device; the
           notification’s content is encrypted and the service can’t read it.

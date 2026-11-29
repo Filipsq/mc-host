@@ -3018,7 +3018,7 @@ const pl = {
       botWhenOffline: "Gdy mnie nie ma",
       botOn: "Włączony",
       botOff: "Wyłączony",
-      botNotConfigured: "Najpierw wpisz OPENBOT_WEBHOOK_URL i OPENBOT_WEBHOOK_SECRET w deploy/.env i zaktualizuj stronę.",
+      botNotConfigured: "Najpierw wpisz w deploy/.env SUPPORT_BOT=gemini i GEMINI_API_KEY (albo dane OpenBot) i zaktualizuj stronę.",
       botMessage: "Bot",
       botReport: "Raport bota z dnia",
       report: {
