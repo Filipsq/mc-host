@@ -14,7 +14,8 @@ export async function saveLinksAction(id: string, form: FormData) {
   if (!server || server.edition !== "JAVA") redirect(`/dashboard/servers/${id}`);
   let done = "saved";
   try {
-    await setLinks(server.ownerId, server.id, form.getAll("server").map(String));
+    const lobby = form.get("lobby");
+    await setLinks(server.ownerId, server.id, form.getAll("server").map(String), typeof lobby === "string" && lobby ? lobby : null);
   } catch (err) {
     console.error("save links failed", id, err);
     done = "failed";

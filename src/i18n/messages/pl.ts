@@ -2616,6 +2616,13 @@ const pl = {
     failed: "Nie udało się zapisać. Spróbuj ponownie za chwilę.",
     tooOld: "Przechodzenie między serwerami działa w Minecrafcie 1.20.5 i nowszym. Zmień wersję serwera w Ustawieniach, żeby go połączyć.",
     noOthers: "Masz tylko ten serwer Java. Kup albo załóż drugi, a potem wróć tutaj, żeby je połączyć.",
+    lobbyPick: "Który serwer jest lobby?",
+    lobbyHint: "Na serwerach z pluginami (Paper) gracze wpiszą /lobby i trafią na wybrany serwer.",
+    lobbyNone: "Bez lobby",
+    pluginText: "Na serwerach z pluginami (Paper 1.20.6 i nowszy) działają też komendy:",
+    authMeText:
+      "Z AuthMe gracz wpisuje hasło tylko na jednym serwerze, a po przejściu na drugi jest zalogowany sam. Kto ma już osobne konto z tym nickiem na drugim serwerze, wpisze tam hasło jeden raz, potem już nie. Nowy gracz dostaje tam konto od razu.",
+    pluginPaperOnly: "Komendy /serwer i /lobby oraz wspólne logowanie AuthMe działają na serwerach Paper od wersji 1.20.6 (oba serwery).",
     howTitle: "Jak gracze przechodzą?",
     howText: "Po wejściu na serwer gracz widzi w czacie nazwy połączonych serwerów i wystarczy, że kliknie jedną. Może też wpisać komendę:",
     goesTo: "przenosi na {name}",
@@ -2624,7 +2631,7 @@ const pl = {
       "Każdy serwer płaci się osobno, tak jak do tej pory.",
       "Gracze z Bedrocka (crossplay) nie mogą przechodzić tą drogą, muszą wejść na drugi serwer z menu.",
       "Jeśli drugi serwer jest wyłączony, gracz zobaczy, że serwer się uruchamia albo jest wyłączony.",
-      "Na serwerze bez premium (AuthMe) gracz loguje się hasłem jeszcze raz na drugim serwerze.",
+      "Na serwerach z AuthMe gracz loguje się hasłem raz: po przejściu przez /serwer albo /lobby jest zalogowany sam (serwery Paper 1.20.6+). Po kliknięciu nazwy w czacie albo /trigger trzeba zalogować się jeszcze raz.",
     ],
   },
   xbox: {

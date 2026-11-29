@@ -41,8 +41,33 @@ export function hubLinkKeys() {
   return { hubLinkPublicKey: publicKey.toString("base64"), hubLinkPrivateKey: privateKey.toString("base64") };
 }
 
-/** What the agent writes into the plugin's config.yml (agent/hublink.go); none when it's off. */
+/** One of the owner's other linked Paper servers, as kept in Server.linkPeers (src/lib/links.ts). */
+export type LinkPeer = { id: string; name: string; host: string; port: number; publicKey: string };
+
+export const peerEntry = (p: Omit<LinkPeer, "port">) => `${p.id} ${p.name} ${p.host} ${p.publicKey}`;
+
+export function parsePeers(entries: string[]): LinkPeer[] {
+  return entries.flatMap((e) => {
+    const [id, name, host, publicKey] = e.split(" ");
+    return id && name && host && publicKey ? [{ id, name, host, port: 25565, publicKey }] : [];
+  });
+}
+
+/**
+ * What the agent writes into the plugin's config.yml (agent/hublink.go); none when neither the hub
+ * link nor linked servers need it. Linked servers alone get the plugin without /hub.
+ */
 export function hubLinkSpec(s: Server) {
-  if (!hubLinkOn(s)) return undefined;
-  return { serverId: s.id, privateKey: s.hubLinkPrivateKey!, hubHost: HUB_HOST, hubPort: HUB_PORT };
+  const servers = canHubLink(s) && s.hubLinkPrivateKey ? parsePeers(s.linkPeers) : [];
+  const hub = hubLinkOn(s);
+  if (!hub && servers.length === 0) return undefined;
+  const lobby = servers.some((p) => p.id === s.linkLobby) ? s.linkLobby! : "";
+  return {
+    serverId: s.id,
+    privateKey: s.hubLinkPrivateKey!,
+    hubHost: HUB_HOST,
+    hubPort: HUB_PORT,
+    noHub: !hub,
+    network: servers.length ? { lobby, servers } : undefined,
+  };
 }
