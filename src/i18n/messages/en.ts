@@ -881,6 +881,8 @@ const en: Messages = {
     difficulties: { peaceful: "Peaceful", easy: "Easy", normal: "Normal", hard: "Hard" },
     motd: "Description in the server list",
     motdHint: "Leave empty to use the server's name.",
+    motdColorHint: "Leave empty to use the server's name. Colours as in plugins: &a green, &c red, &e yellow, &b aqua, &6 gold, &l bold, &o italics, &r no colours. At most {n} visible characters.",
+    motdPreview: "How players see it in the server list",
     maxPlayers: "Most players at once",
     maxPlayersHint: "At most {n} on this plan. A lower number doesn't change the server's RAM.",
     pvp: "Players can fight each other (PvP)",
@@ -943,7 +945,7 @@ const en: Messages = {
     saved: "Settings saved. A running server is restarting to apply them.",
     errors: {
       invalidSettings: "Check the settings and try again",
-      motdTooLong: "The description can be at most 60 characters on one line",
+      motdTooLong: "The description can be at most 60 visible characters (colour codes don't count) on one line",
       invalidPassword: "The password can have up to 32 characters, no spaces",
       invalidValheimPassword: "Valheim password: 5–20 letters or digits, and not part of the server's name",
       whitelistEmpty: "Add at least one player or turn the list off",
