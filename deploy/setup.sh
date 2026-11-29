@@ -121,6 +121,15 @@ OPENBOT_WEBHOOK_URL=
 OPENBOT_WEBHOOK_SECRET=
 ENV
 fi
+if ! grep -q '^SUPPORT_BOT=' .env; then
+  cat >> .env <<'ENV'
+# The bot built into the site: gemini (free key from aistudio.google.com in
+# GEMINI_API_KEY) or claude (uses ANTHROPIC_API_KEY). It answers when OpenBot
+# isn't set up, can't take a question or hasn't answered within a minute.
+SUPPORT_BOT=
+GEMINI_API_KEY=
+ENV
+fi
 
 # CurseForge mod packs on the home page and in the panel; see deploy/README.md.
 if ! grep -q '^CF_API_KEY=' .env; then

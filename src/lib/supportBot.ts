@@ -7,7 +7,8 @@ import { chatContextText } from "./claudeContext";
 import { SUPPORT_KNOWLEDGE } from "./supportKnowledge";
 import { screenPicture, SUPPORT_SCREENS, takeScreenMarker } from "./supportScreens";
 import { IMAGE_MAX_BYTES, imageType, MAX_LENGTH, notify } from "./support";
-import { botActive, BOT_PAUSE_MS } from "./supportBotState";
+import { botActive, builtinBot, openBotConfigured, BOT_PAUSE_MS } from "./supportBotState";
+import { askBuiltinBot, type BotQuestion } from "./supportBotBuiltin";
 
 // The support bot (Fiq asked 2026-11-17): OpenBot answers simple questions in the
 // Help chat and hands the rest to the admins.
@@ -40,7 +41,8 @@ const STYLE =
   "Pisz na luzie, po koleżeńsku, jak gracz do gracza: na Ty, krótko (2-5 zdań), bez urzędowych formułek, emoji z umiarem. " +
   "Gdy klient pyta, gdzie coś jest w panelu, dołącz gotowy zrzut z listy screenshots: wpisz jego key w pole screenshot. Nie rób własnych zrzutów.";
 
-const secret = () => process.env.OPENBOT_WEBHOOK_SECRET ?? "";
+// Reply tokens are signed with the OpenBot secret, or the site's own when only the built-in bot runs.
+const secret = () => process.env.OPENBOT_WEBHOOK_SECRET || process.env.AUTH_SECRET || "";
 const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
 const hmac = (key: string, data: string) => createHmac("sha256", key).update(data).digest();
@@ -99,6 +101,9 @@ export async function askBot(userId: string, messageId: string) {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CONTEXT_WAIT_MS));
   const full = ((await Promise.race([chatContextText(userId).catch(() => null), timeout])) ?? "").split(message.chat.user.email).join("(adres ukryty)");
   const context = lastBytes(full, CONTEXT_MAX_BYTES);
+  const q: BotQuestion = { language: message.chat.user.locale, customerMessage: message.body || "", sentPicture: !!message.image, sentConsole: !!message.log, context };
+  // Only the bot built into the site: it answers right away.
+  if (!openBotConfigured()) return answerBuiltin(userId, new Date(now), q, "failed");
   const body = JSON.stringify({
     type: "support.message",
     occurredAt: new Date(now).toISOString(),
@@ -135,17 +140,40 @@ export async function askBot(userId: string, messageId: string) {
     console.log(`[support-bot] chat ${userId}: question sent to OpenBot in ${((Date.now() - now) / 1000).toFixed(1)} s`);
   } catch (err) {
     console.error(`[support-bot] chat ${userId}: sending to OpenBot failed:`, err);
-    await handOver(userId, null, "failed");
+    // OpenBot's computer is off or its relay fails (503): the built-in bot answers if set up.
+    await answerBuiltin(userId, new Date(now), q, "failed");
     return;
   }
   // The site runs as one long-lived process, so a timer is enough; the billing job
   // catches chats a restart left waiting (handOverLate).
-  setTimeout(() => void handOverIfStillWaiting(userId, new Date(now)), ANSWER_WAIT_MS + 1000).unref?.();
+  // OpenBot gets a minute alone when the built-in bot can step in, else the whole wait.
+  const wait = builtinBot() ? BUILTIN_AFTER_MS : ANSWER_WAIT_MS + 1000;
+  setTimeout(() => void handOverIfStillWaiting(userId, new Date(now), q), wait).unref?.();
 }
 
-async function handOverIfStillWaiting(userId: string, since: Date) {
+/** OpenBot hadn't answered after a minute: the built-in bot answers, if there is one. */
+const BUILTIN_AFTER_MS = 60_000;
+
+async function handOverIfStillWaiting(userId: string, since: Date, q: BotQuestion) {
   const chat = await db.supportChat.findUnique({ where: { userId }, select: { botWaitingSince: true } });
-  if (chat?.botWaitingSince && chat.botWaitingSince <= since) await handOver(userId, null, "timeout");
+  if (!chat?.botWaitingSince || chat.botWaitingSince > since) return;
+  if (builtinBot()) await answerBuiltin(userId, since, q, "timeout");
+  else await handOver(userId, null, "timeout");
+}
+
+/**
+ * The bot built into the site answers the question asked at `askedAt`; without one,
+ * or when it fails, the admins take over (`why`).
+ */
+async function answerBuiltin(userId: string, askedAt: Date, q: BotQuestion, why: "failed" | "timeout") {
+  const provider = builtinBot();
+  const answer = provider ? await askBuiltinBot(provider, q, userId) : null;
+  if (!answer) return handOver(userId, null, why);
+  const result = await applyBotReply(userId, askedAt, answer.text, answer.escalate, undefined, answer.screenshot ?? undefined);
+  if (!result.ok && result.error !== "notWaiting") {
+    console.error(`[support-bot] chat ${userId}: built-in answer refused (${result.error})`);
+    await handOver(userId, null, why);
+  }
 }
 
 /** For the billing job: chats whose bot answer is overdue go to the admins. */
@@ -261,8 +289,19 @@ export async function handleBotReply(
 ): Promise<BotReplyResult> {
   const checked = checkReplyToken(token);
   if (!checked) return { ok: false, error: "badToken", status: 401 };
-  const { userId, askedAt } = checked;
-  console.log(`[support-bot] chat ${userId}: OpenBot answered after ${((Date.now() - askedAt.getTime()) / 1000).toFixed(1)} s${escalate ? " (handed over)" : ""}`);
+  return applyBotReply(checked.userId, checked.askedAt, text, escalate, image, screenshot);
+}
+
+/** The bot's answer to the question asked at `askedAt`, from OpenBot or the built-in bot. */
+export async function applyBotReply(
+  userId: string,
+  askedAt: Date,
+  text: string,
+  escalate: boolean,
+  image?: string,
+  screenshot?: string,
+): Promise<BotReplyResult> {
+  console.log(`[support-bot] chat ${userId}: bot answered after ${((Date.now() - askedAt.getTime()) / 1000).toFixed(1)} s${escalate ? " (handed over)" : ""}`);
   // A ready screenshot named in the "screenshot" field or as [zrzut:key] in the text.
   const marked = takeScreenMarker(text.replace(/\r\n?/g, "\n"));
   const body = marked.text;

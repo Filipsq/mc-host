@@ -8,8 +8,21 @@ import { adminOnline } from "./presence";
 /** How long the bot stays quiet in a chat an admin answered, it handed over, or the user asked a person in. */
 export const BOT_PAUSE_MS = 24 * 60 * 60_000;
 
-/** OpenBot's webhook address and signing secret are in deploy/.env. */
-export const botConfigured = () => !!process.env.OPENBOT_WEBHOOK_URL && !!process.env.OPENBOT_WEBHOOK_SECRET;
+/** OpenBot on the admin's computer: OPENBOT_WEBHOOK_URL and OPENBOT_WEBHOOK_SECRET in deploy/.env. */
+export const openBotConfigured = () => !!process.env.OPENBOT_WEBHOOK_URL && !!process.env.OPENBOT_WEBHOOK_SECRET;
+
+/**
+ * The bot built into the site (src/lib/supportBotBuiltin.ts): SUPPORT_BOT=claude with
+ * ANTHROPIC_API_KEY, or SUPPORT_BOT=gemini with GEMINI_API_KEY. With OpenBot set up too,
+ * OpenBot answers first and this one steps in when OpenBot can't take the question or is late.
+ */
+export function builtinBot(): "claude" | "gemini" | null {
+  if (process.env.SUPPORT_BOT === "claude" && process.env.ANTHROPIC_API_KEY) return "claude";
+  if (process.env.SUPPORT_BOT === "gemini" && process.env.GEMINI_API_KEY) return "gemini";
+  return null;
+}
+
+export const botConfigured = () => openBotConfigured() || builtinBot() !== null;
 
 export type BotSwitches = { whenOnline: boolean; whenOffline: boolean };
 

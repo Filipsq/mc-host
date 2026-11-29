@@ -156,6 +156,17 @@ as it does after an admin answers. Customers can also press "Chcę rozmawiać z 
 OpenBot runs on the admin's computer, so while it's off every question waits the 2 minutes and goes
 to the admins.
 
+### The bot built into the site
+
+OpenBot runs on the admin's computer and its relay can fail (503), so the site has its own bot
+too (`src/lib/supportBotBuiltin.ts`): it asks Google Gemini or Claude directly, with the same
+knowledge, screenshots and hand-over rules. Set `SUPPORT_BOT=gemini` and `GEMINI_API_KEY`
+(a free key from aistudio.google.com; on the free tier Google may use the chats to improve its
+models) or `SUPPORT_BOT=claude` (uses `ANTHROPIC_API_KEY`, `SUPPORT_BOT_MODEL` defaults to Haiku)
+in `deploy/.env`, then run `./setup.sh`. With OpenBot set up too, OpenBot answers first and the
+built-in bot steps in when OpenBot can't take the question or hasn't answered within a minute.
+Without OpenBot the built-in bot answers every question at once.
+
 ### Screenshots the bot sends
 
 When a customer asks where something is, the bot can send a ready screenshot of the panel with the

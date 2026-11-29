@@ -138,6 +138,12 @@ export default function PrivacyPl({ site }: { site: string }) {
           przekazuje administratorowi, a w każdej chwili możesz poprosić o rozmowę z człowiekiem.
         </li>
         <li>
+          <strong>Google</strong> (Gemini, USA) lub <strong>Anthropic</strong> (Claude, USA) – model AI bota pomocy
+          wbudowanego w stronę, gdy OpenBot nie odpowiada. Dostaje te same dane co OpenBot, bez adresu e-mail. Przy
+          darmowym dostępie do Gemini Google może używać tych danych do ulepszania swoich usług. Przekazanie danych do
+          USA odbywa się na podstawie standardowych klauzul umownych.
+        </li>
+        <li>
           Usługa powiadomień Twojej przeglądarki lub telefonu (np. Google dla Chrome i Androida, Apple dla iPhone’a,
           Mozilla dla Firefoksa) – tylko gdy włączysz powiadomienia w panelu. Dostarcza je na Twoje urządzenie; treść
           powiadomienia jest zaszyfrowana i ta usługa jej nie widzi.
