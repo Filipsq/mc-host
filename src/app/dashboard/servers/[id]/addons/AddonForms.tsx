@@ -5,6 +5,7 @@ import { buyAddonsAction, buyDomainAction, removeAddonAction } from "../../actio
 import PayBadges from "@/components/PayBadges";
 import CashbillButton from "@/components/CashbillButton";
 import CopyButton from "@/components/CopyButton";
+import DomainCheck from "@/components/DomainCheck";
 import { clearDomainAction, setDomainAction } from "./actions";
 import PaymentConsent from "@/components/PaymentConsent";
 import AdminTestBuy from "@/components/AdminTestBuy";
@@ -56,6 +57,7 @@ export function BuyAddonsForm({ serverId, options, costs, prices, t, billing, le
           </label>
         ))}
       </div>
+      {ticked.includes("domain") && <DomainCheck t={t.domainCheck} />}
       {key && (
         <p className="total">
           {t.buyTotal}: <strong>{costs[key]}</strong>
@@ -235,6 +237,7 @@ type BuyDomainProps = {
   days: number;
   again: boolean; // already paid for: this adds more days
   t: Messages["paidAddons"]["free"];
+  check: Messages["paidAddons"]["domainCheck"];
   billing: Messages["billing"];
   legal: Messages["legal"];
   errors: Messages["server"]["errors"];
@@ -243,13 +246,15 @@ type BuyDomainProps = {
 };
 
 /** Buys an own domain for a free server, for `days` at a time (like console joining). */
-export function BuyDomainForm({ serverId, price, days, again, t, billing, legal, errors, adminTest, cashbill }: BuyDomainProps) {
+export function BuyDomainForm({ serverId, price, days, again, t, check, billing, legal, errors, adminTest, cashbill }: BuyDomainProps) {
   const [state, action, pending] = useActionState(buyDomainAction.bind(null, serverId), {});
   return (
     <form action={action} className="stack">
       <p>
         <strong>{format(again ? t.buyMore : t.buyTitle, { price, days })}</strong>
       </p>
+      {/* Extending a domain that's already set up needs no question. */}
+      {!again && <DomainCheck t={check} />}
       <p className="muted small">{cashbill ? billing.methodsSplit : billing.methods}</p>
       <PaymentConsent legal={legal} />
       {state.error && <p className="error">{errors[state.error]}</p>}

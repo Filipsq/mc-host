@@ -69,6 +69,7 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
                 days={DOMAIN_DAYS}
                 again={domainPaidFor(server)}
                 t={t.free}
+                check={t.domainCheck}
                 billing={all.billing}
                 legal={all.legal}
                 errors={all.server.errors}

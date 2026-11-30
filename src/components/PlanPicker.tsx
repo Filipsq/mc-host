@@ -8,6 +8,8 @@ import { dayPrice, formatPrice } from "@/lib/plans";
 import { DEFAULT_PERIOD, PERIODS, periodPrice, type PeriodDays } from "@/lib/periods";
 import type { AddonId } from "@/lib/addons";
 import { salePrice } from "@/lib/blackFriday";
+import DomainCheck from "./DomainCheck";
+import type { Messages } from "@/i18n/messages";
 
 export type PlanOption = { id: Plan; name: string; summary: string; monthly: number; disabledNote?: string };
 export type AddonOption = { id: AddonId; name: string; hint: string; monthly: number };
@@ -31,6 +33,8 @@ type Props = {
     initial: AddonId[];
     labels: { title: string; hint: string; price: string }; // price: "+{price} / 30 days"
     onChange?: (ticked: AddonId[]) => void;
+    /** Asked when the own domain is ticked (left out where the server already has it). */
+    domainCheck?: Messages["paidAddons"]["domainCheck"];
   };
   /** A sale running now (blackFriday.ts): prices shown with `percent` off, as checkout takes it, and `note` under the total. */
   sale?: { percent: number; note: string };
@@ -135,6 +139,7 @@ export default function PlanPicker({ plans, defaultPlan, defaultDays, plan: outs
               </label>
             ))}
           </div>
+          {addons.domainCheck && ticked.includes("domain") && addons.options.some((o) => o.id === "domain") && <DomainCheck t={addons.domainCheck} />}
         </fieldset>
       )}
       {paid && selected && (

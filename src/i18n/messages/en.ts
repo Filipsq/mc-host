@@ -2856,6 +2856,12 @@ const en: Messages = {
       productName: "Own domain for {days} days: {server}",
     },
     payFirst: "Pay for the server first. You can pick add-ons when paying.",
+    domainCheck: {
+      title: "Do you already own a domain?",
+      text: "This add-on doesn't give you a domain or your own IP. You buy the domain (e.g. myserver.com) yourself from a registrar such as OVH, Namecheap or GoDaddy. After buying the add-on, you add the A record we show you in the panel to your domain's DNS settings yourself.",
+      noDomain: "No domain yet, or no access to its DNS settings? Buy one first and get the add-on afterwards. Without it, players keep joining through the mchosting.pl address.",
+      confirm: "Yes, I own a domain and can change its DNS settings",
+    },
     javaOnly: "Minecraft Java only",
     domain: {
       title: "Your domain",

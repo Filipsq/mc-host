@@ -2855,6 +2855,12 @@ const pl = {
       productName: "Własna domena na {days} dni: {server}",
     },
     payFirst: "Najpierw opłać serwer. Dodatki możesz wybrać przy płatności.",
+    domainCheck: {
+      title: "Masz już kupioną domenę?",
+      text: "Ten dodatek nie daje domeny ani własnego IP. Domenę (np. mojserwer.pl) kupujesz sam u rejestratora, np. OVH, home.pl, nazwa.pl albo Namecheap. Po zakupie dodatku sam dodajesz w ustawieniach DNS swojej domeny rekord A, który pokażemy Ci w panelu.",
+      noDomain: "Nie masz domeny albo dostępu do jej ustawień DNS? Najpierw ją kup, a dodatek dokup potem. Bez tego gracze dalej będą wchodzić przez adres z mchosting.pl.",
+      confirm: "Tak, mam już domenę i dostęp do jej ustawień DNS",
+    },
     javaOnly: "tylko Minecraft Java",
     domain: {
       title: "Twoja domena",

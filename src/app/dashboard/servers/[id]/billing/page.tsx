@@ -162,6 +162,8 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
           options: addonOptions(t, currency).filter((o) => addonFits(o.id, server.edition)),
           initial: serverAddons(server),
           labels: { title: t.paidAddons.pickTitle, hint: t.paidAddons.pickHint, price: t.paidAddons.price },
+          // A renewal that keeps the domain it already has isn't asked again.
+          domainCheck: serverAddons(server).includes("domain") ? undefined : t.paidAddons.domainCheck,
         }}
       />
     </div>

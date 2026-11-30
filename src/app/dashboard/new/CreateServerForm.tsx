@@ -563,6 +563,7 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
           options: addonOptions.filter((o) => addonFits(o.id, edition)),
           initial: addons.filter((a) => addonFits(a, edition)),
           labels: { title: paidAddons.pickTitle, hint: paidAddons.pickHint, price: paidAddons.price },
+          domainCheck: paidAddons.domainCheck,
           onChange: setAddons,
         }}
       />
