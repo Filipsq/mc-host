@@ -6,6 +6,7 @@ import { addCurseforgeLinkAction, addPluginAction, addSiteLinkAction, addPluginS
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 import AlphaModsDialog, { type AlphaT } from "../AlphaModsDialog";
+import MissingLibsDialog, { type MissingLib, type MissingLibsT } from "../MissingLibsDialog";
 
 type T = Messages["plugins"];
 
@@ -16,7 +17,9 @@ function useSave(t: T) {
   const save = (action: () => Promise<PluginResult>) =>
     startTransition(async () => {
       const res = await action();
-      if (res.error) setMessage({ text: format(t.errors[res.error], { name: res.name ?? "", version: res.version ?? "" }), error: true });
+      // Not added yet: a window asks first (AddPluginButton).
+      if (res.alpha || res.missingLibs) setMessage(null);
+      else if (res.error) setMessage({ text: format(t.errors[res.error], { name: res.name ?? "", version: res.version ?? "" }), error: true });
       else setMessage({ text: res.pending ? t.savedRunning : t.savedOffline, error: false });
     });
   return { pending, message, save };
@@ -27,32 +30,65 @@ function Message({ message }: { message: { text: string; error: boolean } | null
 }
 
 /**
- * Adds a plugin or mod. A mod that needs alpha builds (itself or a library it needs) asks
+ * Adds a plugin or mod. A mod that needs a library with no build for the server's Minecraft says
+ * so first, in a window (`libsT` has its words, `mcLabel` names the server's loader and version);
+ * the owner may still add it. A mod that needs alpha builds (itself or a library it needs) asks
  * first, in a window, whether to allow alpha mods on this server (`alphaT` has its words).
  */
-export function AddPluginButton({ id, pluginId, added, t, alphaT }: { id: string; pluginId: string; added: boolean; t: T; alphaT?: AlphaT }) {
+export function AddPluginButton({
+  id,
+  pluginId,
+  added,
+  t,
+  alphaT,
+  libsT,
+  mcLabel,
+}: {
+  id: string;
+  pluginId: string;
+  added: boolean;
+  t: T;
+  alphaT?: AlphaT;
+  libsT?: MissingLibsT;
+  mcLabel?: string;
+}) {
   const { pending, message, save } = useSave(t);
   const [alpha, setAlpha] = useState<string[] | null>(null);
-  const add = (allowAlpha: boolean) => async () => {
-    const res = await addPluginAction(id, pluginId, allowAlpha);
-    if (res.alpha && alphaT) setAlpha(res.alpha);
-    else setAlpha(null);
-    // Without the window's words, say plainly why it wasn't added.
-    return res.alpha && !alphaT ? { error: "failed" as const } : res;
+  const [libs, setLibs] = useState<MissingLib[] | null>(null);
+  const [anyway, setAnyway] = useState(false);
+  const add = (allowAlpha: boolean, tryAnyway: boolean) => async () => {
+    const res = await addPluginAction(id, pluginId, allowAlpha, tryAnyway);
+    setLibs(res.missingLibs && libsT ? res.missingLibs : null);
+    setAlpha(res.alpha && alphaT ? res.alpha : null);
+    if (res.alpha) setAnyway(tryAnyway);
+    // Without a window's words, say plainly why it wasn't added.
+    return (res.alpha && !alphaT) || (res.missingLibs && !libsT) ? { error: "failed" as const } : res;
   };
   return (
     <span className="plugin-action">
-      <button className="secondary small" disabled={added || pending} onClick={() => save(add(false))}>
+      <button className="secondary small" disabled={added || pending} onClick={() => save(add(false, false))}>
         {added ? <Check size={15} aria-hidden /> : <Plus size={15} aria-hidden />} {added ? t.added : t.install}
       </button>
-      <Message message={alpha ? null : message} />
+      <Message message={alpha || libs ? null : message} />
+      {libsT && (
+        <MissingLibsDialog
+          open={libs !== null}
+          when="add"
+          libs={libs ?? []}
+          version={mcLabel ?? ""}
+          pending={pending}
+          onYes={() => save(add(false, true))}
+          onNo={() => setLibs(null)}
+          t={libsT}
+        />
+      )}
       {alphaT && (
         <AlphaModsDialog
           open={alpha !== null}
           when="add"
           mods={alpha ?? []}
           pending={pending}
-          onYes={() => save(add(true))}
+          onYes={() => save(add(true, anyway))}
           onNo={() => setAlpha(null)}
           t={alphaT}
         />

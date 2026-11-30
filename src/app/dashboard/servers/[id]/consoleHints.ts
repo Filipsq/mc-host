@@ -14,7 +14,7 @@ export const HINTS: { id: HintId; pattern: RegExp }[] = [
   { id: "alphaOnly", pattern: /NoApplicableVersionsException\(.*versionType=alpha\).*VersionTypePref\(versionType=(?:beta|release)/ },
   { id: "duplicatePlugin", pattern: /Duplicate key|Ambiguous plugin name|Duplicate mod/i },
   { id: "missingMod", pattern: /HARD_DEP_NO_CANDIDATE \S+ \S+ \{depends [a-z0-9_.-]+ @|requires .* of (?:'[^']*' \()?[a-z0-9_.-]+\)?, which is missing/ },
-  { id: "missingDependency", pattern: /Missing or unsupported mandatory dependencies|Mod resolution failed|requires .{1,80} which is missing|Unknown\/missing dependency|Incompatible mods found/i },
+  { id: "missingDependency", pattern: /No matching files for VersionDependency|Missing or unsupported mandatory dependencies|Mod resolution failed|requires .{1,80} which is missing|Unknown\/missing dependency|Incompatible mods found/i },
   { id: "pluginOnModServer", pattern: /Bukkit or Bukkit-implementor/ },
   { id: "clientMod", pattern: /for invalid dist DEDICATED_SERVER|Environment type CLIENT|net\/minecraft\/client\// },
   { id: "modWrongVersion", pattern: /NoSuchMethodError|NoSuchFieldError|AbstractMethodError|IncompatibleClassChangeError|NoClassDefFoundError: net\/minecraft\// },

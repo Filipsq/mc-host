@@ -44,6 +44,16 @@ func (a *agent) lastStartAlphaOnly(ctx context.Context, id string) []string {
 	return names
 }
 
+// lastStartMissingLibs names the mods the last start stopped on for want of a library.
+func (a *agent) lastStartMissingLibs(ctx context.Context, id string) []missingLib {
+	var lines []string
+	a.lastStartHad(ctx, id, func(line string) bool {
+		lines = append(lines, line)
+		return false
+	})
+	return missingLibs(lines)
+}
+
 // lastStartHad tells whether a line near the end of the server's log matches.
 func (a *agent) lastStartHad(ctx context.Context, id string, match func(string) bool) bool {
 	if a.docker == nil {
@@ -384,7 +394,7 @@ func (a *agent) missingFabricMods(ctx context.Context, id string, env []string) 
 	defer cancel()
 	l, _ := json.Marshal([]string{"fabric"})
 	f := &javaFitter{ctx: lookCtx, server: id, loaders: string(l)}
-	if javaRelease.MatchString(version) {
+	if mcVersion.MatchString(version) {
 		v, _ := json.Marshal([]string{version})
 		f.version = string(v)
 	}

@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
 import { agentSpec } from "@/lib/servers";
 import { getServerFor } from "@/lib/access";
-import { PAPER_INSTALL_LOADERS, addonBuilds, alphaOnlyMods, addonLoaders, getAddon, getPluginInfos, projectsWithoutBuild } from "@/lib/modrinth";
+import { PAPER_INSTALL_LOADERS, addonBuilds, modCheck, addonLoaders, type MissingLib, getAddon, getPluginInfos, projectsWithoutBuild } from "@/lib/modrinth";
 import { downloadVersion, versionsToCheck } from "@/lib/addonVersions";
 import { curseforgeModId, pinCurseforgeMods } from "@/lib/curseforge";
 import { apiTooNew, downloadSitePlugin, pluginApiVersion, sitePluginFromLink } from "@/lib/sitePlugins";
@@ -41,6 +41,8 @@ export type PluginResult = {
   pending?: boolean;
   /** Not added yet: these mods (the one added or a library it needs) have only alpha builds; the owner is asked first. */
   alpha?: string[];
+  /** Not added yet: a library this mod needs has no build for the server's Minecraft, so it would stop the start. */
+  missingLibs?: MissingLib[];
 };
 
 /** Of these Modrinth projects, the ones with no build for the Minecraft the server runs (none when that isn't known). */
@@ -62,10 +64,11 @@ async function addonServer(id: string) {
 
 /**
  * Adds a Modrinth plugin or mod (by project ID, as search results give it), or a popular tModLoader mod, to the server.
- * A mod that needs alpha builds comes back with `alpha` unless `allowAlpha` (the owner said yes in the window),
- * which turns alpha mods on for this server.
+ * A mod that needs a library with no build for the server's Minecraft comes back with `missingLibs` unless `anyway`
+ * (the owner chose to try it in the window). A mod that needs alpha builds comes back with `alpha` unless
+ * `allowAlpha` (the owner said yes in the window), which turns alpha mods on for this server.
  */
-export async function addPluginAction(id: string, projectId: string, allowAlpha = false): Promise<PluginResult> {
+export async function addPluginAction(id: string, projectId: string, allowAlpha = false, anyway = false): Promise<PluginResult> {
   const server = await addonServer(id);
   if (server?.type === "workshop") {
     // One of the popular mods, with the mods it needs.
@@ -93,9 +96,13 @@ export async function addPluginAction(id: string, projectId: string, allowAlpha 
   if (server.plugins.length + 1 + fabricApi.length > PLUGINS_MAX) return { error: "tooMany" };
   // The image takes betas or better on a mod server: a mod (or a library it needs) with only
   // alphas would stop the start, so the owner chooses first whether to allow alphas.
-  if (server.type === "mod" && isModLoader(server.kind) && !server.alphaMods) {
+  // A library it needs with no build for this Minecraft would stop every start, so the owner hears
+  // it first (Crystalsmp, 2026-11-30).
+  if (server.type === "mod" && isModLoader(server.kind)) {
     const versions = await versionsToCheck(server.kind, server.version);
-    const alpha = versions ? await alphaOnlyMods(plugin.id, server.kind, versions) : [];
+    const check = versions ? await modCheck(plugin.id, server.kind, versions) : { alpha: [], missing: [] };
+    if (check.missing.length && !anyway) return { missingLibs: check.missing, name: plugin.title };
+    const alpha = server.alphaMods ? [] : check.alpha;
     if (alpha.length && !allowAlpha) return { alpha, name: plugin.title };
     if (alpha.length) {
       await db.server.update({ where: { id: server.id }, data: { alphaMods: true } });

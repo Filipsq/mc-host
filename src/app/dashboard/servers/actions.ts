@@ -67,9 +67,9 @@ import { fitAddonsToVersion, offeredVersions } from "@/lib/addonVersions";
 import { canChangeFiles } from "@/lib/files";
 import { GAME_IDS, gameById } from "@/lib/games";
 import { canHubLink, hubLinkKeys } from "@/lib/hubLink";
-import { KNOWN_PLUGINS, PLUGIN_SETS, addonType, canCrossplay, canRunNonPremium, isProjectId, pluginIds, setFits, supportsPlugins, type KnownPlugin } from "@/lib/plugins";
+import { KNOWN_PLUGINS, PLUGIN_SETS, parsePins, pinEntry, addonType, canCrossplay, canRunNonPremium, isProjectId, pluginIds, setFits, supportsPlugins, type KnownPlugin } from "@/lib/plugins";
 import { XBOX_DAYS, XBOX_PRICE, takesBedrockPlayers } from "@/lib/xbox";
-import { uninstallableProjects } from "@/lib/modrinth";
+import { getPluginInfos, uninstallableProjects } from "@/lib/modrinth";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
 import { OTHER_GAME_MIN_PLAN, VALHEIM_PRESETS, isMinecraft, isOtherGame, valheimPasswordOk } from "@/lib/otherGames";
 import { SERVER_PASSWORD, TERRARIA_KINDS, TMOD_MIN_PLAN, requiredArch, WORLD_DIFFICULTIES, WORLD_SEED, WORLD_SIZES } from "@/lib/terraria";
@@ -772,6 +772,31 @@ export async function enableAlphaModsAction(id: string): Promise<{ error?: Serve
   if (!isModLoader(server.kind)) return {};
   await db.server.update({ where: { id: server.id }, data: { alphaMods: true, pluginsPending: true } });
   if (!server.alphaMods) await logServerEvent(server, "settings", "mody alpha wł.");
+  return startAndLog(id, "start");
+}
+
+/** "Kotlin for Forge", "kotlinforforge" and "kotlin-for-forge" all compare as "kotlinforforge". */
+const modKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * The owner chose, in the window after a start that stopped because a mod needs a library the
+ * server can't get, to remove that mod and start. `names` are the mods as the log names them (a
+ * Modrinth title or a mod ID); the server's Modrinth mods are matched by title or slug.
+ */
+export async function removeModsAndStartAction(id: string, names: string[]): Promise<{ error?: ServerErrorCode | "notFound"; queued?: boolean }> {
+  const server = await serverOrThrow(id, "plugins");
+  const keys = new Set(names.slice(0, 10).map(modKey));
+  const infos = await getPluginInfos(server.plugins.filter(isProjectId));
+  const gone = server.plugins.filter((p) => {
+    const i = infos.get(p);
+    return i && (keys.has(modKey(i.title)) || keys.has(modKey(i.slug)));
+  });
+  if (gone.length === 0) return { error: "notFound" };
+  const pluginVersions = parsePins(server.pluginVersions)
+    .filter((p) => !gone.includes(p.project))
+    .map(pinEntry);
+  await db.server.update({ where: { id: server.id }, data: { plugins: server.plugins.filter((p) => !gone.includes(p)), pluginVersions, pluginsPending: true } });
+  await logServerEvent(server, "settings", `usunięte mody bez biblioteki: ${gone.map((p) => infos.get(p)?.title ?? p).join(", ").slice(0, 80)}`);
   return startAndLog(id, "start");
 }
 

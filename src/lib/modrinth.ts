@@ -433,46 +433,71 @@ export const autoBuild = (builds: AddonBuild[], type: AddonType) =>
 /** The loaders a plugin or mod's builds must be for on a server of this kind. */
 export const addonLoaders = (type: AddonType, kind: string) => (type === "plugin" ? PAPER_INSTALL_LOADERS : [kind]);
 
+/** A library a mod needs that has no build for this Minecraft at all, so the mod can't start. */
+export type MissingLib = { mod: string; lib: string };
+
 /**
- * The mods among this one and the libraries it needs (required dependencies,
- * a few levels down) that have only alpha builds for the server's loader and
- * Minecraft, by name: the image takes betas or better on a mod server, so it
- * would stop the start on them (NoApplicableVersionsException) unless the
- * owner allows alphas (Server.alphaMods). Empty when Modrinth doesn't answer,
- * so adding a mod never waits on it.
+ * What would stop a mod from starting on a server of this loader and
+ * Minecraft, among it and the libraries it needs (required dependencies, a
+ * few levels down), by name:
+ * - `alpha`: mods with only alpha builds here. The image takes betas or
+ *   better on a mod server, so it would stop the start on them
+ *   (NoApplicableVersionsException) unless the owner allows alphas
+ *   (Server.alphaMods).
+ * - `missing`: libraries with no build for this Minecraft on any loader (not
+ *   out yet for it), so the mod can't load. One that exists for this
+ *   Minecraft on another loader only is left out: a jar made for Fabric and
+ *   NeoForge at once lists both loaders' libraries (Zoomify lists Kotlin for
+ *   Forge), and the agent installs such a mod without it (agent/moddeps.go).
+ * Empty when Modrinth doesn't answer, so adding a mod never waits on it.
  */
-export async function alphaOnlyMods(project: string, loader: string, gameVersions: string[]): Promise<string[]> {
-  if (gameVersions.length === 0) return [];
-  const filter = new URLSearchParams({ loaders: JSON.stringify([loader]), game_versions: JSON.stringify(gameVersions), include_changelog: "false" });
+export async function modCheck(project: string, loader: string, gameVersions: string[]): Promise<{ alpha: string[]; missing: MissingLib[] }> {
+  const none = { alpha: [], missing: [] };
+  if (gameVersions.length === 0) return none;
+  const filter = (loaders: string[] | null) =>
+    new URLSearchParams({
+      ...(loaders && { loaders: JSON.stringify(loaders) }),
+      game_versions: JSON.stringify(gameVersions),
+      include_changelog: "false",
+    });
   type Build = { name: string; version_type: string; date_published: string; dependencies: { project_id: string | null; dependency_type: string }[] };
   const seen = new Set<string>();
   const alphaOnly: string[] = [];
-  let level = [project];
+  const missing: { mod: string; lib: string }[] = []; // by project ID
+  let level: { id: string; of: string }[] = [{ id: project, of: "" }];
   try {
     for (let depth = 0; depth < 4 && level.length && seen.size < 30; depth++) {
-      const next: string[] = [];
+      const next: { id: string; of: string }[] = [];
       await Promise.all(
-        level.map(async (id) => {
+        level.map(async ({ id, of }) => {
           if (seen.has(id)) return;
           seen.add(id);
-          const builds = ((await get<Build[]>(`/v2/project/${encodeURIComponent(id)}/version?${filter}`, 600)) ?? []).sort((a, b) =>
+          const builds = ((await get<Build[]>(`/v2/project/${encodeURIComponent(id)}/version?${filter([loader])}`, 600)) ?? []).sort((a, b) =>
             b.date_published.localeCompare(a.date_published),
           );
-          if (builds.length === 0) return; // nothing for this version at all: not an alpha question
+          if (builds.length === 0) {
+            // The mod itself is checked by the caller (projectsWithoutBuild); a library
+            // that exists for this Minecraft on another loader is the agent's to skip.
+            if (!of) return;
+            const elsewhere = (await get<Build[]>(`/v2/project/${encodeURIComponent(id)}/version?${filter(null)}`, 600)) ?? [];
+            if (elsewhere.length === 0) missing.push({ mod: of, lib: id });
+            return;
+          }
           const usable = builds.filter((b) => b.version_type !== "alpha");
           if (usable.length === 0) alphaOnly.push(id);
           // The libraries of the build the image would take.
           const build = usable[0] ?? builds[0];
-          for (const d of build.dependencies) if (d.dependency_type === "required" && d.project_id && !seen.has(d.project_id)) next.push(d.project_id);
+          for (const d of build.dependencies) if (d.dependency_type === "required" && d.project_id && !seen.has(d.project_id)) next.push({ id: d.project_id, of: id });
         }),
       );
-      level = [...new Set(next)];
+      level = next.filter((n, i) => next.findIndex((m) => m.id === n.id) === i);
     }
   } catch (err) {
-    console.error("modrinth alpha check failed", project, err);
-    return [];
+    console.error("modrinth mod check failed", project, err);
+    return none;
   }
-  if (alphaOnly.length === 0) return [];
-  const names = await getPluginInfos(alphaOnly);
-  return alphaOnly.map((id) => names.get(id)?.title ?? id);
+  if (alphaOnly.length === 0 && missing.length === 0) return none;
+  const names = await getPluginInfos([...new Set([...alphaOnly, ...missing.flatMap((m) => [m.mod, m.lib])])]);
+  const title = (id: string) => names.get(id)?.title ?? id;
+  return { alpha: alphaOnly.map(title), missing: missing.map((m) => ({ mod: title(m.mod), lib: title(m.lib) })) };
 }
