@@ -26,6 +26,7 @@ func TestCrashCauseFrom(t *testing.T) {
 		{"alpha only, left for the owner", "NoApplicableVersionsException(projectRef=wJ32u9Oq, versions=[Version(versionType=alpha)], versionType=VersionTypePref(versionType=beta))", fabric, causeNone}, // the owner decides
 		{"broken mod", lifestealCrash, fabric, "broken mods"},
 		{"mixins for Java 25", "Error encountered reading mixin config easyauth.mixins.json: java.lang.IllegalArgumentException: The requested compatibility level JAVA_25 could not be set.", fabric, "broken mods"},
+		{"Forge lost its libraries", forgeNoBootstrap, []string{"TYPE=FORGE", "VERSION=1.20.1"}, "broken loader install"},
 		{"newer world", "java.lang.IllegalStateException: Server attempted to load chunk saved with newer version of minecraft! 4671 > 4440", paper, causeNone},
 		{"unknown", "java.lang.OutOfMemoryError: Java heap space", paper, causeNone},
 		{"crash after a good start", "[mc-image-helper] UnknownHostException: api.modrinth.com\n[12:00:00 INFO]: Done (3.2s)!", paper, causeNone},

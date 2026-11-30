@@ -8,12 +8,13 @@ import { canHubLink } from "@/lib/hubLink";
 import { bedrockHost } from "@/lib/servers";
 import { maxPlayersFor, serverPlayerLimit, viewDistanceDefault, viewDistanceMax } from "@/lib/settings";
 import { planById } from "@/lib/plans";
-import { isModLoader } from "@/lib/modpacks";
+import { forgeLoader, isModLoader } from "@/lib/modpacks";
 import { kindLabel, shownVersion } from "@/lib/serverType";
 import { latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
 import { format } from "@/i18n/messages";
 import { isWorldDifficulty, isWorldSize } from "@/lib/terraria";
 import IconForm from "./IconForm";
+import ReinstallLoader from "./ReinstallLoader";
 import NameForm from "./NameForm";
 import SettingsForm from "./SettingsForm";
 import TerrariaSettingsForm from "./TerrariaSettingsForm";
@@ -180,6 +181,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
           domain={process.env.GAME_DOMAIN ?? "mchosting.pl"}
           t={t.settings.rename}
         />
+      )}
+      {forgeLoader(server) && (
+        <ReinstallLoader serverId={server.id} loader={forgeLoader(server) === "neoforge" ? "NeoForge" : "Forge"} t={t.settings.reinstallLoader} />
       )}
       {danger}
     </div>

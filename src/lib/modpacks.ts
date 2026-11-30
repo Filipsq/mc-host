@@ -9,6 +9,12 @@ export const MOD_LOADERS = ["fabric", "forge", "neoforge"] as const;
 export type ModLoader = (typeof MOD_LOADERS)[number];
 export const isModLoader = (k: unknown): k is ModLoader => MOD_LOADERS.includes(k as ModLoader);
 
+/** "forge" or "neoforge" when the server runs on that loader, on its own or under a modpack; else null. */
+export function forgeLoader(server: { kind: string; modpackLoader?: string | null }): "forge" | "neoforge" | null {
+  const loader = server.kind === "modpack" ? server.modpackLoader : server.kind;
+  return loader === "forge" || loader === "neoforge" ? loader : null;
+}
+
 export const SERVER_KINDS = ["vanilla", "skyblock", "skymap", "halloween", "minigames", "oneblock", "modpack", ...MOD_LOADERS] as const;
 export type ServerKind = (typeof SERVER_KINDS)[number];
 
