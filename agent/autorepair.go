@@ -32,6 +32,9 @@ import (
 //     after 1, 3 and 10 minutes, for up to networkFresh after the crash;
 //   - killed for lack of memory (OOMKilled): started again once, if the
 //     machine has its plan's memory free now;
+//   - Forge or NeoForge missing its own files ("Missing required library",
+//     "Could not find or load main class cpw.mods..."): started again, and
+//     the start installs the loader anew (loaderfix.go);
 //   - a whitelist name with no Minecraft account ("Could not resolve user
 //     from Playerdb"): started again with that name by its offline ID;
 //   - anything else (a world saved by a newer Minecraft, an unknown crash):
@@ -265,6 +268,9 @@ func crashCauseFrom(lines []string, env []string) string {
 	}
 	fabric := slices.Contains(env, "TYPE=FABRIC")
 	switch {
+	case brokenLoader(lines):
+		// Forge or NeoForge lost files: the next start installs it again (fixBrokenLoader).
+		return "broken loader install"
 	case slices.Contains(env, "TYPE=MODRINTH") && len(packNeeds(lines)) > 0:
 		return "pack needs " + strings.Join(packNeeds(lines), ",")
 	case fabric && len(missingModIDs(lines)) > 0:

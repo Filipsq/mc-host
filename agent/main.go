@@ -350,6 +350,7 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("PUT /servers/{id}", a.recreate)
 	mux.HandleFunc("GET /servers/{id}", a.status)
 	mux.HandleFunc("POST /servers/{id}/start", a.start)
+	mux.HandleFunc("PUT /servers/{id}/reinstall-loader", a.reinstallLoader)
 	mux.HandleFunc("PUT /servers/{id}/next", a.putNext)
 	mux.HandleFunc("POST /servers/{id}/stop", a.stop)
 	mux.HandleFunc("DELETE /servers/{id}", a.remove)
@@ -801,6 +802,7 @@ func (a *agent) rebuild(ctx context.Context, req createRequest, start bool) erro
 	if err := a.docker.StopContainer(ctx, name, 60); err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
+	a.fixBrokenLoader(ctx, req.ID) // reads the old container's log, which goes with it
 	if err := a.docker.RemoveContainer(ctx, name); err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}

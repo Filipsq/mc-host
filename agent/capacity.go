@@ -108,6 +108,7 @@ func (a *agent) startServer(ctx context.Context, id string) error {
 		return errDiskFull
 	}
 	a.clearMarkers(id)
+	a.fixBrokenLoader(ctx, id) // before healEnv, which may rebuild the container and lose its log
 	a.healEnv(ctx, id)
 	a.fixPaperConfig(ctx, id)
 	a.syncHardcore(ctx, id)
