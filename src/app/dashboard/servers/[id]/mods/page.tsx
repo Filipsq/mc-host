@@ -1,5 +1,4 @@
 import { notFound, redirect } from "next/navigation";
-import { Search } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
@@ -13,6 +12,7 @@ import { gameById } from "@/lib/games";
 import ModPicker, { type PickerHit } from "./ModPicker";
 import { SourceToggles, interleave, offSource, sameName } from "@/components/ModSources";
 import PackMods from "./PackMods";
+import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; src?: string; off?: string }> };
 
@@ -62,31 +62,36 @@ export default async function ModsPage({ params, searchParams }: Props) {
     <div className="stack">
       <h2>{all.mods.title}</h2>
       <p className="muted">{format(cfOffered ? t.introBoth : t.intro, { version: mc ? `, Minecraft ${mc}` : "" })}</p>
-      {cfOffered && <SourceToggles off={off} href={sourceHref} label={all.mods.search} />}
-      <form className="plugin-search" action={`/dashboard/servers/${server.id}/mods`}>
-        {cfOffered && off && <input type="hidden" name="off" value={off} />}
-        <input name="q" type="search" defaultValue={query} placeholder={all.mods.searchPlaceholder} aria-label={all.mods.search} maxLength={100} />
-        <button>
-          <Search size={16} aria-hidden /> {all.plugins.searchButton}
-        </button>
-      </form>
-      <p className="muted small">{query ? format(all.plugins.results, { q: query }) : all.plugins.popular}</p>
-      {failed.map((e) => (
-        <p key={e} className="notice warn">
-          {e}
-        </p>
-      ))}
-      {(failed.length === 0 || hits.length > 0) && (
-        <ModPicker
-          id={server.id}
-          hits={hits}
-          needsPlan={!planAtLeast(server.plan, modsPlan)}
-          planName={all.plans[modsPlan]}
-          t={t}
-          downloads={all.plugins.downloads}
-          locale={locale}
+      <SearchArea>
+        {cfOffered && <SourceToggles off={off} href={sourceHref} label={all.mods.search} />}
+        <SearchForm
+          action={`/dashboard/servers/${server.id}/mods`}
+          params={{ off: cfOffered ? (off ?? undefined) : undefined }}
+          query={query}
+          placeholder={all.mods.searchPlaceholder}
+          label={all.mods.search}
+          button={all.plugins.searchButton}
         />
-      )}
+        <SearchResults>
+          <p className="muted small">{query ? format(all.plugins.results, { q: query }) : all.plugins.popular}</p>
+          {failed.map((e) => (
+            <p key={e} className="notice warn">
+              {e}
+            </p>
+          ))}
+          {(failed.length === 0 || hits.length > 0) && (
+            <ModPicker
+              id={server.id}
+              hits={hits}
+              needsPlan={!planAtLeast(server.plan, modsPlan)}
+              planName={all.plans[modsPlan]}
+              t={t}
+              downloads={all.plugins.downloads}
+              locale={locale}
+            />
+          )}
+        </SearchResults>
+      </SearchArea>
     </div>
   );
 }

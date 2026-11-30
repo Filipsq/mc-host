@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Search } from "lucide-react";
 import type { Server } from "@prisma/client";
 import { getMessages } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { listFiles } from "@/lib/agent";
 import PlayerMods from "./PlayerMods";
+import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
 
 const LOADERS: Record<string, string> = { fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", quilt: "Quilt" };
 
@@ -46,22 +46,21 @@ export default async function PackMods({ server, q }: { server: Server; q: strin
       ) : (
         <>
           <p className="muted">{format(t.intro, { pack, n: String(jars.length) })}</p>
-          <form className="plugin-search" action={`/dashboard/servers/${server.id}/mods`}>
-            <input name="q" type="search" defaultValue={query} placeholder={t.filter} aria-label={t.filter} maxLength={100} />
-            <button>
-              <Search size={16} aria-hidden /> {t.filterButton}
-            </button>
-          </form>
-          {query && <p className="muted small">{format(t.shown, { q: query, n: String(shown.length) })}</p>}
-          {shown.length === 0 ? (
-            <p className="muted">{t.none}</p>
-          ) : (
-            <ul className="card stack-tight small" style={{ maxHeight: "28rem", overflowY: "auto" }}>
-              {shown.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
-          )}
+          <SearchArea>
+            <SearchForm action={`/dashboard/servers/${server.id}/mods`} query={query} placeholder={t.filter} label={t.filter} button={t.filterButton} />
+            <SearchResults>
+              {query && <p className="muted small">{format(t.shown, { q: query, n: String(shown.length) })}</p>}
+              {shown.length === 0 ? (
+                <p className="muted">{t.none}</p>
+              ) : (
+                <ul className="card stack-tight small" style={{ maxHeight: "28rem", overflowY: "auto" }}>
+                  {shown.map((name) => (
+                    <li key={name}>{name}</li>
+                  ))}
+                </ul>
+              )}
+            </SearchResults>
+          </SearchArea>
           <p className="muted small">{t.removeHint}</p>
         </>
       )}
