@@ -39,14 +39,14 @@ import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBonus, adBoostLevel } from "@/lib/a
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ payment?: string; settings?: string; type?: string; dropped?: string; prezent?: string; undo?: string }>;
+  searchParams: Promise<{ payment?: string; settings?: string; type?: string; dropped?: string; prezent?: string; undo?: string; newWorld?: string }>;
 };
 
 export default async function ServerPage({ params, searchParams }: Props) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
 
-  const [{ id }, { payment, settings, type: typeChanged, dropped, prezent, undo }] = await Promise.all([params, searchParams]);
+  const [{ id }, { payment, settings, type: typeChanged, dropped, prezent, undo, newWorld }] = await Promise.all([params, searchParams]);
   const access = await getServerAccess(id, session.user.id);
   if (!access) notFound();
   const { server } = access;
@@ -134,6 +134,9 @@ export default async function ServerPage({ params, searchParams }: Props) {
       {prezent === "ok" && server.plan !== "FREE" && <p className="notice success">{format(all.gifts.redeemed, { plan: all.plans[server.plan] })}</p>}
       {payment !== "success" && <TestPaymentNotice userId={session.user.id} all={all} locale={locale} serverId={server.id} />}
       {settings === "saved" && <p className="notice success">{all.settings.saved}</p>}
+      {settings === "saved" && newWorld && newWorld === server.level && (
+        <p className="notice warn">{format(all.settings.newWorld, { version: server.version, world: newWorld })}</p>
+      )}
       {(settings === "saved" || typeChanged === "changed") && dropped && (
         <DroppedDialog list={dropped} t={all.plugins} />
       )}

@@ -59,7 +59,7 @@ import {
   isValidPlayerName,
   parsePlayers,
 } from "@/lib/settings";
-import { activeLevel } from "@/lib/worlds";
+import { activeLevel, nextWorldName, randomSeed } from "@/lib/worlds";
 import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBoostAfterWatch } from "@/lib/adReward";
 import { undoSnapshot } from "@/lib/undoChange";
 import { CURATED_PACKS, MODPACK_MIN_PLAN, MOD_LOADERS, forgeLoader, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
@@ -935,7 +935,14 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
   // Names without a Minecraft account are fine too: the agent lists them by
   // their offline ID (agent/whitelist.go), so the server still starts.
   const nonPremium = canRunNonPremium({ ...server, version }) && s.nonPremium === "on";
-  if (onHost(server) && (await worldTooNew(server, activeLevel(server), version))) return { error: "worldTooNew" };
+  // An older version can't open a world a newer one saved (the server would keep stopping),
+  // so the server gets a fresh world for it. The old one stays under Worlds, and
+  // "Cofnij zmianę" puts both the version and the world back.
+  let newWorld: string | null = null;
+  if (onHost(server) && version !== server.version && (await worldTooNew(server, activeLevel(server), version))) {
+    const { entries } = await agent.listFiles(server.id, ".").catch(() => ({ entries: [] as { name: string }[] }));
+    newWorld = nextWorldName([...entries.map((e) => e.name), activeLevel(server)]);
+  }
   // Plugins and mods with nothing for the new version leave the list, and jars the panel
   // downloaded (CurseForge, Hangar, SpigotMC) are picked again for it (src/lib/addonVersions.ts).
   let plugins = server.plugins;
@@ -986,10 +993,15 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
       ...(hubLink && !server.hubLinkPrivateKey && hubLinkKeys()),
       // A new version can be taken back with "Cofnij zmianę" (src/lib/undoChange.ts).
       ...(version !== server.version && { undoChange: undoSnapshot(server, "version", activeLevel(server)) }),
+      // Made on the next start, by the version picked now.
+      ...(newWorld && { level: newWorld, levelSeed: randomSeed(), levelType: "normal" }),
     },
   });
 
-  if (version !== server.version) await logServerEvent(server, "version", change(server.version, version) + (dropped.length ? ` (bez: ${dropped.join(", ")})` : ""));
+  if (version !== server.version) {
+    const notes = [newWorld && `nowy świat ${newWorld}`, dropped.length && `bez: ${dropped.join(", ")}`].filter(Boolean);
+    await logServerEvent(server, "version", change(server.version, version) + (notes.length ? ` (${notes.join("; ")})` : ""));
+  }
   const changed = SETTING_FIELDS.filter((k) => JSON.stringify(server[k]) !== JSON.stringify(updated[k]));
   if (changed.length) await logServerEvent(server, "settings", changed.map((k) => settingText(k, updated[k])).join(", "));
   try {
@@ -1002,7 +1014,12 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
     return { error: "applyFailed" };
   }
   revalidatePath(`/dashboard/servers/${id}`, "layout");
-  redirect(`/dashboard/servers/${id}?settings=saved${dropped.length ? `&dropped=${encodeURIComponent(dropped.join(", ").slice(0, 300))}` : ""}`);
+  const params = new URLSearchParams({
+    settings: "saved",
+    ...(newWorld && { newWorld }),
+    ...(dropped.length && { dropped: dropped.join(", ").slice(0, 300) }),
+  });
+  redirect(`/dashboard/servers/${id}?${params}`);
 }
 
 // Settings worth a line on the server's history when they change (src/lib/serverEvents.ts).

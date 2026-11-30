@@ -921,7 +921,8 @@ const en: Messages = {
     version: "Minecraft version",
     latest: "Latest",
     versionHint: "Players need the same game version. We back up the world before changing versions (on paid plans).",
-    downgradeConfirm: "A world saved by a newer version can break in an older one. Change the version to {version}?",
+    downgradeConfirm:
+      "An older version can't open a world a newer one saved. If that's this world, the server gets a new world and the current one stays on the Worlds tab. Change the version to {version}?",
     versionMods: "Mods without a version for the chosen Minecraft are skipped.",
     versionGameMode: "The Minecraft version is picked for you: the newest that {kind} supports.",
     versionModpack: "Minecraft version: {mc}, as set by the pack {title} {version}.",
@@ -995,6 +996,8 @@ const en: Messages = {
     save: "Save settings",
     saving: "Saving...",
     saved: "Settings saved. A running server is restarting to apply them.",
+    newWorld:
+      "A newer Minecraft saved the previous world and {version} couldn't open it, so the server got a new world, “{world}”. The old world waits on the Worlds tab: it comes back when you pick a newer version or click “Undo change”.",
     errors: {
       invalidSettings: "Check the settings and try again",
       motdTooLong: "The description can be at most 60 visible characters (colour codes don't count) on one line",
@@ -1006,8 +1009,6 @@ const en: Messages = {
       viewDistanceRange: "The view distance is outside this plan's range",
       tooManyPlayers: "The list can have at most 100 players",
       applyFailed: "We saved the settings but couldn't apply them on the server. Try again in a moment.",
-      worldTooNew:
-        "This server's world was already saved by a newer Minecraft than the one you picked, and an older version can't open it (the server would keep stopping). Keep this version or “Latest”, or make a new world on the Worlds tab and pick the older version there.",
       curseforgeUnavailable: "Couldn't reach CurseForge, which the mods from it need for the new version. Try again in a moment.",
     },
   },

@@ -920,7 +920,8 @@ const pl = {
     version: "Wersja Minecrafta",
     latest: "Najnowsza",
     versionHint: "Gracze potrzebują tej samej wersji gry. Przed zmianą wersji robimy kopię zapasową świata (w planach płatnych).",
-    downgradeConfirm: "Świat zapisany w nowszej wersji może się uszkodzić w starszej. Na pewno zmienić wersję na {version}?",
+    downgradeConfirm:
+      "Starsza wersja nie otworzy świata zapisanego w nowszej. Jeśli tak jest z tym światem, serwer dostanie nowy świat, a obecny zostanie w zakładce Światy. Zmienić wersję na {version}?",
     versionMods: "Mody bez wersji dla wybranego Minecrafta serwer pominie.",
     versionGameMode: "Wersja Minecrafta dobiera się sama: najnowsza, którą obsługuje {kind}.",
     versionModpack: "Wersja Minecrafta: {mc}, tak jak w paczce {title} {version}.",
@@ -994,6 +995,8 @@ const pl = {
     save: "Zapisz ustawienia",
     saving: "Zapisywanie...",
     saved: "Zapisano ustawienia. Włączony serwer uruchamia się ponownie, by je zastosować.",
+    newWorld:
+      "Poprzedni świat zapisała nowsza wersja Minecrafta i wersja {version} by go nie otworzyła, więc serwer dostał nowy świat „{world}”. Stary świat czeka w zakładce Światy: wróci, gdy wybierzesz nowszą wersję albo klikniesz „Cofnij zmianę”.",
     errors: {
       invalidSettings: "Sprawdź ustawienia i spróbuj ponownie",
       motdTooLong: "Opis może mieć najwyżej 60 widocznych znaków (kody kolorów się nie liczą) w jednej linii",
@@ -1005,8 +1008,6 @@ const pl = {
       viewDistanceRange: "Pole widzenia jest poza zakresem dla tego planu",
       tooManyPlayers: "Lista może mieć najwyżej 100 graczy",
       applyFailed: "Zapisaliśmy ustawienia, ale nie udało się ich zastosować na serwerze. Spróbuj ponownie za chwilę.",
-      worldTooNew:
-        "Świat tego serwera zapisała już nowsza wersja Minecrafta niż ta, którą wybierasz, a starsza wersja go nie otworzy (serwer by się wyłączał). Zostaw tę wersję albo „Najnowsza”, albo zrób nowy świat w zakładce Światy i wybierz tam starszą wersję.",
       curseforgeUnavailable: "CurseForge nie odpowiada, a mody z niego trzeba dobrać do nowej wersji. Spróbuj ponownie za chwilę.",
     },
   },
