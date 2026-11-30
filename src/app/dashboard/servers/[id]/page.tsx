@@ -31,6 +31,7 @@ import StartSteps from "./StartSteps";
 import CopyButton from "@/components/CopyButton";
 import TestPaymentNotice from "@/components/TestPaymentNotice";
 import UndoNotice from "./undo/UndoNotice";
+import DroppedDialog from "./DroppedDialog";
 import AdReward from "./AdReward";
 import { db } from "@/lib/db";
 import { AD_MANAGER_REWARDED_UNIT } from "@/lib/ads";
@@ -134,7 +135,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
       {payment !== "success" && <TestPaymentNotice userId={session.user.id} all={all} locale={locale} serverId={server.id} />}
       {settings === "saved" && <p className="notice success">{all.settings.saved}</p>}
       {(settings === "saved" || typeChanged === "changed") && dropped && (
-        <p className="notice warn">{format(all.plugins.droppedOnVersion, { list: dropped.slice(0, 300) })}</p>
+        <DroppedDialog list={dropped} t={all.plugins} />
       )}
       {typeChanged === "changed" && server.edition === "JAVA" && (
         <p className="notice success">{format(all.serverType.done, { type: kindLabel(server, all, latest), world: activeLevel(server) })}</p>

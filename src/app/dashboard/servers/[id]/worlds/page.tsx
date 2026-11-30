@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import DroppedDialog from "../DroppedDialog";
 import Link from "next/link";
 import { Download, Globe, Scissors } from "lucide-react";
 import { getSession } from "@/lib/session";
@@ -87,7 +88,7 @@ export default async function WorldsPage({ params, searchParams }: Props) {
         <p className="muted">{t.intro}</p>
       </header>
       {notice && <p className="notice">{notice}</p>}
-      {done.switched && done.dropped && <p className="notice warn">{format(all.plugins.droppedOnVersion, { list: done.dropped.slice(0, 300) })}</p>}
+      {done.switched && done.dropped && <DroppedDialog list={done.dropped} t={all.plugins} />}
       {!canChange && server.status === "SUSPENDED" && <p className="notice warn">{all.files.errors.readOnly}</p>}
 
       <section className="stack">

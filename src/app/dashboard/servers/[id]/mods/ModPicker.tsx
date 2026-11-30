@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Plus, Puzzle } from "lucide-react";
+import { ArrowRight, ArrowUpCircle, Blocks, Check, Plus, Puzzle } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { SourceTag, type ModSource } from "@/components/ModSources";
+import NoticeDialog from "../NoticeDialog";
 
 /** A mod in the list: a Modrinth project, or a CurseForge one as "cf:<id>". */
 export type PickerHit = { id: string; title: string; description: string; icon?: string; downloads: number; blocked?: boolean; source: ModSource };
@@ -35,8 +36,9 @@ function load(id: string): Picked[] {
 
 /**
  * Mods shown on a plain Paper server, which can't run them: the owner picks
- * them as on a mod server, and only then learns that the server has to become
- * a Fabric one (on a plan with enough memory), which the type page does with the picks.
+ * them as on a mod server, and the first pick opens a window in the middle of
+ * the screen saying the server has to become a Fabric one (better on a plan
+ * with enough memory), which the type page does with the picks.
  */
 export default function ModPicker({ id, hits, needsPlan, planName, t, downloads, locale }: Props) {
   const numbers = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
@@ -49,7 +51,14 @@ export default function ModPicker({ id, hits, needsPlan, planName, t, downloads,
     } catch {}
   };
   const has = (pid: string) => picked.some((p) => p.id === pid);
-  const toggle = (h: PickerHit) => save(has(h.id) ? picked.filter((p) => p.id !== h.id) : [...picked, { id: h.id, title: h.title }].slice(0, 50));
+  // The first pick opens the window that says mods need a Fabric server, so
+  // nobody fills a list without knowing it won't run on this one.
+  const [explain, setExplain] = useState(false);
+  const toggle = (h: PickerHit) => {
+    if (has(h.id)) return save(picked.filter((p) => p.id !== h.id));
+    if (picked.length === 0) setExplain(true);
+    save([...picked, { id: h.id, title: h.title }].slice(0, 50));
+  };
   const typeHref = `/dashboard/servers/${id}/type?${new URLSearchParams({ type: "mods", loader: "fabric", mods: picked.map((p) => p.id).join(",") })}`;
 
   return (
@@ -87,23 +96,50 @@ export default function ModPicker({ id, hits, needsPlan, planName, t, downloads,
         <div className="notice warn stack-tight mod-cart">
           <strong>{format(t.cartTitle, { n: picked.length })}</strong>
           <span className="small">{picked.map((p) => p.title).join(", ")}</span>
-          <span>{t.cartWhy}</span>
-          {needsPlan && <span>{format(t.cartPlan, { plan: planName })}</span>}
+          <span>{t.cartShort}</span>
           <span className="row">
             <Link className="button small" href={typeHref}>
               {t.cartSwitch} <ArrowRight size={15} aria-hidden />
             </Link>
-            {needsPlan && (
-              <Link className="button secondary small" href={`/dashboard/servers/${id}/billing`}>
-                {format(t.cartUpgrade, { plan: planName })}
-              </Link>
-            )}
+            <button type="button" className="secondary small" onClick={() => setExplain(true)}>
+              {t.cartWhyButton}
+            </button>
             <button type="button" className="secondary small" onClick={() => save([])}>
               {t.cartClear}
             </button>
           </span>
         </div>
       )}
+      <NoticeDialog
+        open={explain}
+        onClose={() => setExplain(false)}
+        badge={
+          <>
+            <Blocks size={20} aria-hidden /> {t.dialogBadge}
+          </>
+        }
+        title={t.dialogTitle}
+        closeLabel={t.dialogClose}
+        actions={
+          <>
+            <Link className="button" href={typeHref}>
+              {t.cartSwitch} <ArrowRight size={16} aria-hidden />
+            </Link>
+            {needsPlan && (
+              <Link className="button secondary" href={`/dashboard/servers/${id}/billing`}>
+                <ArrowUpCircle size={16} aria-hidden /> {format(t.cartUpgrade, { plan: planName })}
+              </Link>
+            )}
+            <button type="button" className="secondary" onClick={() => setExplain(false)}>
+              {t.dialogLater}
+            </button>
+          </>
+        }
+      >
+        <p className="queue-text">{t.dialogText}</p>
+        {picked.length > 0 && <p className="small">{format(t.dialogPicked, { list: picked.map((p) => p.title).join(", ") })}</p>}
+        {needsPlan && <p className="notice warn small">{format(t.dialogPlan, { plan: planName })}</p>}
+      </NoticeDialog>
     </>
   );
 }
