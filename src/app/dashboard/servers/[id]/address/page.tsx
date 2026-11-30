@@ -69,6 +69,7 @@ export default async function AddressPage({ params }: { params: Promise<{ id: st
                 days={DOMAIN_DAYS}
                 again={false}
                 t={t.free}
+                check={t.domainCheck}
                 billing={all.billing}
                 legal={all.legal}
                 errors={all.server.errors}
