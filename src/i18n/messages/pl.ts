@@ -2696,7 +2696,7 @@ const pl = {
       "Każdy serwer płaci się osobno, tak jak do tej pory.",
       "Gracze z Bedrocka (crossplay) nie mogą przechodzić tą drogą, muszą wejść na drugi serwer z menu.",
       "Jeśli drugi serwer jest wyłączony, gracz zobaczy, że serwer się uruchamia albo jest wyłączony.",
-      "Na serwerach z AuthMe gracz loguje się hasłem raz: po przejściu przez /serwer albo /lobby jest zalogowany sam (serwery Paper 1.20.6+). Po kliknięciu nazwy w czacie albo /trigger trzeba zalogować się jeszcze raz.",
+      "Na serwerach z AuthMe gracz loguje się hasłem raz: po przejściu przez /serwer albo /lobby jest zalogowany sam (serwery Paper 1.20.6+). Nazwy w czacie też prowadzą przez /serwer. Tylko po wpisaniu /trigger trzeba zalogować się jeszcze raz.",
     ],
   },
   xbox: {

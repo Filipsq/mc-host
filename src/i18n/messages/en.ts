@@ -2697,7 +2697,7 @@ const en: Messages = {
       "Each server is paid for separately, as before.",
       "Bedrock players (crossplay) can't move this way; they join the other server from the menu.",
       "If the other server is off, players see that it's starting or turned off.",
-      "With AuthMe players log in once: after /serwer or /lobby they are logged in on the other server (Paper 1.20.6+). Clicking a name in chat or /trigger needs the password again.",
+      "With AuthMe players log in once: after /serwer or /lobby they are logged in on the other server (Paper 1.20.6+). Names in chat go through /serwer too. Only /trigger needs the password again.",
     ],
   },
   xbox: {

@@ -71,8 +71,11 @@ func tellraw(parts ...any) string {
 	return "tellraw @s " + string(b)
 }
 
-// linksPack is the data pack's files for these links, by path in the pack.
-func linksPack(links []serverLink) map[string]string {
+// linksPack is the data pack's files for these links, by path in the pack. Links in
+// viaPlugin are also served by the mchosting-link plugin (hublink.go), whose /serwer
+// carries the AuthMe login over; for those the chat offers /serwer instead of /trigger,
+// so players who click a name don't type their password twice. /trigger keeps working.
+func linksPack(links []serverLink, viaPlugin map[string]bool) map[string]string {
 	files := map[string]string{
 		"pack.mcmeta": `{"pack":{"description":"MCHosting: połączone serwery","pack_format":41,"supported_formats":[41,999],"min_format":41,"max_format":999}}`,
 	}
@@ -89,14 +92,22 @@ func linksPack(links []serverLink) map[string]string {
 		if i > 0 {
 			parts = append(parts, map[string]any{"text": " ", "color": "gray"})
 		}
-		parts = append(parts, clickable("["+l.Name+"]", "/trigger "+l.Name, "Przejdź na "+l.Host))
+		command := "/trigger " + l.Name
+		if viaPlugin[l.Name] {
+			command = "/serwer " + l.Name
+		}
+		parts = append(parts, clickable("["+l.Name+"]", command, "Przejdź na "+l.Host))
 		funcs["go_"+l.Name] = strings.Join([]string{
 			fmt.Sprintf("scoreboard players set @s %s 0", l.Name),
 			tellraw(map[string]any{"text": "Przenoszę cię na " + l.Host + "...", "color": "yellow"}),
 			fmt.Sprintf("transfer %s 25565 @s", l.Host),
 		}, "\n") + "\n"
 	}
-	parts = append(parts, map[string]any{"text": " (kliknij albo wpisz /trigger nazwa)", "color": "gray"})
+	hint := " (kliknij albo wpisz /trigger nazwa)"
+	if len(viaPlugin) > 0 && allVia(links, viaPlugin) {
+		hint = " (kliknij albo wpisz /serwer nazwa)"
+	}
+	parts = append(parts, map[string]any{"text": hint, "color": "gray"})
 	hello = append(hello, tellraw(parts...))
 	// Greets each player as they join: the first time, and again after each time they left.
 	tick = append(tick,
@@ -116,8 +127,28 @@ func linksPack(links []serverLink) map[string]string {
 	return files
 }
 
+func allVia(links []serverLink, viaPlugin map[string]bool) bool {
+	for _, l := range links {
+		if !viaPlugin[l.Name] {
+			return false
+		}
+	}
+	return true
+}
+
+// pluginLinks is the names of the linked servers the mchosting-link plugin's /serwer knows.
+func pluginLinks(l *hubLink) map[string]bool {
+	names := map[string]bool{}
+	if l != nil && l.Network != nil {
+		for _, p := range l.Network.Servers {
+			names[p.Name] = true
+		}
+	}
+	return names
+}
+
 // prepareLinks puts the data pack for the server's links in its world's folder, or takes it away.
-func (a *agent) prepareLinks(ctx context.Context, id, level string, links []serverLink) {
+func (a *agent) prepareLinks(ctx context.Context, id, level string, links []serverLink, viaPlugin map[string]bool) {
 	if a.volumesDir == "" {
 		return
 	}
@@ -135,7 +166,7 @@ func (a *agent) prepareLinks(ctx context.Context, id, level string, links []serv
 	if len(links) == 0 {
 		return
 	}
-	for name, body := range linksPack(links) {
+	for name, body := range linksPack(links, viaPlugin) {
 		if _, err := s.writeFile(path.Join(dir, name), strings.NewReader(body)); err != nil {
 			log.Printf("links %s: %v", id, err)
 			return

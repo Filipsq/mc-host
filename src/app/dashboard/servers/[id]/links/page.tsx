@@ -63,7 +63,9 @@ export default async function LinksPage({ params, searchParams }: Props) {
           <ul className="stack-tight">
             {linked.map((l) => (
               <li key={l.id}>
-                <code>/trigger {linkName(l)}</code> {format(t.goesTo, { name: l.name })}
+                {/* With the plugin the chat offers /serwer, which carries the login over (agent/links.go). */}
+                <code>{peers.some((p) => p.id === l.id) ? "/serwer" : "/trigger"} {linkName(l)}</code>{" "}
+                {format(t.goesTo, { name: l.name })}
               </li>
             ))}
           </ul>

@@ -6,7 +6,7 @@ import (
 )
 
 func TestLinksPack(t *testing.T) {
-	files := linksPack([]serverLink{{Name: "skyblock", Host: "skyblock.mchosting.pl"}, {Name: "lobby_2", Host: "lobby-2.mchosting.pl"}})
+	files := linksPack([]serverLink{{Name: "skyblock", Host: "skyblock.mchosting.pl"}, {Name: "lobby_2", Host: "lobby-2.mchosting.pl"}}, nil)
 	for _, dir := range []string{"function", "functions"} {
 		tick := files["data/mchost_link/"+dir+"/tick.mcfunction"]
 		for _, want := range []string{"scoreboard players enable @a skyblock\n", "execute as @a[scores={lobby_2=1..}] run function mchost_link:go_lobby_2\n"} {
@@ -26,6 +26,25 @@ func TestLinksPack(t *testing.T) {
 	}
 	if hello := files["data/mchost_link/function/hello.mcfunction"]; !strings.Contains(hello, `"command":"/trigger skyblock"`) {
 		t.Errorf("hello: %s", hello)
+	}
+}
+
+func TestLinksPackOffersPluginCommand(t *testing.T) {
+	links := []serverLink{{Name: "ironbox2", Host: "ironbox2.mchosting.pl"}}
+	hub := &hubLink{Network: &hubNetwork{Servers: []hubPeer{{Name: "ironbox2"}}}}
+	files := linksPack(links, pluginLinks(hub))
+	hello := files["data/mchost_link/function/hello.mcfunction"]
+	if !strings.Contains(hello, `"command":"/serwer ironbox2"`) || !strings.Contains(hello, "wpisz /serwer nazwa") || strings.Contains(hello, "/trigger") {
+		t.Errorf("hello: %s", hello)
+	}
+	// /trigger still works for players who know it.
+	if go_ := files["data/mchost_link/function/go_ironbox2.mcfunction"]; !strings.Contains(go_, "transfer ironbox2.mchosting.pl 25565 @s") {
+		t.Errorf("go: %s", go_)
+	}
+	// A server the plugin doesn't know keeps /trigger.
+	mixed := linksPack(append(links, serverLink{Name: "fabric", Host: "fabric.mchosting.pl"}), pluginLinks(hub))
+	if hello := mixed["data/mchost_link/function/hello.mcfunction"]; !strings.Contains(hello, `"command":"/trigger fabric"`) || !strings.Contains(hello, "wpisz /trigger nazwa") {
+		t.Errorf("mixed hello: %s", hello)
 	}
 }
 
