@@ -196,6 +196,8 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   const numbers = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
   const sets = type === "plugin" ? PLUGIN_SETS.filter((set) => setFits(set, kind)) : [];
   const loader = LOADER_NAMES[server.kind] ?? server.kind;
+  // "Fabric 26.3", for the window about a mod a library is missing for.
+  const mcLabel = `${loader} ${runsOn ?? server.version}`;
   const forPlayers = <span className="chip small-chip">{all.mods.forPlayers}</span>;
   // Names for plugins from the sets, in case Modrinth doesn't answer.
   const knownTitle = (pid: string) =>
@@ -284,7 +286,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                       </span>
                       {p.blocked && <span className="small">{t.siteBlockedNote}</span>}
                     </span>
-                    {!p.blocked && <AddPluginButton id={server.id} pluginId={p.entry} added={server.plugins.includes(p.entry)} t={t} alphaT={all.server.alphaMods} />}
+                    {!p.blocked && <AddPluginButton id={server.id} pluginId={p.entry} added={server.plugins.includes(p.entry)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />}
                   </li>
                 ))}
               </ul>
@@ -325,7 +327,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                     )}
                   </span>
                 </span>
-                <AddPluginButton id={server.id} pluginId={p.id} added={server.plugins.includes(p.id)} t={t} alphaT={all.server.alphaMods} />
+                <AddPluginButton id={server.id} pluginId={p.id} added={server.plugins.includes(p.id)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />
               </li>
             ));
             const cfItems = cfList.map((m) => (
@@ -341,7 +343,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                   </span>
                   {m.blocked && <span className="small">{all.mods.cfBlockedNote}</span>}
                 </span>
-                {!m.blocked && <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} alphaT={all.server.alphaMods} />}
+                {!m.blocked && <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />}
               </li>
             ));
             const items = interleave(mrItems, cfItems);
@@ -493,7 +495,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                   </span>
                 ))}
               </span>
-              <AddPluginButton id={server.id} pluginId={VOICE_CHAT.id} added={server.plugins.includes(VOICE_CHAT.id)} t={t} alphaT={all.server.alphaMods} />
+              <AddPluginButton id={server.id} pluginId={VOICE_CHAT.id} added={server.plugins.includes(VOICE_CHAT.id)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />
             </li>
           </ul>
           <div className="address-card">
@@ -528,7 +530,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                   </span>
                 ))}
               </span>
-              <AddPluginButton id={server.id} pluginId={BLUEMAP.id} added={server.plugins.includes(BLUEMAP.id)} t={t} alphaT={all.server.alphaMods} />
+              <AddPluginButton id={server.id} pluginId={BLUEMAP.id} added={server.plugins.includes(BLUEMAP.id)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />
             </li>
           </ul>
           <div className="address-card">

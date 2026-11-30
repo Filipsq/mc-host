@@ -159,6 +159,7 @@ export type AgentState = {
   health?: "starting" | "healthy" | "unhealthy";
   stopReason?: "sleeping" | "stopped" | "crashed" | "disk" | "repairing";
   alphaOnly?: string[]; // crashed: mods with only alpha builds the start stopped on (agent/heal.go)
+  missingLibs?: { mod: string; lib: string }[]; // crashed: mods whose library the server couldn't get (agent/moddeps.go)
   diskMb?: number; // what its files take, as last measured
   diskLimitMb?: number;
 };

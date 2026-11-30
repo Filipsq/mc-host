@@ -30,6 +30,7 @@ import LeaveButton from "./LeaveButton";
 import ServerControls from "./ServerControls";
 import QueueNotice from "./QueueNotice";
 import AlphaModsPrompt from "./AlphaModsPrompt";
+import MissingLibsPrompt from "./MissingLibsPrompt";
 import { isModLoader } from "@/lib/modpacks";
 import { queuePlace } from "@/lib/startQueue";
 import LiveBadge from "./LiveBadge";
@@ -187,6 +188,15 @@ export default async function ServerLayout({ children, params }: { children: Rea
     <>
       {live === "crashed" && !!agentState?.alphaOnly?.length && can("settings") && isModLoader(server.kind) && (
         <AlphaModsPrompt id={server.id} crash={agentState.startedAt} mods={agentState.alphaOnly} t={t.alphaMods} />
+      )}
+      {live === "crashed" && !agentState?.alphaOnly?.length && !!agentState?.missingLibs?.length && can("plugins") && isModLoader(server.kind) && (
+        <MissingLibsPrompt
+          id={server.id}
+          crash={agentState.startedAt}
+          libs={agentState.missingLibs}
+          version={`${server.kind === "neoforge" ? "NeoForge" : server.kind === "forge" ? "Forge" : "Fabric"} ${server.version === "LATEST" ? "" : server.version}`.trim()}
+          t={t.missingLibs}
+        />
       )}
       {queued && queue && (
         <QueueNotice

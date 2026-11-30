@@ -1027,6 +1027,8 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 		}
 		if req.Kind != "modpack" {
 			env = append(env, fitPluginEnv(&req, image, pluginEnv(req.Kind, req.Version, req.Plugins, req.PluginVersions, req.ourLogin(), req.Crossplay, req.AlphaMods))...)
+			// A mod listing a library with no build here goes in without it (moddeps.go).
+			env = a.skipMissingLibs(req.ID, env)
 		}
 		// Always set: the image only writes the properties it's given, so going back
 		// from non-premium has to say so.
@@ -1208,6 +1210,13 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 		if reason == "crashed" && slices.Contains(info.Config.Env, betaMods) {
 			if names := a.lastStartAlphaOnly(r.Context(), id); len(names) > 0 {
 				resp["alphaOnly"] = names
+			}
+		}
+		// The start stopped on a library a mod needs that the server can't get:
+		// the panel names the mod and the library in a window (moddeps.go).
+		if reason == "crashed" && slices.ContainsFunc(info.Config.Env, func(e string) bool { _, ok := envKinds[e]; return ok && e != "TYPE=PAPER" }) {
+			if libs := a.lastStartMissingLibs(r.Context(), id); len(libs) > 0 {
+				resp["missingLibs"] = libs
 			}
 		}
 	}
