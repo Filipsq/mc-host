@@ -850,7 +850,7 @@ func (a *agent) run(ctx context.Context, req createRequest, start bool) error {
 		a.prepareIslands(ctx, req.ID, req.Kind)
 		a.prepareMinigames(ctx, req.ID, req.Kind, req.level())
 		a.prepareEnd(ctx, req)
-		a.prepareLinks(ctx, req.ID, req.level(), req.Links)
+		a.prepareLinks(ctx, req.ID, req.level(), req.Links, pluginLinks(req.HubLink))
 		a.prepareHubLink(ctx, req.ID, req.HubLink)
 	}
 	a.syncXboxLater(ctx, req)
