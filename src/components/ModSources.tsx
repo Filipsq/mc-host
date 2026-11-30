@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { SearchLink } from "./LiveSearch";
 
 /** Where mods come from: Modrinth and CurseForge, searched together unless one is switched off. */
 export type ModSource = "modrinth" | "cf";
@@ -45,9 +45,9 @@ export function SourceToggles({ off, href, label }: { off: ModSource | null; hre
             <SourceIcon source={s} /> {NAMES[s]}
           </span>
         ) : (
-          <Link key={s} className={on ? "source-toggle on" : "source-toggle"} href={href(target)} aria-pressed={on}>
+          <SearchLink key={s} className={on ? "source-toggle on" : "source-toggle"} href={href(target)} aria-pressed={on}>
             <SourceIcon source={s} /> {NAMES[s]}
-          </Link>
+          </SearchLink>
         );
       })}
     </nav>

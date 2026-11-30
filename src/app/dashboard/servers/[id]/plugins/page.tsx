@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Ban, ExternalLink, Map as MapIcon, Mic, Package, Puzzle, Search } from "lucide-react";
+import { Ban, ExternalLink, Map as MapIcon, Mic, Package, Puzzle } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format, type Messages } from "@/i18n/messages";
@@ -9,6 +9,7 @@ import UndoNotice from "../undo/UndoNotice";
 import { ADDON_CATEGORIES, addonBuilds, addonCategory, addonLoaders, autoBuild, getPluginInfos, searchAddonMisses, searchAddons, versionSpan, type AddonBuild, type MissHit } from "@/lib/modrinth";
 import { curseforgeEnabled, getCurseforgeModInfos, searchCurseforgeMods } from "@/lib/curseforge";
 import { getSitePluginInfos, searchSitePlugins } from "@/lib/sitePlugins";
+import { SearchArea, SearchForm, SearchLink, SearchResults } from "@/components/LiveSearch";
 import { SourceTag, SourceToggles, interleave, offSource, sameName } from "@/components/ModSources";
 import { downloadVersion, versionsToCheck } from "@/lib/addonVersions";
 import {
@@ -227,156 +228,159 @@ export default async function PluginsPage({ params, searchParams }: Props) {
             {type === "mod" && <a href="#dla-graczy">{all.playerMods.title}</a>}
           </p>
         )}
-        {cfOffered && <SourceToggles off={off} href={sourceHref} label={t.search} />}
-        {sources.length > 0 && (
-          <nav className="tabs">
-            {sources.map((from) => (
-              <Link key={from} className={from === active ? "active" : undefined} href={searchHref(from)}>
-                {sourceNames[from]}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <form className="plugin-search" action={`/dashboard/servers/${server.id}/plugins#szukaj`}>
-          {site && <input type="hidden" name="src" value={site} />}
-          {off && <input type="hidden" name="off" value={off} />}
-          {category && <input type="hidden" name="cat" value={category} />}
-          <input name="q" type="search" defaultValue={query} placeholder={t.searchPlaceholder} aria-label={t.search} maxLength={100} />
-          <button>
-            <Search size={16} aria-hidden /> {t.searchButton}
-          </button>
-        </form>
-        {active === "" && (
-          <nav className="category-chips" aria-label={t.search}>
-            <Link className={category ? "chip" : "chip active"} href={categoryHref()} aria-current={category ? undefined : "true"}>
-              {t.categoryAll}
-            </Link>
-            {ADDON_CATEGORIES[type].map((c) => (
-              <Link key={c} className={c === category ? "chip active" : "chip"} href={categoryHref(c)} aria-current={c === category ? "true" : undefined}>
-                {t.categories[c]}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <p className="muted small">
-          {query ? format(t.results, { q: query }) : category ? format(t.categoryHits, { category: t.categories[category] }) : t.popular}
-          {type === "mod" && ` · ${loader}`}
-          {(useMr ? runsOn : mc) && site !== "spigot" && ` · ${format(t.forVersion, { mc: (useMr ? runsOn : mc)! })}`}
-        </p>
-        {site ? (
-          <>
-            <p className="muted small">{site === "hangar" ? t.hangarIntro : t.spigotIntro}</p>
-            {siteResults === "siteUnavailable" ? (
-              <p className="notice warn">{t.errors.siteUnavailable}</p>
-            ) : !siteResults || siteResults.length === 0 ? (
-              <p className="muted">{t.noResults}</p>
+        <SearchArea>
+          {cfOffered && <SourceToggles off={off} href={sourceHref} label={t.search} />}
+          {sources.length > 0 && (
+            <nav className="tabs">
+              {sources.map((from) => (
+                <SearchLink key={from} className={from === active ? "active" : undefined} href={searchHref(from)}>
+                  {sourceNames[from]}
+                </SearchLink>
+              ))}
+            </nav>
+          )}
+          <SearchForm
+            action={`/dashboard/servers/${server.id}/plugins`}
+            params={{ src: site ?? undefined, off: off ?? undefined, cat: category }}
+            query={query}
+            placeholder={t.searchPlaceholder}
+            label={t.search}
+            button={t.searchButton}
+          />
+          {active === "" && (
+            <nav className="category-chips" aria-label={t.search}>
+              <SearchLink className={category ? "chip" : "chip active"} href={categoryHref()} aria-current={category ? undefined : "true"}>
+                {t.categoryAll}
+              </SearchLink>
+              {ADDON_CATEGORIES[type].map((c) => (
+                <SearchLink key={c} className={c === category ? "chip active" : "chip"} href={categoryHref(c)} aria-current={c === category ? "true" : undefined}>
+                  {t.categories[c]}
+                </SearchLink>
+              ))}
+            </nav>
+          )}
+          <SearchResults>
+            <p className="muted small">
+              {query ? format(t.results, { q: query }) : category ? format(t.categoryHits, { category: t.categories[category] }) : t.popular}
+              {type === "mod" && ` · ${loader}`}
+              {(useMr ? runsOn : mc) && site !== "spigot" && ` · ${format(t.forVersion, { mc: (useMr ? runsOn : mc)! })}`}
+            </p>
+            {site ? (
+              <>
+                <p className="muted small">{site === "hangar" ? t.hangarIntro : t.spigotIntro}</p>
+                {siteResults === "siteUnavailable" ? (
+                  <p className="notice warn">{t.errors.siteUnavailable}</p>
+                ) : !siteResults || siteResults.length === 0 ? (
+                  <p className="muted">{t.noResults}</p>
+                ) : (
+                  <ul className="card plugin-list">
+                    {siteResults.map((p) => (
+                      <li key={p.entry}>
+                        <PluginIcon src={p.icon} />
+                        <span className="plugin-main">
+                          <a href={p.page} target="_blank" rel="noreferrer">
+                            <strong>{p.title}</strong>
+                          </a>
+                          <span className="muted small">{p.description}</span>
+                          <span className="muted small">
+                            {format(t.downloads, { n: numbers.format(p.downloads) })}
+                            {p.newestVersion && ` · ${format(t.upTo, { version: p.newestVersion })}`}
+                          </span>
+                          {p.blocked && <span className="small">{t.siteBlockedNote}</span>}
+                        </span>
+                        {!p.blocked && <AddPluginButton id={server.id} pluginId={p.entry} added={server.plugins.includes(p.entry)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <h3>{t.siteAddLink}</h3>
+                <AddWorkshopForm id={server.id} t={t} placeholder={site === "hangar" ? t.hangarLinkPlaceholder : t.spigotLinkPlaceholder} site="site" />
+                <p className="muted small">
+                  {t.otherSites} <Link href={`/dashboard/servers/${server.id}/files?path=plugins`}>{t.openConfig}</Link>
+                </p>
+              </>
             ) : (
-              <ul className="card plugin-list">
-                {siteResults.map((p) => (
-                  <li key={p.entry}>
+              (() => {
+                // Modrinth's hits and CurseForge's as one list, taking turns; a mod on both is listed from Modrinth.
+                const mrList = Array.isArray(results) ? results : [];
+                const mrNames = new Set(mrList.map((p) => sameName(p.title)));
+                const cfList = Array.isArray(cfResults) ? cfResults.filter((m) => !mrNames.has(sameName(m.title))) : [];
+                const mrItems = mrList.map((p) => (
+                  <li key={p.id}>
                     <PluginIcon src={p.icon} />
                     <span className="plugin-main">
-                      <a href={p.page} target="_blank" rel="noreferrer">
-                        <strong>{p.title}</strong>
-                      </a>
+                      <span>
+                        <a href={pluginPage(p.slug, type)} target="_blank" rel="noreferrer">
+                          <strong>{p.title}</strong>
+                        </a>{" "}
+                        {p.forPlayers && forPlayers}
+                      </span>
                       <span className="muted small">{p.description}</span>
                       <span className="muted small">
                         {format(t.downloads, { n: numbers.format(p.downloads) })}
-                        {p.newestVersion && ` · ${format(t.upTo, { version: p.newestVersion })}`}
+                        {runsOn
+                          ? ` · ${hitBuildText(builds.get(p.id), type, runsOn, t)}`
+                          : p.newestVersion && ` · ${format(t.upTo, { version: p.newestVersion })}`}
+                        {cfOffered && (
+                          <>
+                            {" · "}
+                            <SourceTag source="modrinth" />
+                          </>
+                        )}
                       </span>
-                      {p.blocked && <span className="small">{t.siteBlockedNote}</span>}
                     </span>
-                    {!p.blocked && <AddPluginButton id={server.id} pluginId={p.entry} added={server.plugins.includes(p.entry)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />}
+                    <AddPluginButton id={server.id} pluginId={p.id} added={server.plugins.includes(p.id)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />
                   </li>
-                ))}
-              </ul>
-            )}
-            <h3>{t.siteAddLink}</h3>
-            <AddWorkshopForm id={server.id} t={t} placeholder={site === "hangar" ? t.hangarLinkPlaceholder : t.spigotLinkPlaceholder} site="site" />
-            <p className="muted small">
-              {t.otherSites} <Link href={`/dashboard/servers/${server.id}/files?path=plugins`}>{t.openConfig}</Link>
-            </p>
-          </>
-        ) : (
-          (() => {
-            // Modrinth's hits and CurseForge's as one list, taking turns; a mod on both is listed from Modrinth.
-            const mrList = Array.isArray(results) ? results : [];
-            const mrNames = new Set(mrList.map((p) => sameName(p.title)));
-            const cfList = Array.isArray(cfResults) ? cfResults.filter((m) => !mrNames.has(sameName(m.title))) : [];
-            const mrItems = mrList.map((p) => (
-              <li key={p.id}>
-                <PluginIcon src={p.icon} />
-                <span className="plugin-main">
-                  <span>
-                    <a href={pluginPage(p.slug, type)} target="_blank" rel="noreferrer">
-                      <strong>{p.title}</strong>
-                    </a>{" "}
-                    {p.forPlayers && forPlayers}
-                  </span>
-                  <span className="muted small">{p.description}</span>
-                  <span className="muted small">
-                    {format(t.downloads, { n: numbers.format(p.downloads) })}
-                    {runsOn
-                      ? ` · ${hitBuildText(builds.get(p.id), type, runsOn, t)}`
-                      : p.newestVersion && ` · ${format(t.upTo, { version: p.newestVersion })}`}
-                    {cfOffered && (
+                ));
+                const cfItems = cfList.map((m) => (
+                  <li key={`cf${m.modId}`}>
+                    <PluginIcon src={m.icon} />
+                    <span className="plugin-main">
+                      <a href={curseforgeModPage(m.slug)} target="_blank" rel="noreferrer">
+                        <strong>{m.title}</strong>
+                      </a>
+                      <span className="muted small">{m.description}</span>
+                      <span className="muted small">
+                        {format(t.downloads, { n: numbers.format(m.downloads) })} · <SourceTag source="cf" />
+                      </span>
+                      {m.blocked && <span className="small">{all.mods.cfBlockedNote}</span>}
+                    </span>
+                    {!m.blocked && <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />}
+                  </li>
+                ));
+                const items = interleave(mrItems, cfItems);
+                return (
+                  <>
+                    {results === "modrinthUnavailable" && <p className="notice warn">{t.errors.modrinthUnavailable}</p>}
+                    {cfResults === "curseforgeUnavailable" && <p className="notice warn">{all.mods.errors.curseforgeUnavailable}</p>}
+                    {useCf && !mc && !category && <p className="notice">{all.mods.errors.cfNeedsVersion}</p>}
+                    {items.length === 0 && misses.length === 0 && results !== "modrinthUnavailable" && cfResults !== "curseforgeUnavailable" && (
+                      <p className="muted">{t.noResults}</p>
+                    )}
+                    {items.length > 0 && <ul className="card plugin-list">{items}</ul>}
+                    {misses.length > 0 && (
+                      <Misses
+                        misses={misses}
+                        type={type}
+                        mc={runsOn}
+                        loader={loader}
+                        serverId={server.id}
+                        versionPicked={server.kind === "vanilla" || server.kind === "halloween" || type === "mod"}
+                        t={t}
+                      />
+                    )}
+                    {useCf && (
                       <>
-                        {" · "}
-                        <SourceTag source="modrinth" />
+                        <h3>{all.mods.cfAddLink}</h3>
+                        <AddWorkshopForm id={server.id} t={t} placeholder={all.mods.cfLinkPlaceholder} site="curseforge" />
                       </>
                     )}
-                  </span>
-                </span>
-                <AddPluginButton id={server.id} pluginId={p.id} added={server.plugins.includes(p.id)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />
-              </li>
-            ));
-            const cfItems = cfList.map((m) => (
-              <li key={`cf${m.modId}`}>
-                <PluginIcon src={m.icon} />
-                <span className="plugin-main">
-                  <a href={curseforgeModPage(m.slug)} target="_blank" rel="noreferrer">
-                    <strong>{m.title}</strong>
-                  </a>
-                  <span className="muted small">{m.description}</span>
-                  <span className="muted small">
-                    {format(t.downloads, { n: numbers.format(m.downloads) })} · <SourceTag source="cf" />
-                  </span>
-                  {m.blocked && <span className="small">{all.mods.cfBlockedNote}</span>}
-                </span>
-                {!m.blocked && <AddPluginButton id={server.id} pluginId={`cf:${m.modId}`} added={hasCurseforgeMod(server.plugins, m.modId)} t={t} alphaT={all.server.alphaMods} libsT={all.server.missingLibs} mcLabel={mcLabel} />}
-              </li>
-            ));
-            const items = interleave(mrItems, cfItems);
-            return (
-              <>
-                {results === "modrinthUnavailable" && <p className="notice warn">{t.errors.modrinthUnavailable}</p>}
-                {cfResults === "curseforgeUnavailable" && <p className="notice warn">{all.mods.errors.curseforgeUnavailable}</p>}
-                {useCf && !mc && !category && <p className="notice">{all.mods.errors.cfNeedsVersion}</p>}
-                {items.length === 0 && misses.length === 0 && results !== "modrinthUnavailable" && cfResults !== "curseforgeUnavailable" && (
-                  <p className="muted">{t.noResults}</p>
-                )}
-                {items.length > 0 && <ul className="card plugin-list">{items}</ul>}
-                {misses.length > 0 && (
-                  <Misses
-                    misses={misses}
-                    type={type}
-                    mc={runsOn}
-                    loader={loader}
-                    serverId={server.id}
-                    versionPicked={server.kind === "vanilla" || server.kind === "halloween" || type === "mod"}
-                    t={t}
-                  />
-                )}
-                {useCf && (
-                  <>
-                    <h3>{all.mods.cfAddLink}</h3>
-                    <AddWorkshopForm id={server.id} t={t} placeholder={all.mods.cfLinkPlaceholder} site="curseforge" />
                   </>
-                )}
-              </>
-            );
-          })()
-        )}
+                );
+              })()
+            )}
+          </SearchResults>
+        </SearchArea>
       </section>
 
       <section className="stack" id="na-serwerze">
