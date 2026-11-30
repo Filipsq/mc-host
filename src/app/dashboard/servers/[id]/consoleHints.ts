@@ -9,6 +9,8 @@ export const HINTS: { id: HintId; pattern: RegExp }[] = [
   { id: "invalidSession", pattern: /Failed to verify username|tried to join with an invalid session/ },
   { id: "oldWorld", pattern: /must be opened in an older version/ },
   { id: "worldTooNew", pattern: /No key dimensions in MapLike|No key seed|DETECTED OLD PLAYER DIRECTORY|saved with newer version of minecraft/i },
+  // Forge or NeoForge lost its own files; the agent installs it again (agent/loaderfix.go).
+  { id: "brokenLoader", pattern: /Missing required library|Could not find or load main class (?:cpw\.mods\.|net\.minecraftforge\.|net\.neoforged\.)|Unable to access jarfile \S*forge\S*\.jar/ },
   { id: "brokenWorld", pattern: /Unable to read or access the world gen settings file|Overworld settings missing/ },
   // The image refused a mod whose every build is an alpha (agent/heal.go needsAlpha).
   { id: "alphaOnly", pattern: /NoApplicableVersionsException\(.*versionType=alpha\).*VersionTypePref\(versionType=(?:beta|release)/ },

@@ -548,6 +548,10 @@ const pl = {
           title: "Świat jest z nowszej wersji niż serwer",
           fix: "Ten świat (albo jego część) zapisała nowsza wersja Minecrafta niż ta ustawiona na serwerze, więc serwer wyłącza się, gdy gracz tam wejdzie. Zmień wersję w Ustawieniach na „Najnowsza” albo włącz inny świat w Światy.",
         },
+        brokenLoader: {
+          title: "Brakuje plików Forge",
+          fix: "Instalacja Forge na serwerze jest niepełna (zniknęły jego pliki), więc serwer nie startuje. Uruchomimy go sami z Forge zainstalowanym od nowa, świat i mody zostają. Jeśli dalej nie wstaje, kliknij w Ustawieniach „Zainstaluj Forge od nowa”.",
+        },
         brokenWorld: {
           title: "Nie da się wczytać świata",
           fix: "Brakuje plików z ustawieniami świata (świat nie został do końca utworzony albo jest z innego typu serwera). Załóż nowy świat w Światy. Jeśli zależy Ci na tym świecie, napisz do nas na czacie pomocy.",
@@ -886,6 +890,16 @@ const pl = {
     },
   },
   settings: {
+    reinstallLoader: {
+      title: "Naprawa Forge",
+      text: "Serwer nie startuje z błędem „Missing required library” albo „Could not find or load main class”? Zainstalujemy {loader} od nowa i uruchomimy serwer. Świat, mody i ustawienia zostają.",
+      button: "Zainstaluj {loader} od nowa",
+      confirm: "Serwer się wyłączy, a przy starcie zainstalujemy {loader} od nowa (to potrwa 1–3 minuty). Kontynuować?",
+      working: "Instalujemy od nowa…",
+      done: "Gotowe. Serwer się uruchamia, a w konsoli zobaczysz instalację.",
+      queued: "Gotowe. Serwer czeka w kolejce i zainstaluje {loader} od nowa, gdy się uruchomi.",
+      failed: "Nie udało się. Spróbuj ponownie za chwilę albo napisz do nas na czacie pomocy.",
+    },
     rename: {
       button: "Zmień nazwę",
       title: "Nazwa i adres serwera",

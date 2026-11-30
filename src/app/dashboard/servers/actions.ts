@@ -62,7 +62,7 @@ import {
 import { activeLevel } from "@/lib/worlds";
 import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBoostAfterWatch } from "@/lib/adReward";
 import { undoSnapshot } from "@/lib/undoChange";
-import { CURATED_PACKS, MODPACK_MIN_PLAN, MOD_LOADERS, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
+import { CURATED_PACKS, MODPACK_MIN_PLAN, MOD_LOADERS, forgeLoader, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
 import { fitAddonsToVersion, offeredVersions } from "@/lib/addonVersions";
 import { canChangeFiles } from "@/lib/files";
 import { GAME_IDS, gameById } from "@/lib/games";
@@ -797,6 +797,21 @@ export async function removeModsAndStartAction(id: string, names: string[]): Pro
     .map(pinEntry);
   await db.server.update({ where: { id: server.id }, data: { plugins: server.plugins.filter((p) => !gone.includes(p)), pluginVersions, pluginsPending: true } });
   await logServerEvent(server, "settings", `usunięte mody bez biblioteki: ${gone.map((p) => infos.get(p)?.title ?? p).join(", ").slice(0, 80)}`);
+  return startAndLog(id, "start");
+}
+
+/**
+ * "Zainstaluj Forge od nowa" in Settings: for a Forge or NeoForge server whose
+ * loader lost files (it stops before loading a world). Stops it, has the agent
+ * drop the loader's install, and starts it, so the image installs it anew.
+ */
+export async function reinstallLoaderAction(id: string): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
+  const server = await serverOrThrow(id, "settings");
+  if (!forgeLoader(server)) return {};
+  if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
+  await agent.stopServer(server.id).catch(() => {}); // already off is fine
+  await agent.reinstallLoader(server.id);
+  await logServerEvent(server, "settings", `${forgeLoader(server) === "neoforge" ? "NeoForge" : "Forge"} od nowa`);
   return startAndLog(id, "start");
 }
 

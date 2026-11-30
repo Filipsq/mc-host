@@ -299,6 +299,11 @@ export async function getServerState(id: string): Promise<AgentState> {
   return res.json();
 }
 
+/** The next start installs the server's Forge or NeoForge again (agent/loaderfix.go); the server must be off. */
+export async function reinstallLoader(id: string) {
+  await agentFetch(`/servers/${id}/reinstall-loader`, { method: "PUT" });
+}
+
 export async function startServer(id: string) {
   await agentFetch(`/servers/${id}/start`, { method: "POST" });
 }

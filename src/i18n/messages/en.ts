@@ -549,6 +549,10 @@ const en: Messages = {
           title: "The world is from a newer version than the server",
           fix: "A newer Minecraft than the server is set to saved this world (or part of it), so the server shuts down when a player goes there. Set the version to “Latest” in Settings or switch to another world in Worlds.",
         },
+        brokenLoader: {
+          title: "Forge files are missing",
+          fix: "The Forge install on the server is incomplete (some of its files are gone), so the server can't start. We'll start it again with Forge installed anew; the world and mods stay. If it still doesn't start, click \"Reinstall Forge\" in Settings.",
+        },
         brokenWorld: {
           title: "The world can't be loaded",
           fix: "The world's settings files are missing (it wasn't fully made, or it's from another server type). Make a new world in Worlds. If you need this world, write to us in the help chat.",
@@ -887,6 +891,16 @@ const en: Messages = {
     },
   },
   settings: {
+    reinstallLoader: {
+      title: "Forge repair",
+      text: "Server won't start with \"Missing required library\" or \"Could not find or load main class\"? We'll install {loader} anew and start the server. The world, mods and settings stay.",
+      button: "Reinstall {loader}",
+      confirm: "The server will stop and install {loader} anew as it starts (takes 1–3 minutes). Continue?",
+      working: "Reinstalling…",
+      done: "Done. The server is starting; you'll see the install in the console.",
+      queued: "Done. The server is waiting in line and will install {loader} anew when it starts.",
+      failed: "That didn't work. Try again in a moment or write to us in the help chat.",
+    },
     rename: {
       button: "Rename",
       title: "Server name and address",
