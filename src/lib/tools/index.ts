@@ -28,6 +28,13 @@ const TOOLS: Tool[] = [
     updated: "2026-12-03",
   },
   {
+    slug: "analiza-logow",
+    category: "server",
+    name: "Analiza logów",
+    description: "Wklej latest.log albo crash report, a powiemy po polsku, dlaczego serwer nie startuje i jak to naprawić.",
+    updated: "2026-12-03",
+  },
+  {
     slug: "kalkulator-ram",
     category: "server",
     name: "Kalkulator RAM",

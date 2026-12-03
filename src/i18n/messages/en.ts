@@ -488,6 +488,7 @@ const en: Messages = {
     copy: "Copy",
     copied: "Copied",
     commandBuilder: "Command builder: items, messages, titles, effects",
+    checkWholeLog: "Check the whole log",
     checkFromOutside: "Check if players can reach it",
     bedrockJoin: "In Bedrock, enter the address and port separately under Servers → Add Server.",
     javaAddress: "From computers (Java)",

@@ -3070,3 +3070,6 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
   .cmd-text { grid-template-columns: minmax(0, 1fr) auto; }
   .cmd-text > label:first-child { grid-column: 1 / -1; }
 }
+.log-errors { display: flex; flex-direction: column; gap: 6px; padding: 0 !important; list-style: none !important; }
+.log-errors code { white-space: pre-wrap; overflow-wrap: anywhere; color: #fca5a5; }
+.tool label.button { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

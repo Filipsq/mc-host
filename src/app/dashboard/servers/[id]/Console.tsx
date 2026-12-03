@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ClipboardCopy, Send, Wand2 } from "lucide-react";
+import { ClipboardCopy, FileSearch, Send, Wand2 } from "lucide-react";
 import CommandBuilder from "@/components/CommandBuilder";
 import { giveVersionFor } from "@/lib/tools/commands";
 import { sendCommandAction } from "../actions";
@@ -167,6 +167,11 @@ export default function Console({
             <button type="button" className="secondary small" disabled={sharing} onClick={() => confirmRef.current?.showModal()}>
               <Send size={16} aria-hidden /> {sharing ? t.consoleSending : t.consoleSend}
             </button>
+            {game === "java" && (
+              <Link className="button secondary small" href={`/narzedzia/analiza-logow?serwer=${id}`}>
+                <FileSearch size={16} aria-hidden /> {t.checkWholeLog}
+              </Link>
+            )}
             {shared && (
               <span className={`small ${shared.ok ? "muted" : "error"}`} role="status">
                 {shared.text}
