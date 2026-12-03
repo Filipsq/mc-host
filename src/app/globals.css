@@ -3057,3 +3057,16 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .tool-facts dt { color: var(--muted); }
 .tool-facts dd { margin: 0; overflow-wrap: anywhere; }
 .tool-ping { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.cmd-text { display: grid; gap: 10px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; align-items: end; flex: 1; min-width: 0; }
+.cmd-bold { padding-bottom: 10px; }
+.cmd-row { display: flex; gap: 8px; align-items: flex-end; }
+.cmd-row > select { flex: 1; min-width: 0; }
+.cmd-level { width: 84px; }
+.cmd-details { padding: 0; }
+.cmd-details > summary { display: flex; align-items: center; gap: 8px; padding: 14px 16px; cursor: pointer; font-weight: 600; }
+.cmd-details[open] > summary { border-bottom: 1px solid var(--border); }
+.cmd-details > .cmd-builder { padding: 16px; margin: 0; }
+@media (max-width: 560px) {
+  .cmd-text { grid-template-columns: minmax(0, 1fr) auto; }
+  .cmd-text > label:first-child { grid-column: 1 / -1; }
+}

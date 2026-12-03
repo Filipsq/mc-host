@@ -42,6 +42,13 @@ const TOOLS: Tool[] = [
       "Gradienty, kolory HEX, small caps i prefiksy rang do LuckPerms. Gotowy kod do czatu, opisu serwera, hologramów i pluginów.",
     updated: "2026-12-03",
   },
+  {
+    slug: "generator-komend",
+    category: "text",
+    name: "Generator komend",
+    description: "Komendy /give z nazwą, opisem i zaklęciami, kolorowe /tellraw, napisy /title i efekty. Dla Javy 1.17 – 1.21 i 26.x.",
+    updated: "2026-12-03",
+  },
 ];
 
 export const tools = () => TOOLS;

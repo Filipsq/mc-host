@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ClipboardCopy, Send } from "lucide-react";
+import { ClipboardCopy, Send, Wand2 } from "lucide-react";
+import CommandBuilder from "@/components/CommandBuilder";
+import { giveVersionFor } from "@/lib/tools/commands";
 import { sendCommandAction } from "../actions";
 import { sendConsoleToAdmin } from "@/app/dashboard/support/actions";
 import { copyText } from "@/lib/copyText";
@@ -25,12 +27,15 @@ export default function Console({
   t,
   input = true,
   note,
+  mcVersion,
 }: {
   id: string;
   game: ConsoleGame | null;
   t: Messages["server"];
   input?: boolean;
   note?: string;
+  /** The server's Minecraft version, for the command builder's /give format. */
+  mcVersion?: string;
 }) {
   const [lines, setLines] = useState<string[]>([]);
   const [command, setCommand] = useState("");
@@ -215,6 +220,14 @@ export default function Console({
             </form>
           )}
           {error && <p className="error">{error}</p>}
+          {game === "java" && input && (
+            <details className="card cmd-details">
+              <summary>
+                <Wand2 size={16} aria-hidden /> {t.commandBuilder}
+              </summary>
+              <CommandBuilder onSend={run} version={giveVersionFor(mcVersion)} />
+            </details>
+          )}
         </div>
 
         {game && input && (
