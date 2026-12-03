@@ -35,7 +35,7 @@ import { isModLoader } from "@/lib/modpacks";
 import { queuePlace } from "@/lib/startQueue";
 import LiveBadge from "./LiveBadge";
 import ServerNav, { type NavGroup } from "./ServerNav";
-import PanelSearch, { type SearchItem } from "./PanelSearch";
+import PanelSearch, { PanelSearchButton, type SearchItem } from "./PanelSearch";
 import ClassicBack from "./ClassicBack";
 import PanelViewToggle from "./PanelViewToggle";
 import { usesClassicPanel } from "@/lib/panelView";
@@ -284,9 +284,10 @@ export default async function ServerLayout({ children, params }: { children: Rea
   return (
     <main className={["server-panel", side && "with-side", quests.length > 0 && "has-quests"].filter(Boolean).join(" ")}>
       {banners}
-      {/* The same spot as in the classic look, so switching back and forth stays under the cursor. */}
+      {/* The view switch sits in the same spot as in the classic look, so switching back and forth stays under the cursor.
+          The search lives in the menu above "Przegląd" on a computer; this one is for phones, where the menu is folded away. */}
       <div className="row classic-top">
-        {search}
+        <PanelSearch id={server.id} items={searchItems} t={all.panelSearch} className="panel-search-phone" />
         <PanelViewToggle classic={false} t={p} />
       </div>
       <header className="card server-head">
@@ -325,6 +326,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
           name={server.name}
           groups={groups}
           others={others}
+          search={<PanelSearchButton label={all.panelSearch.button} className="panel-search-menu" />}
           t={{ menu: p.menu, servers: p.servers, switchServer: p.switchServer, more: p.tabMore, close: p.closeMenu }}
         />
         {side && (

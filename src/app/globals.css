@@ -2306,6 +2306,22 @@ button.pay-button { display: flex; flex-wrap: wrap; align-items: center; justify
   0%, 30% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-soft); }
   100% { box-shadow: 0 0 0 3px transparent; background: transparent; }
 }
+/* In the menu, above "Przegląd": as wide as the menu and looking like a search field, so it is seen at once. */
+.panel-search-menu {
+  width: 100%; justify-content: flex-start; padding: 9px 10px 9px 12px;
+  background: var(--bg); border-color: var(--border-strong); color: var(--muted);
+}
+.panel-search-menu span { flex: 1; text-align: left; color: var(--muted); font-weight: 500; }
+.panel-search-menu:hover:not(:disabled) { border-color: var(--accent); color: var(--fg); }
+.panel-search-menu:hover:not(:disabled) span { color: var(--fg); }
+/* The top one is for phones only; on a computer the view switch keeps its place on the right. */
+.panel-search-phone { display: none; }
+.server-panel > .classic-top { justify-content: flex-end; }
+@media (max-width: 900px) {
+  .panel-search-phone { display: inline-flex; }
+  .server-panel > .classic-top { justify-content: space-between; }
+  .server-nav-search { display: none; }
+}
 @media (hover: none), (max-width: 640px) {
   .panel-search-button kbd, .panel-search-hint { display: none; }
   .panel-search-backdrop { padding-top: max(16px, env(safe-area-inset-top)); }
