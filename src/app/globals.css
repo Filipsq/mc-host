@@ -3073,3 +3073,12 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .log-errors { display: flex; flex-direction: column; gap: 6px; padding: 0 !important; list-style: none !important; }
 .log-errors code { white-space: pre-wrap; overflow-wrap: anywhere; color: #fca5a5; }
 .tool label.button { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.tool-big { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.enchant-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.enchant-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.enchant-pick.on { border-color: var(--accent); background: var(--accent-soft); }
+.enchant-pick label.choice, .enchant-pick label.choice:has(input:checked) { border: 0; padding: 4px 0; background: none; box-shadow: none; }
+.enchant-pick select { width: auto; padding: 4px 8px; }
+.enchant-steps { padding: 0 !important; list-style: none !important; display: flex; flex-direction: column; gap: 8px; }
+.enchant-steps li { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.tool-canvas { width: 100%; max-width: 640px; height: auto; border-radius: var(--radius-sm); image-rendering: pixelated; align-self: center; }

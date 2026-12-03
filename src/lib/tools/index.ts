@@ -56,6 +56,34 @@ const TOOLS: Tool[] = [
     description: "Komendy /give z nazwą, opisem i zaklęciami, kolorowe /tellraw, napisy /title i efekty. Dla Javy 1.17 – 1.21 i 26.x.",
     updated: "2026-12-03",
   },
+  {
+    slug: "portal-netheru",
+    category: "player",
+    name: "Kalkulator portalu do Netheru",
+    description: "Przelicz współrzędne między zwykłym światem a Netherem i połącz dwa portale bez błądzenia.",
+    updated: "2026-12-03",
+  },
+  {
+    slug: "kolejnosc-zaklec",
+    category: "player",
+    name: "Kolejność zaklęć na kowadle",
+    description: "Najtańsza kolejność łączenia zaklętych książek. Mniej poziomów i bez „Zbyt drogie!”.",
+    updated: "2026-12-03",
+  },
+  {
+    slug: "generator-kola",
+    category: "player",
+    name: "Generator koła i kuli",
+    description: "Schemat koła, kuli i kopuły blok po bloku, warstwa po warstwie, z liczbą bloków do zebrania.",
+    updated: "2026-12-03",
+  },
+  {
+    slug: "mikstury",
+    category: "player",
+    name: "Mikstury: przepisy",
+    description: "Wszystkie mikstury po polsku: składniki, czas działania, przedłużanie i wzmacnianie. Także nowe z 1.21.",
+    updated: "2026-12-03",
+  },
 ];
 
 export const tools = () => TOOLS;
