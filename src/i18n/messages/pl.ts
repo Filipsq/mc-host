@@ -14,6 +14,7 @@ const pl = {
     games: "Gry",
     howItWorks: "Jak to działa",
     faq: "FAQ",
+    tools: "Narzędzia",
   },
   home: {
     eyebrow: "Crossplay Java i Bedrock · darmowy plan bez limitu czasu",
