@@ -16,6 +16,7 @@ const en: Messages = {
     games: "Games",
     howItWorks: "How it works",
     faq: "FAQ",
+    tools: "Tools",
   },
   home: {
     eyebrow: "Java and Bedrock crossplay · free plan with no time limit",

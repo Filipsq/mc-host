@@ -135,7 +135,8 @@ button:disabled { opacity: 0.55; cursor: default; }
 .brand:hover { color: var(--fg); }
 .brand img { display: block; }
 .brand-accent { color: var(--accent); }
-.topnav { display: flex; gap: 22px; }
+.topnav { display: flex; gap: 20px; }
+@media (max-width: 1260px) { .topnav .nav-wide { display: none; } }
 .topnav a, .topbar-login { color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; }
 .topnav a:hover, .topbar-login:hover { color: var(--fg); }
 .topbar-actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
