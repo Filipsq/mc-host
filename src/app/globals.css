@@ -3003,3 +3003,45 @@ a.quest-item:hover { background: var(--surface-2); }
 /* "Do you already own a domain?" before paying for the own domain (DomainCheck.tsx). */
 .domain-check-tick { justify-content: flex-start; align-items: flex-start; gap: 8px; margin-top: 4px; cursor: pointer; }
 .domain-check-tick input { margin-top: 3px; }
+
+/* Free tools at /narzedzia */
+.tool { margin-bottom: 28px; }
+.tool legend { margin-bottom: 6px; color: var(--muted); font-size: 0.875rem; }
+.tool fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.tool-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.tool-stops { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.tool-stop { display: inline-flex; align-items: center; gap: 6px; }
+.tool-stop input[type="color"] { width: 40px; height: 40px; padding: 2px; border-radius: var(--radius-sm); cursor: pointer; }
+.tool-hex { width: 92px; font-family: var(--font-mono); font-size: 0.85rem; }
+.tool-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button.tool-preset {
+  min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 0; color: #fff; font-weight: 700;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+button.tool-preset:hover:not(:disabled) { color: #fff; filter: brightness(1.1); }
+.tool-preview {
+  padding: 18px 16px; border-radius: var(--radius); background: #1d1d1d;
+  font-family: var(--font-display); font-size: 1.7rem; line-height: 1.2; letter-spacing: 0.02em;
+  text-shadow: 2px 2px 0 rgb(0 0 0 / 0.55); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.tool-output { width: 100%; font-family: var(--font-mono); font-size: 0.85rem; resize: vertical; }
+.tool-cta { margin-top: 32px; }
+.tool-cta h2 { margin-top: 0; }
+button.icon-only { padding: 6px; min-width: 32px; min-height: 32px; }
+.motd-palette { display: flex; flex-direction: column; gap: 8px; }
+.motd-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+button.motd-swatch {
+  width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 6px; border: 2px solid #000;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25);
+}
+button.motd-swatch:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.15); }
+button.motd-style { min-width: 32px; padding: 4px 8px; }
+.motd-style-bold { font-weight: 800; }
+.motd-style-italic { font-style: italic; }
+.motd-style-underline { text-decoration: underline; }
+.motd-style-strike { text-decoration: line-through; }
+button.tool-preset.small { min-height: 28px; padding: 2px 10px; font-size: 0.8rem; }
+button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
+.tool-formats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.tool-formats label.choice { align-items: flex-start; }
+.tool-formats label.choice input { margin-top: 3px; }

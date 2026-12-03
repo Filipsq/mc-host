@@ -180,6 +180,7 @@ export default async function RootLayout({
                 <>
                   <Link href="/faq">Najczęstsze pytania</Link>
                   <Link href="/gry">Gry, które hostujemy</Link>
+                  <Link href="/narzedzia">Darmowe narzędzia</Link>
                 </>
               )}
               <Link href="/prezent">{t.gifts.homeTitle}</Link>
