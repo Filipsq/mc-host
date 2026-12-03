@@ -126,6 +126,27 @@ func TestNonPremiumAndWorldEnv(t *testing.T) {
 		}
 	}
 	bedrockOffline := createRequest{ID: "abc12345", Name: "X", Edition: "BEDROCK", MemoryMb: 2048, CPUs: 1, Port: 25570, OnlineMode: &off}
+	// With the owner's own login mod (or none), any mod loader version can run non-premium.
+	for _, ok := range []createRequest{
+		{Kind: "fabric", Version: "LATEST", OnlineMode: &off, OwnLogin: true},
+		{Kind: "forge", Version: "1.20.1", OnlineMode: &off, OwnLogin: true},
+		{Kind: "modpack", ModpackLoader: "quilt", Version: "1.20.1", OnlineMode: &off, OwnLogin: true, Modpack: "pack", ModpackVersion: "BpTjgzL8"},
+	} {
+		ok.ID, ok.Name, ok.Edition, ok.MemoryMb, ok.CPUs, ok.Port, ok.Hostname = "abc12345", "X", "JAVA", 2048, 1, 25570, "x.mchost.pl"
+		if err := ok.validate(); err != nil {
+			t.Errorf("should be fine: %+v: %v", ok, err)
+		}
+	}
+	ownFabric := createRequest{ID: "abc12345", Name: "X", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 25570, Hostname: "x.mchost.pl",
+		Kind: "fabric", Version: "LATEST", OnlineMode: &off, OwnLogin: true}
+	if env, _ := envOf(ownFabric); !strings.Contains(env, "ONLINE_MODE=false\n") || strings.Contains(env, easyAuth) {
+		t.Errorf("own-login fabric LATEST env:\n%s", env)
+	}
+	bedrockOffline.OwnLogin = true
+	if bedrockOffline.validate() == nil {
+		t.Error("bedrock can't be non-premium, own login or not")
+	}
+
 	if bedrockOffline.validate() == nil {
 		t.Error("bedrock can't be non-premium")
 	}

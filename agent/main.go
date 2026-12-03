@@ -604,8 +604,11 @@ func (req *createRequest) validate() error {
 		levelTypes = bedrockLevelTypes
 	}
 	switch {
-	case req.offline() && (req.Edition != "JAVA" || loginAddon(req.loginKind(), req.Version) == ""):
-		return errors.New("non-premium needs a login addon: Paper, or a mod loader (or a pack on one) on a version its login mod runs on")
+	case req.offline() && req.Edition != "JAVA":
+		return errors.New("only Java servers can run non-premium")
+	case req.ourLogin() && loginAddon(req.loginKind(), req.Version) == "":
+		// The owner's own login addon (ownLogin) works on any version; ours only where it's made for.
+		return errors.New("our login addon needs Paper, or a mod loader (or a pack on one) on a version its login mod runs on; send ownLogin otherwise")
 	case req.ModpackLoader != "" && req.Kind != "modpack":
 		return errors.New("modpackLoader is for a modpack server")
 	case req.Crossplay && (req.Edition != "JAVA" || !paperKinds[req.Kind]):

@@ -21,7 +21,7 @@ type Props = {
   playerLimit: number; // the most the plan allows
   viewDistance: { max: number; def: number }; // the plan's range and default, in chunks
   // Java only; offered on Paper servers, and on mod loaders only on the versions their login mod runs on
-  nonPremium?: { offered: boolean; on: boolean; ownLogin?: boolean; loginHint: string; versions?: readonly string[] };
+  nonPremium?: { offered: boolean; on: boolean; ownLogin?: boolean; loginHint: string };
   crossplay?: { offered: boolean; on: boolean; host: string; port: number }; // the same, with where Bedrock players join
   hubLink?: { offered: boolean; on: boolean }; // Java only: /hub to the network's hub (src/lib/hubLink.ts)
   alphaMods?: boolean; // mod loaders only: mods with only alpha builds may install
@@ -56,7 +56,7 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
   const [nonPremiumOn, setNonPremiumOn] = useState(nonPremium?.on ?? false);
   const [view, setView] = useState(initial.viewDistance);
   const java = edition === "JAVA";
-  const nonPremiumOffered = nonPremium?.versions ? nonPremium.versions.includes(version) : nonPremium?.offered;
+  const nonPremiumOffered = nonPremium?.offered;
   const label = (v: string) => (v === "LATEST" ? (latestLabel ?? t.latest) : v);
 
   return (
@@ -210,9 +210,7 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
       )}
       {nonPremium && !nonPremiumOffered && (
         <p className="muted small">
-          {nonPremium.versions?.length
-            ? format(t.nonPremiumModVersions, { versions: nonPremium.versions.join(", ") })
-            : t.nonPremiumPaperOnly}
+          {t.nonPremiumPaperOnly}
         </p>
       )}
       {crossplay?.offered && (

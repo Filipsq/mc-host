@@ -162,7 +162,7 @@ export function safetyGuides({ starter, standard, pro }: GuidePlans): Guide[] {
         {
           heading: "Jak włączyć non-premium",
           body: [
-            "W naszym panelu zaznacz opcję non-premium przy tworzeniu serwera albo później w Ustawieniach. Działa to na serwerach Java bez modów, a z modami na wybranych wersjach: Fabric 1.19.4 do 1.21.11 oraz Forge i NeoForge 1.21.1.",
+            "W naszym panelu zaznacz opcję non-premium przy tworzeniu serwera albo później w Ustawieniach. Działa to na każdym serwerze Java, bez modów i z modami (Fabric, Forge, NeoForge, paczki modów), w każdej wersji.",
           ],
         },
         {

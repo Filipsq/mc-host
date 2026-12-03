@@ -112,7 +112,7 @@ export function faqGroups(): FaqGroup[] {
         },
         {
           q: "Czy serwer może być non-premium?",
-          a: "Tak, na Javie bez modów i na wybranych wersjach z modami. Koniecznie dodaj wtedy logowanie AuthMe. Więcej w poradniku [serwer Minecraft non-premium](/poradniki/serwer-minecraft-non-premium).",
+          a: "Tak, na każdym serwerze Java, także z modami. Koniecznie dodaj wtedy logowanie hasłem (AuthMe albo mod logowania). Więcej w poradniku [serwer Minecraft non-premium](/poradniki/serwer-minecraft-non-premium).",
         },
         {
           q: "Jak dać sobie operatora?",

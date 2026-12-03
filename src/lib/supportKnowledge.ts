@@ -46,7 +46,7 @@ JAK DODAĆ MODY/PLUGINY (Fiq: najpierw zakładka, folder tylko dla własnego pli
 
 TYPY SERWERA: Vanilla/Paper, Skyblock, OneBlock, Minigry, paczki modów (Modrinth, CurseForge; w płatnych planach), własne mody na Fabric/Forge/NeoForge. Mody i Skyblock działają też w darmowym planie.
 
-NON-PREMIUM: włącza się w Ustawieniach (Java bez modów; z modami Fabric 1.19.4-1.21.11 oraz Forge/NeoForge 1.21.1). Polecamy dodać w Pluginach AuthMe (gracze /register i /login), bo inaczej każdy może wejść pod cudzym nickiem.
+NON-PREMIUM: włącza się w Ustawieniach (każdy serwer Java: bez modów, z modami Fabric/Forge/NeoForge w każdej wersji, także Najnowszej, i paczki modów). Polecamy dodać logowanie hasłem: AuthMe w Pluginach, a na modach EasyAuth (Fabric) albo EasyLogin (Forge/NeoForge) w Modach (gracze /register i /login), bo inaczej każdy może wejść pod cudzym nickiem. Nie zmieniaj online-mode w server.properties ręcznie: panel ustawia go przy każdym starcie według Ustawień.
 
 CZĘSTE PROBLEMY:
 - Serwer długo się uruchamia: pierwsze uruchomienie z wieloma pluginami/modami trwa kilka minut. Nie klikać Uruchom drugi raz (zaczyna od nowa).
