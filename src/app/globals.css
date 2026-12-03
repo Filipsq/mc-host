@@ -3045,3 +3045,15 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .tool-formats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .tool-formats label.choice { align-items: flex-start; }
 .tool-formats label.choice input { margin-top: 3px; }
+.tool-inline { display: flex; gap: 8px; }
+.tool-inline input { flex: 1; min-width: 0; }
+.tool-inline button { flex-shrink: 0; }
+.tool-server { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 10px; border-radius: var(--radius-sm); background: #1e1e1e; border: 1px solid #000; }
+.tool-favicon { width: 64px; height: 64px; image-rendering: pixelated; border-radius: 4px; }
+.tool-favicon-empty { display: block; background: var(--surface-2); }
+.tool-motd { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: #aaa; min-width: 0; }
+.tool-players { font-family: var(--font-mono); color: #aaa; align-self: start; }
+.tool-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
+.tool-facts dt { color: var(--muted); }
+.tool-facts dd { margin: 0; overflow-wrap: anywhere; }
+.tool-ping { font-size: 1.4rem; font-variant-numeric: tabular-nums; }

@@ -487,6 +487,7 @@ const en: Messages = {
     port: "Port",
     copy: "Copy",
     copied: "Copied",
+    checkFromOutside: "Check if players can reach it",
     bedrockJoin: "In Bedrock, enter the address and port separately under Servers → Add Server.",
     javaAddress: "From computers (Java)",
     crossplayAddress: "From phones, consoles and Windows 10/11 (Bedrock)",

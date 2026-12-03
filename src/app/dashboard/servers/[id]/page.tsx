@@ -19,7 +19,7 @@ import { canCrossplay, canRunNonPremium } from "@/lib/plugins";
 import { usesClassicPanel } from "@/lib/panelView";
 import { kindLabel, shownVersion } from "@/lib/serverType";
 import { latestVersionNumber } from "@/lib/addonVersions";
-import { ArrowUpCircle, Gift, Globe } from "lucide-react";
+import { Activity, ArrowUpCircle, Gift, Globe } from "lucide-react";
 import { activeLevel, canTrim } from "@/lib/worlds";
 import { isTerrariaKind, isWorldDifficulty, isWorldSize } from "@/lib/terraria";
 import { isOtherGame, isValheimPreset } from "@/lib/otherGames";
@@ -247,6 +247,16 @@ export default async function ServerPage({ params, searchParams }: Props) {
           </p>
         )}
         {server.edition === "BEDROCK" && <p className="muted small">{t.bedrockJoin}</p>}
+        {(server.edition === "JAVA" || server.edition === "BEDROCK") && live !== "awaitingPayment" && (
+          <p className="small">
+            <Link
+              className="row-inline"
+              href={`/narzedzia/status-serwera?${new URLSearchParams({ adres: port ? `${host}:${port}` : host, edycja: server.edition === "JAVA" ? "java" : "bedrock" })}`}
+            >
+              <Activity size={14} aria-hidden /> {t.checkFromOutside}
+            </Link>
+          </p>
+        )}
         {server.edition === "VALHEIM" && (
           <p className="muted small">
             {format(og.valheim.join, { address: `${host}:${port}` })}

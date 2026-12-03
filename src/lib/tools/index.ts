@@ -21,6 +21,20 @@ export const TOOL_CATEGORIES: { id: ToolCategory; name: string }[] = [
 
 const TOOLS: Tool[] = [
   {
+    slug: "status-serwera",
+    category: "server",
+    name: "Status serwera i test pingu",
+    description: "Sprawdź, czy serwer Java albo Bedrock jest online, jaką ma wersję i ilu graczy. Zmierz ping do naszych maszyn.",
+    updated: "2026-12-03",
+  },
+  {
+    slug: "kalkulator-ram",
+    category: "server",
+    name: "Kalkulator RAM",
+    description: "Ile pamięci potrzebuje Twój serwer: vanilla, pluginy albo mody, od 5 do 100 graczy naraz.",
+    updated: "2026-12-03",
+  },
+  {
     slug: "kolorowy-tekst",
     category: "text",
     name: "Kolorowy tekst i gradient",

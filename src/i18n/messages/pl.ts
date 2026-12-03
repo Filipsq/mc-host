@@ -486,6 +486,7 @@ const pl = {
     port: "Port",
     copy: "Kopiuj",
     copied: "Skopiowano",
+    checkFromOutside: "Sprawdź, czy da się wejść z internetu",
     bedrockJoin: "W Bedrock wpisz adres i port osobno w zakładce Serwery → Dodaj serwer.",
     javaAddress: "Z komputera (Java)",
     crossplayAddress: "Z telefonu, konsoli i Windows 10/11 (Bedrock)",
