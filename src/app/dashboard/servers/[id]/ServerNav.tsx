@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSheetDrag } from "@/components/useSheetDrag";
@@ -62,11 +62,13 @@ type Props = {
   groups: NavGroup[];
   // The user's other servers, to jump between them like between tabs.
   others: { id: string; name: string }[];
+  /** The search button, right above the first menu item where people look first. */
+  search?: ReactNode;
   t: { menu: string; servers: string; switchServer: string; more: string; close: string };
 };
 
 /** The server panel's menu: down the left on a computer, folded under a button on a phone. */
-export default function ServerNav({ id, name, groups, others, t }: Props) {
+export default function ServerNav({ id, name, groups, others, search, t }: Props) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // The item just clicked: lit at once, before its page has arrived.
@@ -149,6 +151,7 @@ export default function ServerNav({ id, name, groups, others, t }: Props) {
             <ArrowLeft size={16} aria-hidden /> {t.servers}
           </Link>
         )}
+        {search && <div className="server-nav-search">{search}</div>}
         {groups.map((group, i) => (
           <div key={i} className="server-nav-group">
             {group.title && <p className="server-nav-title">{group.title}</p>}

@@ -99,22 +99,53 @@ export function rank(items: SearchItem[], query: string) {
   return scored.sort((a, b) => b.score - a.score).map((s) => s.item).slice(0, 30);
 }
 
-type Props = { id: string; items: SearchItem[]; t: Messages["panelSearch"] };
+type Props = { id: string; items: SearchItem[]; t: Messages["panelSearch"]; className?: string };
+
+// Another "Szukaj" button elsewhere on the page (the one in the menu) opens this same box.
+const OPEN_EVENT = "panel-search:open";
+
+/** Ctrl K on a PC, ⌘K on a Mac (known only in the browser, so PC until then). */
+function useMac() {
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
+  return mac;
+}
+
+/** A "Szukaj" button that opens the panel search, for a spot other than the search's own button. */
+export function PanelSearchButton({ label, className }: { label: string; className?: string }) {
+  const mac = useMac();
+  return (
+    <button
+      type="button"
+      className={["secondary panel-search-button", className].filter(Boolean).join(" ")}
+      onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}
+      aria-haspopup="dialog"
+    >
+      <Search size={16} aria-hidden />
+      <span>{label}</span>
+      <kbd>{mac ? "⌘K" : "Ctrl K"}</kbd>
+    </button>
+  );
+}
 
 /** Ctrl+K (or the magnifier): a box in the middle of the screen that finds pages and single options of this server's panel. */
-export default function PanelSearch({ id, items, t }: Props) {
+export default function PanelSearch({ id, items, t, className }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
-  const [mac, setMac] = useState(false);
+  const mac = useMac();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const results = useMemo(() => rank(items, query), [items, query]);
   const base = `/dashboard/servers/${id}`;
 
-  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
@@ -185,7 +216,7 @@ export default function PanelSearch({ id, items, t }: Props) {
 
   return (
     <>
-      <button type="button" className="secondary panel-search-button" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <button type="button" className={["secondary panel-search-button", className].filter(Boolean).join(" ")} onClick={() => setOpen(true)} aria-haspopup="dialog">
         <Search size={16} aria-hidden />
         <span>{t.button}</span>
         <kbd>{mac ? "⌘K" : "Ctrl K"}</kbd>
