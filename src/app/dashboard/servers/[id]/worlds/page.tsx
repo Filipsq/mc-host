@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import DroppedDialog from "../DroppedDialog";
 import Link from "next/link";
-import { Download, Globe, Scissors } from "lucide-react";
+import { Download, Globe, Map as MapIcon, Scissors } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
@@ -20,7 +20,7 @@ import { isMinecraft } from "@/lib/otherGames";
 import { shownVersion } from "@/lib/serverType";
 import { latestVersionNumber, newWorldVersions } from "@/lib/addonVersions";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ switched?: string; uploaded?: string; deleted?: string; dropped?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ switched?: string; uploaded?: string; deleted?: string; dropped?: string; seed?: string }> };
 
 export default async function WorldsPage({ params, searchParams }: Props) {
   const session = await getSession();
@@ -88,6 +88,7 @@ export default async function WorldsPage({ params, searchParams }: Props) {
         <p className="muted">{t.intro}</p>
       </header>
       {notice && <p className="notice">{notice}</p>}
+      {done.seed === "missing" && <p className="notice warn">{t.seedMissing}</p>}
       {done.switched && done.dropped && <DroppedDialog list={done.dropped} t={all.plugins} />}
       {!canChange && server.status === "SUSPENDED" && <p className="notice warn">{all.files.errors.readOnly}</p>}
 
@@ -128,6 +129,17 @@ export default async function WorldsPage({ params, searchParams }: Props) {
                 >
                   <Download size={14} aria-hidden /> {t.download}
                 </a>
+                {java && (
+                  <a
+                    className="button secondary small"
+                    href={`/api/servers/${server.id}/worlds/seed?name=${encodeURIComponent(w.name)}`}
+                    target="_blank"
+                    rel="noopener"
+                    title={t.seedMapHint}
+                  >
+                    <MapIcon size={14} aria-hidden /> {t.seedMap}
+                  </a>
+                )}
                 {canChange && !gameMode && w.name !== active && <PlayWorldButton id={server.id} name={w.name} t={t} files={all.files.errors} />}
                 {canChange && w.name !== active && <DeleteWorldButton id={server.id} name={w.name} t={t} files={all.files.errors} />}
               </span>
