@@ -449,7 +449,7 @@ export default async function Home() {
             </div>
             <p className="muted home-guides-more">
               <Link href="/poradniki">Wszystkie poradniki</Link> · <Link href="/faq">Najczęstsze pytania</Link> ·{" "}
-              <Link href="/gry">Gry, które hostujemy</Link>
+              <Link href="/gry">Gry, które hostujemy</Link> · <Link href="/narzedzia">Darmowe narzędzia</Link>
             </p>
           </div>
         </section>

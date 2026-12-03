@@ -1,11 +1,12 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import type { Edition } from "@prisma/client";
 import { saveSettingsAction } from "../../actions";
 import { DIFFICULTIES, GAME_MODES, MOTD_MAX, SPAWN_PROTECTION_MAX, VIEW_DISTANCE_MIN, isDowngrade } from "@/lib/settings";
 import { format, type Messages } from "@/i18n/messages";
 import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
+import MotdPalette from "./MotdPalette";
 import MotdPreview from "./MotdPreview";
 
 type Props = {
@@ -51,6 +52,7 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
   const [version, setVersion] = useState(initial.version);
   const [whitelist, setWhitelist] = useState(initial.whitelist);
   const [motd, setMotd] = useState(initial.motd);
+  const motdInput = useRef<HTMLInputElement>(null);
   const [nonPremiumOn, setNonPremiumOn] = useState(nonPremium?.on ?? false);
   const [view, setView] = useState(initial.viewDistance);
   const java = edition === "JAVA";
@@ -114,8 +116,9 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
       </label>
       <label>
         {t.motd}
-        <input name="motd" value={motd} onChange={(e) => setMotd(e.target.value)} maxLength={MOTD_RAW_MAX} placeholder={name} />
+        <input ref={motdInput} name="motd" value={motd} onChange={(e) => setMotd(e.target.value)} maxLength={MOTD_RAW_MAX} placeholder={name} />
         <span className="muted small">{format(t.motdColorHint, { n: MOTD_MAX })}</span>
+        <MotdPalette t={t.motdPalette} input={motdInput} motd={motd} setMotd={setMotd} />
         <MotdPreview motd={motd || name} label={t.motdPreview} />
         {motdVisible(motd).length > MOTD_MAX && <span className="error small">{t.errors.motdTooLong}</span>}
       </label>

@@ -2,10 +2,11 @@ import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/site";
 import { gamePages } from "@/lib/gamePages";
 import { guides } from "@/lib/guides";
+import { tools } from "@/lib/tools";
 
 export const dynamic = "force-dynamic";
 
-const PAGES = ["", "/poradniki", "/gry", "/faq", "/o-nas", "/signup", "/porownanie", "/prezent", "/aplikacja", "/kontakt", "/regulamin", "/polityka-prywatnosci"];
+const PAGES = ["", "/poradniki", "/narzedzia", "/gry", "/faq", "/o-nas", "/signup", "/porownanie", "/prezent", "/aplikacja", "/kontakt", "/regulamin", "/polityka-prywatnosci"];
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = siteUrl();
@@ -20,6 +21,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: g.updated,
       changeFrequency: "monthly" as const,
       priority: 0.8,
+    })),
+    ...tools().map((t) => ({
+      url: `${base}/narzedzia/${t.slug}`,
+      lastModified: t.updated,
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
     })),
     ...gamePages().map((g) => ({
       url: `${base}/gry/${g.slug}`,

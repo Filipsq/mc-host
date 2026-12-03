@@ -37,6 +37,7 @@ export default async function ConsolePage({ params }: { params: Promise<{ id: st
         id={server.id}
         game={terraria ? (tshock ? "tshock" : "terraria") : server.edition === "BEDROCK" ? "bedrock" : "java"}
         t={all.server}
+        mcVersion={server.version}
       />
     </div>
   );
