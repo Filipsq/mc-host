@@ -93,11 +93,12 @@ export const supportsPlugins = (s: Pick<Server, "edition" | "kind">) =>
   s.edition === "JAVA" && ["vanilla", "skymap", "halloween", "minigames", "skyblock", "oneblock"].includes(s.kind);
 
 /**
- * Non-premium needs a login addon, so nobody plays under someone else's name:
- * AuthMe on Paper, or a server-side login mod on a mod loader, only on the
- * Minecraft versions it's made for (newest versions have none we trust yet).
- * A mod pack on Fabric, Forge or NeoForge gets the same mod for its loader and
- * version (agent/login.go loginScript). The agent keeps the same list (agent/login.go loginMods).
+ * Our login addon for a non-premium server, so nobody plays under someone else's name:
+ * AuthMe on Paper, or a server-side login mod on a mod loader, only on the Minecraft
+ * versions it's made for. A mod pack on Fabric, Forge or NeoForge gets the same mod for
+ * its loader and version (agent/login.go loginScript). The agent keeps the same list
+ * (agent/login.go loginMods). We add it only to servers that went non-premium before
+ * 2026-11-14 (ownLogin false); since then owners add their own login addon, if any.
  */
 export const LOGIN_MODS: Record<ModLoader, { id: string; title: string; versions: readonly string[] }> = {
   fabric: { id: "aZj58GfX", title: "EasyAuth", versions: ["1.21.11", "1.21.8", "1.21.4", "1.21.1", "1.20.6", "1.20.4", "1.20.1", "1.19.4"] },
@@ -111,7 +112,15 @@ export const loginLoader = (s: Pick<Server, "kind"> & { modpackLoader?: string |
   return loader && isModLoader(loader) ? loader : null;
 };
 
-export const canRunNonPremium = (s: Pick<Server, "edition" | "kind" | "version"> & { modpackLoader?: string | null }) => {
+/**
+ * Every Java server can take players without a bought Minecraft: Paper, mod loaders on any
+ * version (LATEST too) and mod packs. The owner adds a login plugin or mod themselves.
+ */
+export const canRunNonPremium = (s: Pick<Server, "edition" | "kind"> & { version?: string; modpackLoader?: string | null }) =>
+  supportsPlugins(s) || (s.edition === "JAVA" && (isModLoader(s.kind) || s.kind === "modpack"));
+
+/** Whether our login addon (LOGIN_MODS) runs on this server, for those that still get it from us. */
+export const ourLoginRuns = (s: Pick<Server, "edition" | "kind" | "version"> & { modpackLoader?: string | null }) => {
   if (supportsPlugins(s)) return true;
   const loader = s.edition === "JAVA" ? loginLoader(s) : null;
   return !!loader && LOGIN_MODS[loader].versions.includes(s.version);

@@ -983,8 +983,6 @@ const en: Messages = {
       "We don't add a login mod. Without one anyone can join under any name, yours too, and get your OP. You can upload a password login mod to the mods folder in Files.",
     ourLoginNote:
       "This server runs the AuthMe plugin (or login mod) we added when non-premium was turned on, so players log in with a password. To remove it, untick non-premium, save, then tick it and save again.",
-    nonPremiumModVersions:
-      "On this loader non-premium works only on Minecraft {versions}. Only there is a tested password login mod; without it someone could join under another player's name.",
     nonPremiumOn: "non-premium",
     crossplay: "Crossplay: let in players on phones and consoles too (Bedrock)",
     crossplayHint:

@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { allows, getServerAccess } from "@/lib/access";
-import { LOGIN_MODS, canCrossplay, canRunNonPremium, loginLoader } from "@/lib/plugins";
+import { LOGIN_MODS, canCrossplay, canRunNonPremium, loginLoader, ourLoginRuns } from "@/lib/plugins";
 import { canHubLink } from "@/lib/hubLink";
 import { bedrockHost } from "@/lib/servers";
 import { maxPlayersFor, serverPlayerLimit, viewDistanceDefault, viewDistanceMax } from "@/lib/settings";
@@ -137,10 +137,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
             ? {
                 offered: canRunNonPremium(server),
                 on: !server.onlineMode,
-                ownLogin: server.ownLogin,
+                ownLogin: server.ownLogin || !ourLoginRuns(server),
                 loginHint:
                   server.kind === "modpack" ? t.settings.loginHintPack : loginLoader(server) ? format(t.settings.loginHintMods, { mod: LOGIN_MODS[loginLoader(server)!].title }) : t.settings.loginHintPlugins,
-                ...(loginLoader(server) && { versions: LOGIN_MODS[loginLoader(server)!].versions }),
               }
             : undefined
         }

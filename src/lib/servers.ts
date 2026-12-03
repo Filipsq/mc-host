@@ -25,7 +25,7 @@ import { planById } from "./plans";
 import { backupsFor, diskGbFor, hasOwnDomain } from "./addons";
 import { requiredArch } from "./terraria";
 import { MAIN_NODE, nodeById, nodes, routerAddress } from "./nodes";
-import { addonType, canCrossplay, canRunNonPremium, pinsFor, sitePlugin, withNeededPlugins } from "./plugins";
+import { addonType, canCrossplay, canRunNonPremium, ourLoginRuns, pinsFor, sitePlugin, withNeededPlugins } from "./plugins";
 import { isPreYearVersion, maxPlayersFor, viewDistanceMax } from "./settings";
 import { isModLoader } from "./modpacks";
 import { xboxOn } from "./xbox";
@@ -322,7 +322,8 @@ export function agentSpec(server: Server): CreateServerSpec {
     whitelist: server.whitelist && (server.edition === "JAVA" || server.edition === "BEDROCK"),
     whitelistPlayers: server.whitelistPlayers,
     onlineMode: server.onlineMode || !canRunNonPremium(server),
-    ownLogin: !server.onlineMode && server.ownLogin,
+    // Our login addon only where it runs; elsewhere the owner brings their own (or none).
+    ownLogin: !server.onlineMode && (server.ownLogin || !ourLoginRuns(server)),
     alphaMods: server.alphaMods && isModLoader(server.kind),
     crossplay: server.crossplay && canCrossplay(server),
     voiceHost: voiceAddress(server)?.host,

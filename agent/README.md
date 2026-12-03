@@ -82,8 +82,9 @@ off the list is deleted the next time the server starts.
 A Java server runs the world `level` (default `world`; Bedrock `Bedrock level`), created with
 `seed` and `levelType` (`normal`, `flat`, `large_biomes`, `amplified`; Bedrock `normal` or
 `flat`) if it doesn't exist yet; the container's `mchost.level` label remembers which. With
-`onlineMode: false` (Paper kinds only) the server takes non-premium players, and the agent adds the
-AuthMe plugin with Polish messages, so players `/register` and `/login` with a password.
+`onlineMode: false` (any Java kind) the server takes non-premium players. Without `ownLogin` the agent
+adds the login addon (AuthMe on Paper, EasyAuth/EasyLogin on the mod loader versions in agent/login.go),
+so players `/register` and `/login` with a password; with `ownLogin` the owner brings their own, on any version.
 With `crossplay: true` (Paper kinds only) Bedrock players join too: the image downloads Geyser and
 Floodgate from GeyserMC (`PLUGINS`, always set on Paper so turning it off removes just those two)
 and ViaVersion from Modrinth (for servers older than the newest version), and the container's

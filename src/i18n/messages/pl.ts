@@ -982,8 +982,6 @@ const pl = {
       "Nie dodajemy moda z logowaniem. Bez niego każdy może wejść pod dowolnym nickiem, także Twoim, i dostać Twojego OP. Możesz wgrać mod z logowaniem hasłem do folderu mods w Plikach.",
     ourLoginNote:
       "Na tym serwerze działa AuthMe (albo mod z logowaniem), który dodaliśmy przy włączeniu non-premium, więc gracze logują się hasłem. Żeby go wyłączyć, odznacz non-premium, zapisz, potem zaznacz i zapisz jeszcze raz.",
-    nonPremiumModVersions:
-      "Non-premium działa na tym silniku tylko w wersjach Minecrafta: {versions}. Tylko tam jest sprawdzony mod z logowaniem hasłem; bez niego ktoś mógłby wejść pod cudzym nickiem.",
     nonPremiumOn: "non-premium",
     crossplay: "Crossplay: wpuszczaj też graczy z telefonów i konsol (Bedrock)",
     crossplayHint:

@@ -16,7 +16,7 @@ import { gameById, gamePluginTitles, isGameId, offeredGames, type GameId } from 
 import { formatPrice, planById } from "@/lib/plans";
 import type { Currency } from "@/i18n/config";
 import { PLAYER_STEPS, type RamUse } from "@/lib/ram";
-import { LOGIN_MODS, canCrossplay, canRunNonPremium } from "@/lib/plugins";
+import { canCrossplay, canRunNonPremium } from "@/lib/plugins";
 import { EDITION_NAMES } from "@/lib/editions";
 import { OTHER_GAMES, OTHER_GAME_MIN_PLAN, VALHEIM_PASSWORD_MAX, VALHEIM_PRESETS, isOtherGame } from "@/lib/otherGames";
 import { SERVER_PASSWORD_MAX, TERRARIA_KINDS, TMOD_MIN_PLAN, WORLD_DIFFICULTIES, WORLD_SIZES, isTerrariaKind, type TerrariaKind } from "@/lib/terraria";
@@ -221,11 +221,8 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
   }
   const modded = edition === "JAVA" && game === "modpack";
   const mods = edition === "JAVA" && game === "mods";
-  // On mods, only the loader versions a login mod runs on (see LOGIN_MODS). A pack's
-  // loader and version are known only once it's picked, so the server checks it then.
-  const nonPremiumOffered = mods
-    ? canRunNonPremium({ edition: "JAVA", kind: loader, version: modVersion })
-    : modded || canRunNonPremium({ edition: "JAVA", kind: gameById(game).kind, version: "LATEST" });
+  // Mods and packs too, on any version: the owner adds a login mod themselves.
+  const nonPremiumOffered = mods || modded || canRunNonPremium({ edition: "JAVA", kind: gameById(game).kind });
   // Mod packs need a paid plan with enough memory for the pack, so smaller plans can't be picked for them.
   const packPlan = (slug: string) => {
     const gb = pickedCurseforge(slug, cfPacks)?.ramGb ?? CURATED_PACKS.find((p) => p.slug === slug)?.ramGb;
@@ -519,9 +516,6 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
             <span className="muted small">{modded ? t.nonPremiumPackHint : t.nonPremiumHint}</span>
           </span>
         </label>
-      )}
-      {mods && !nonPremiumOffered && (
-        <p className="muted small">{format(settings.nonPremiumModVersions, { versions: LOGIN_MODS[loader].versions.join(", ") })}</p>
       )}
       {edition === "JAVA" && canCrossplay({ edition, kind: gameById(game).kind }) && (
         <label className="check">

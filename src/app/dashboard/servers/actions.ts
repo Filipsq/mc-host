@@ -67,7 +67,7 @@ import { fitAddonsToVersion, offeredVersions } from "@/lib/addonVersions";
 import { canChangeFiles } from "@/lib/files";
 import { GAME_IDS, gameById } from "@/lib/games";
 import { canHubLink, hubLinkKeys } from "@/lib/hubLink";
-import { KNOWN_PLUGINS, PLUGIN_SETS, parsePins, pinEntry, addonType, canCrossplay, canRunNonPremium, isProjectId, pluginIds, setFits, supportsPlugins, type KnownPlugin } from "@/lib/plugins";
+import { KNOWN_PLUGINS, PLUGIN_SETS, parsePins, pinEntry, addonType, canCrossplay, canRunNonPremium, ourLoginRuns, isProjectId, pluginIds, setFits, supportsPlugins, type KnownPlugin } from "@/lib/plugins";
 import { XBOX_DAYS, XBOX_PRICE, takesBedrockPlayers } from "@/lib/xbox";
 import { getPluginInfos, uninstallableProjects } from "@/lib/modrinth";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
@@ -983,7 +983,8 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
       onlineMode: !nonPremium,
       // We add no login plugin: owners add one in Plugins if they want. A server that already
       // runs non-premium with our AuthMe keeps it (its players have passwords there).
-      ownLogin: server.onlineMode ? true : server.ownLogin,
+      // A version our login mod doesn't run on leaves it to the owner too.
+      ownLogin: server.onlineMode || !ourLoginRuns({ ...server, version }) ? true : server.ownLogin,
       // Kept as it was on a mod server, which has no checkbox for it.
       crossplay: canCrossplay(server) ? s.crossplay === "on" : server.crossplay,
       hubLink,
