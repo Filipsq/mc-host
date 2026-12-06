@@ -3099,3 +3099,23 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .enchant-steps { padding: 0 !important; list-style: none !important; display: flex; flex-direction: column; gap: 8px; }
 .enchant-steps li { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .tool-canvas { width: 100%; max-width: 640px; height: auto; border-radius: var(--radius-sm); image-rendering: pixelated; align-self: center; }
+
+/* Mcoin packs on /mcoiny */
+.mcoin-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.mcoin-pack {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 30px 12px 14px; border: 2px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-2); cursor: pointer; text-align: center; overflow: hidden;
+  transition: transform var(--dur-press) var(--ease-out-ui), border-color var(--dur-press) var(--ease-out-ui);
+}
+.mcoin-pack:hover { border-color: var(--border-strong); }
+.mcoin-pack:active { transform: scale(0.97); }
+.mcoin-pack.selected { border-color: var(--accent); background: var(--accent-soft); }
+.mcoin-pack input { position: absolute; opacity: 0; pointer-events: none; }
+.mcoin-pack:has(input:focus-visible) { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.mcoin-pack .ribbon { top: 6px; left: auto; right: 6px; padding: 2px 7px; font-size: 0.62rem; }
+.mcoin-icon { color: var(--gold); }
+.mcoin-amount { font-family: var(--font-display); font-size: 1.9rem; line-height: 1; }
+.mcoin-price { font-size: 1.05rem; font-weight: 600; }
+.mcoin-bonus { font-size: 0.8rem; font-weight: 600; color: var(--accent-strong); }
+.mcoin-nick { display: flex; flex-direction: column; gap: 6px; }

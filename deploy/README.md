@@ -93,6 +93,15 @@ joining), and Stripe Checkout offers cards only there. Upgrades and add-ons stay
 methods. `CASHBILL_TEST=1` uses CashBill's test environment; `CASHBILL_CHANNEL` sends every buyer to one
 CashBill channel.
 
+### Mcoins for the own network (/mcoiny)
+
+Players buy mcoins for the own mchosting.pl network (Filipsq/mc-server) on `/mcoiny`, paid like a plan
+(cards through Stripe, BLIK and transfers through CashBill). `setup.sh` makes `MCOIN_SERVER_KEY` in
+`deploy/.env` once; without it the shop is off. Copy the key into the network's
+`plugins/MchostingCore/config.yml` (`mcoins.key`). The core plugin then asks
+`POST /api/mcoins/claim` for paid mcoins of players who join (and of players online, every minute), and
+each order is given out once.
+
 ## Emails
 
 The site sends password reset links by email through [Brevo](https://www.brevo.com) (free for up to
