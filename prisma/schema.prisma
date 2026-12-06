@@ -71,6 +71,7 @@ model User {
   stripeCustomerId   String?            @unique
   // Gift codes (src/lib/gifts.ts) the user bought, and the ones they used.
   giftsBought        GiftCode[]         @relation("GiftsBought")
+  mcoinOrders        McoinOrder[]
   giftsRedeemed      GiftCode[]         @relation("GiftsRedeemed")
   // Their opinion of the site (src/lib/reviews.ts), and when they closed the panel's request for one.
   review             Review?
@@ -562,6 +563,8 @@ model Payment {
   promoCode             String?
   // Buys this gift code (serverId is null then).
   gift                  GiftCode?     @relation("GiftPurchase")
+  // Buys mcoins for the mchosting.pl network (src/lib/mcoins.ts): plan is FREE and days 0 then.
+  mcoinOrder            McoinOrder?
   // Paid for with a gift code instead of money (amount is 0).
   redeemedGiftId        String?
   createdAt             DateTime      @default(now())
@@ -596,6 +599,27 @@ model GiftCode {
 
   @@index([buyerId])
   @@index([redeemedById])
+}
+
+// Mcoins for the own mchosting.pl network (Filipsq/mc-server), bought on /mcoiny
+// for a Minecraft nick (src/lib/mcoins.ts). Once paid, the network's core plugin
+// takes them the next time that nick plays (/api/mcoins/claim) and adds them.
+model McoinOrder {
+  id          String    @id @default(cuid())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  // As typed by the buyer; matched without letter case.
+  nick        String
+  mcoins      Int
+  payment     Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  paymentId   String?   @unique
+  paidAt      DateTime?
+  // When the network took them (the player got them in game).
+  deliveredAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([nick])
 }
 
 // What a game machine (Server.node id) costs a month, net, as on the host's

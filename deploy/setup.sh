@@ -153,6 +153,14 @@ CASHBILL_SECRET=
 ENV
 fi
 
+# Mcoins sold on /mcoiny (src/lib/mcoins.ts): the own network's core plugin takes
+# them with this key (its plugins/MchostingCore/config.yml, mcoins.key). Made once.
+if ! grep -qE '^MCOIN_SERVER_KEY=.+' .env; then
+  sed -i '/^MCOIN_SERVER_KEY=/d' .env
+  echo "MCOIN_SERVER_KEY=$(openssl rand -hex 24)" >> .env
+  echo "Made the mcoin key: copy it from deploy/.env (MCOIN_SERVER_KEY) into the network's MchostingCore config.yml."
+fi
+
 # Phone notifications from the installed app (Web Push) are signed with this
 # key pair. Made once; changing it later would cut off every subscribed phone.
 if ! grep -qE '^VAPID_PUBLIC_KEY=.+' .env; then

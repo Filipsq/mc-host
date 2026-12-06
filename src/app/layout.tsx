@@ -30,6 +30,7 @@ import { CHAT_RATE, MAX_LENGTH } from "@/lib/support";
 import { lobbyOn } from "@/lib/lobby";
 import { LOBBY_MAX_LENGTH } from "@/lib/lobbyFilter";
 import { logOut } from "./actions";
+import { mcoinShopOn } from "@/lib/mcoins";
 import "./globals.css";
 
 export const viewport: Viewport = { themeColor: "#0b0f14" };
@@ -186,6 +187,7 @@ export default async function RootLayout({
                 </>
               )}
               <Link href="/prezent">{t.gifts.homeTitle}</Link>
+              {mcoinShopOn() && <Link href="/mcoiny">{t.mcoins.nav}</Link>}
               <Link href="/aplikacja">{t.mobileApp.nav}</Link>
             </div>
             <div className="footer-col">

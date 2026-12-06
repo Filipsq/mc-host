@@ -28,6 +28,7 @@ import { notifyPriceChange, renewDueServers } from "./renewal";
 import { REFERRAL_DAYS, claimReferral, sendReferralMail, type Inviter } from "./referrals";
 import { countCreatorServer, sendCreatorRewardMail, withCreatorDiscount, type CreatorReward } from "./creator";
 import { fulfillGiftPurchase } from "./gifts";
+import { fulfillMcoinPurchase } from "./mcoins";
 import { isHalloweenCode, withHalloweenDiscount } from "./halloween";
 import { BLACK_FRIDAY_CODE, blackFridayOn, withBlackFridayDiscount } from "./blackFriday";
 import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffer";
@@ -196,6 +197,8 @@ export async function stripeCustomer(user: Pick<User, "id" | "email">) {
 export async function fulfillPayment(paymentId: string) {
   // A gift code bought for someone (gifts.ts): no server to change yet.
   if (await fulfillGiftPurchase(paymentId)) return;
+  // Mcoins for the network (mcoins.ts): no server either.
+  if (await fulfillMcoinPurchase(paymentId)) return;
   // Console joining for a free server (xbox.ts): only its own days change.
   if (await fulfillXboxPayment(paymentId)) return;
   // An own domain for a free server: the same.

@@ -9,7 +9,7 @@ import SortableTable from "./SortableTable";
 import { sortable } from "./sortable";
 
 // gift: the gift code this payment bought (gifts.ts), when it has no server for that reason.
-export type PaymentRow = Payment & { user: { id: string; email: string }; server: { id: string; name: string } | null; gift?: { code: string } | null };
+export type PaymentRow = Payment & { user: { id: string; email: string }; server: { id: string; name: string } | null; gift?: { code: string } | null; mcoinOrder?: { nick: string; mcoins: number } | null };
 
 type Props = { rows: PaymentRow[]; all: Messages; f: Formats; showUser?: boolean; showServer?: boolean };
 
@@ -42,6 +42,8 @@ export default function PaymentTable({ rows, all, f, showUser = true, showServer
           <td>
             {p.server ? (
               <Link href={`/admin/servers/${p.server.id}`}>{p.server.name}</Link>
+            ) : p.mcoinOrder ? (
+              <span className="muted">{format(t.mcoinPayment, { n: p.mcoinOrder.mcoins, nick: p.mcoinOrder.nick })}</span>
             ) : p.gift ? (
               <span className="muted">{format(t.giftPayment, { code: p.gift.code })}</span>
             ) : (
@@ -56,7 +58,9 @@ export default function PaymentTable({ rows, all, f, showUser = true, showServer
         value: (p) => `${all.plans[p.plan]} ${String(p.days).padStart(4, "0")}`,
         cell: (p) => (
           <td className="nowrap">
-            {p.upgradeFrom
+            {p.mcoinOrder
+              ? all.mcoins.nav
+              : p.upgradeFrom
               ? format(t.upgradeRow, { from: all.plans[p.upgradeFrom], plan: all.plans[p.plan] })
               : format(t.paidDays, { plan: all.plans[p.plan], n: p.days })}
             {p.renewal && <span className="chip">{t.renewalTag}</span>}
