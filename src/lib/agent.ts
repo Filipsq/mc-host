@@ -482,9 +482,10 @@ export async function listFiles(id: string, path: string): Promise<{ path: strin
 }
 
 /** Opens a file for download; with max, a bigger file fails with 413. */
-export async function openFile(id: string, path: string, opts: { signal?: AbortSignal; max?: number } = {}) {
+export async function openFile(id: string, path: string, opts: { signal?: AbortSignal; max?: number; range?: [number, number] } = {}) {
   const max = opts.max ? `&max=${opts.max}` : "";
-  return agentFetch(`/servers/${id}/files/content?path=${encodeURIComponent(path)}${max}`, { signal: opts.signal });
+  const headers: Record<string, string> = opts.range ? { Range: `bytes=${opts.range[0]}-${opts.range[1]}` } : {};
+  return agentFetch(`/servers/${id}/files/content?path=${encodeURIComponent(path)}${max}`, { signal: opts.signal, headers });
 }
 
 /** Opens files and folders (with everything in them) as one zip for download. */
