@@ -11,6 +11,7 @@ import { db } from "./db";
 export const EVENT_KINDS = [
   "created",
   "type",
+  "reset",
   "version",
   "undo",
   "settings",
