@@ -1031,6 +1031,7 @@ const pl = {
     hint: "Enter otwiera, strzałki wybierają, Esc zamyka",
     close: "Zamknij",
     keywords: {
+      modpack: "modpack wgraj modpack paczka modow zainstaluj paczke curseforge modrinth zip all the mods rlcraft",
       summary: "podsumowanie miesiac statystyki gracze godziny ranking tiktok udostepnij obrazek wrapped",
       overview: "start strona glowna adres ip jak dolaczyc stan serwera wlacz uruchom zatrzymaj restart ram cpu statystyki",
       console: "komendy terminal logi log polecenia op gamemode cmd czat",
@@ -1179,6 +1180,15 @@ const pl = {
       badNbt: "Tekst ma błąd, plik nie został zapisany.",
       failed: "Nie udało się. Spróbuj ponownie za chwilę.",
     },
+  },
+  modpackPage: {
+    nav: "Wgraj modpack",
+    navChange: "Zmień modpack",
+    title: "Wgraj modpack",
+    intro: "Wybierz paczkę z listy, wklej link z Modrinth albo CurseForge, albo wgraj plik ZIP. Serwer zacznie od nowego świata, a obecny zostanie w zakładce Światy: możesz go pobrać albo do niego wrócić. Przez 7 dni możesz też cofnąć całą zmianę jednym przyciskiem.",
+    submit: "Wgraj modpack",
+    submitting: "Wgrywamy modpack...",
+    otherTypes: "Chcesz same mody, Skyblock albo zwykły serwer? Zmień typ serwera",
   },
   serverType: {
     title: "Typ serwera",

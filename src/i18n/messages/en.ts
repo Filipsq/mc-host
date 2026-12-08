@@ -1032,6 +1032,7 @@ const en: Messages = {
     hint: "Enter opens, arrows pick, Esc closes",
     close: "Close",
     keywords: {
+      modpack: "modpack install modpack upload pack curseforge modrinth zip all the mods rlcraft",
       summary: "podsumowanie miesiac month in review recap wrapped players hours ranking share picture",
       overview: "start strona glowna adres ip jak dolaczyc stan serwera wlacz uruchom zatrzymaj restart ram cpu statystyki home address join status start stop",
       console: "komendy terminal logi log polecenia op gamemode cmd czat commands terminal logs",
@@ -1180,6 +1181,15 @@ const en: Messages = {
       badNbt: "The text has an error, the file was not saved.",
       failed: "That didn't work. Please try again in a moment.",
     },
+  },
+  modpackPage: {
+    nav: "Install modpack",
+    navChange: "Change modpack",
+    title: "Install a modpack",
+    intro: "Pick a pack from the list, paste a Modrinth or CurseForge link, or upload a ZIP file. The server starts on a new world and the current one stays under Worlds: you can download it or go back to it. For 7 days you can also undo the whole change with one button.",
+    submit: "Install modpack",
+    submitting: "Installing modpack...",
+    otherTypes: "Want plain mods, Skyblock or a normal server? Change server type",
   },
   serverType: {
     title: "Server type",
