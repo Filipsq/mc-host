@@ -808,6 +808,16 @@ const en: Messages = {
       failed: "That didn't work. Try again in a moment.",
       close: "Close",
     },
+    adminWork: {
+      badge: "Admin at work",
+      title: "An admin is changing something on your server",
+      text: "Please wait a moment and don't change anything in the panel. This window goes away by itself when the admin is done.",
+      waiting: "Waiting for the admin to finish…",
+      doneBadge: "Done",
+      doneTitle: "The admin is done",
+      doneText: "You can use the panel again. The changes are already on the server.",
+      ok: "Thanks, back to the panel",
+    },
     queue: {
       title: "You're in the queue.",
       text: "All free slots are taken right now. The server will start by itself as soon as one frees up, and we'll send you a notification. No need to click anything.",
@@ -2247,6 +2257,13 @@ const en: Messages = {
         paymentGift: "Gift code",
         upgrade: "Plan upgrade",
       },
+    },
+    work: {
+      start: "I'm working on this server",
+      stop: "Done",
+      hint: "The owner sees an \"Admin at work\" window and can't click anything in the panel until you're done.",
+      on: "The owner sees the \"Admin at work\" window. It goes away after \"Done\", or by itself 5 minutes after you close the panel.",
+      failed: "That didn't work. Try again.",
     },
     copyForClaude: {
       button: "Copy for Claude",

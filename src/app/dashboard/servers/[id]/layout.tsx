@@ -40,6 +40,9 @@ import ClassicBack from "./ClassicBack";
 import PanelViewToggle from "./PanelViewToggle";
 import { usesClassicPanel } from "@/lib/panelView";
 import QuestBook from "./QuestBook";
+import AdminWorkToggle from "./AdminWorkToggle";
+import AdminWorkDialog from "./AdminWorkDialog";
+import { adminWorking } from "@/lib/adminWork";
 import { questsFor } from "@/lib/quests";
 
 // Every page of a server's panel sits in one frame: the server's name, state
@@ -215,8 +218,11 @@ export default async function ServerLayout({ children, params }: { children: Rea
             {format(all.admin.viewing, { email: owner.email })} <Link href={`/admin/servers/${id}`}>{all.admin.openAdmin}</Link>
           </span>
           <CopyForClaude target={{ serverId: id }} t={all.admin.copyForClaude} />
+          <AdminWorkToggle id={id} initial={adminWorking(server)} t={all.admin.work} />
         </div>
       )}
+      {/* The owner and their friends: a window asking to wait while an admin works on the server. */}
+      {access.role !== "admin" && <AdminWorkDialog id={id} initial={adminWorking(server)} t={t.adminWork} />}
       {access.role === "friend" && owner && (
         <div className="notice row friend-banner">
           <span>{format(all.access.friendBanner, { email: owner.email })}</span>

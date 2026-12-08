@@ -28,7 +28,8 @@ import {
   worldTooNew,
 } from "@/lib/servers";
 import { MAIN_NODE } from "@/lib/nodes";
-import { getServerFor, type ServerNeed } from "@/lib/access";
+import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
+import { adminWorking } from "@/lib/adminWork";
 import { planById } from "@/lib/plans";
 import { startCheckout, syncDiskLimits } from "@/lib/billing";
 import { payMethod } from "@/lib/payMethod";
@@ -674,9 +675,11 @@ export async function setAutoRenewAction(id: string, on: boolean) {
 
 /** The server, if the signed-in user may do what's needed with it (see src/lib/access.ts). */
 async function serverOrThrow(id: string, need: ServerNeed) {
-  const server = await getServerFor(id, (await requireUser()).id, need);
-  if (!server) throw new Error("Server not found");
-  return server;
+  const access = await getServerAccess(id, (await requireUser()).id);
+  if (!access || !allows(access, need)) throw new Error("Server not found");
+  // While an admin works on it (src/lib/adminWork.ts) the owner waits; the window says so, this holds a click that got past it.
+  if (access.role !== "admin" && adminWorking(access.server)) throw new Error("An admin is working on this server");
+  return access.server;
 }
 
 export async function startServerAction(id: string): Promise<{ error?: ServerErrorCode; queued?: boolean }> {

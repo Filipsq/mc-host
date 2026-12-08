@@ -313,6 +313,8 @@ model Server {
   // Mod loaders only: the owner agreed that mods with only alpha (test) builds may install,
   // at their own risk (agent MODRINTH_PROJECTS_DEFAULT_VERSION_TYPE=alpha). Off: betas or better.
   alphaMods            Boolean        @default(false)
+  // Until when an admin is working on it (src/lib/adminWork.ts): its owner sees a "please wait" window meanwhile.
+  adminWorkUntil       DateTime?
   // Java only: players may go to the Nether, everyone joins in the server's game mode
   // (not the one they had), and hostile mobs spawn.
   allowNether          Boolean        @default(true)
