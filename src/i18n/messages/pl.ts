@@ -807,6 +807,16 @@ const pl = {
       failed: "Nie udało się. Spróbuj jeszcze raz za chwilę.",
       close: "Zamknij",
     },
+    adminWork: {
+      badge: "Admin pracuje",
+      title: "Admin właśnie zmienia coś na Twoim serwerze",
+      text: "Poczekaj chwilę i nic nie zmieniaj w panelu. To okienko zniknie samo, gdy admin skończy.",
+      waiting: "Czekam, aż admin skończy…",
+      doneBadge: "Gotowe",
+      doneTitle: "Admin skończył pracę",
+      doneText: "Możesz znów korzystać z panelu. Zmiany już są na serwerze.",
+      ok: "Dzięki, wracam do panelu",
+    },
     queue: {
       title: "Czekasz w kolejce.",
       text: "Wszystkie darmowe miejsca są teraz zajęte. Serwer uruchomi się sam, gdy tylko zwolni się miejsce, i damy Ci znać powiadomieniem. Nie musisz nic klikać.",
@@ -2247,6 +2257,13 @@ const pl = {
         paymentGift: "Kod prezentowy",
         upgrade: "Ulepszenie planu",
       },
+    },
+    work: {
+      start: "Pracuję na serwerze",
+      stop: "Skończyłem",
+      hint: "Właściciel zobaczy okienko „Admin pracuje” i nie kliknie nic w panelu, dopóki nie skończysz.",
+      on: "Właściciel widzi okienko „Admin pracuje”. Zniknie po „Skończyłem” albo samo 5 minut po zamknięciu panelu.",
+      failed: "Nie udało się. Spróbuj jeszcze raz.",
     },
     copyForClaude: {
       button: "Kopiuj dla Claude",
