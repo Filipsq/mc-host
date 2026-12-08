@@ -24,14 +24,16 @@ type Props = {
   pickedMods: string[]; // Modrinth mods picked on a plain server's Mods page, added when it switches to mods
   t: Messages["serverType"];
   server: Messages["server"];
+  /** The "Install modpack" page: only the modpack picker, with its own button. */
+  modpackOnly?: { submit: string; submitting: string };
 };
 
-export default function TypeForm({ id, current, plan, planNames, planRam, packIcons, locale, notes, curseforge, cfPacks, pickedMods, t, server }: Props) {
+export default function TypeForm({ id, current, plan, planNames, planRam, packIcons, locale, notes, curseforge, cfPacks, pickedMods, t, server, modpackOnly }: Props) {
   const [state, action, pending] = useActionState(changeTypeAction.bind(null, id), {});
   const v = state.values ?? {};
   // Starts on something other than what the server runs, since that's what the page is for.
   const [type, setType] = useState<ServerType>(
-    (v.type as ServerType | undefined) ?? (current.type === "mods" && pickedMods.length === 0 ? "modpack" : "mods"),
+    modpackOnly ? "modpack" : (v.type as ServerType | undefined) ?? (current.type === "mods" && pickedMods.length === 0 ? "modpack" : "mods"),
   );
   const [loader, setLoader] = useState<ModLoader>(isModLoader(v.loader) ? v.loader : isModLoader(current.loader) ? current.loader : "fabric");
   const [modVersion, setModVersion] = useState(v.modVersion ?? (current.type === "mods" ? current.version : MOD_DEFAULT_VERSION));
@@ -60,7 +62,7 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
       }}
     >
       {type === "mods" && pickedMods.length > 0 && <input type="hidden" name="mods" value={pickedMods.join(",")} />}
-      <fieldset className="stack">
+      <fieldset className="stack" hidden={!!modpackOnly}>
         <legend>{t.type}</legend>
         <div className="plan-options">
           {SERVER_TYPES.map((st) => {
@@ -114,7 +116,7 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
       </ul>
       {state.error && <p className="error">{(t.errors as Record<string, string>)[state.error] ?? (server.errors as Record<string, string>)[state.error] ?? t.errors.failed}</p>}
       <button type="submit" disabled={pending || tooSmall}>
-        {pending ? t.submitting : t.submit}
+        {pending ? (modpackOnly?.submitting ?? t.submitting) : (modpackOnly?.submit ?? t.submit)}
       </button>
     </form>
   );

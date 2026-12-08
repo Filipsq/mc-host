@@ -88,6 +88,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
   const addons = addonType(server);
   const addonsTitle = addons === "plugin" ? all.plugins.title : addons ? all.mods.title : null;
 
+  const java = server.edition === "JAVA";
   // Only what this person may use, and what this server has.
   const groups: NavGroup[] = [
     { items: [{ key: "overview" as const, label: p.overview, path: "" }] },
@@ -107,6 +108,12 @@ export default async function ServerLayout({ children, params }: { children: Rea
         addonsTitle && can("plugins") && { key: "plugins" as const, label: addonsTitle, path: "/plugins" },
         live !== "awaitingPayment" && can("files") && takesBedrockAddons(server) && { key: "bedrockAddons" as const, label: all.bedrockAddons.title, path: "/bedrock-addons" },
         (offersModPicker(server) || server.kind === "modpack") && can("plugins") && { key: "mods" as const, label: all.mods.title, path: "/mods" },
+        // Straight to picking a modpack, without looking for it under Settings > Server type.
+        java && can("owner") && live !== "awaitingPayment" && {
+          key: "modpack" as const,
+          label: server.kind === "modpack" ? all.modpackPage.navChange : all.modpackPage.nav,
+          path: "/modpack",
+        },
         can("owner") && offersMinigames(server) && { key: "minigames" as const, label: all.minigamesSwitch.nav, path: "/minigames" },
         server.edition === "JAVA" && can("owner") && { key: "links" as const, label: all.links.title, path: "/links" },
         can("owner") && takesBedrockPlayers(server) && { key: "xbox" as const, label: all.xbox.nav, path: "/xbox" },
@@ -131,7 +138,6 @@ export default async function ServerLayout({ children, params }: { children: Rea
   // for this server and this person; the words it also answers to are in panelSearch.keywords.
   const kw = all.panelSearch.keywords;
   const st = all.settings;
-  const java = server.edition === "JAVA";
   const settingsAt = { kind: "option" as const, where: st.title, path: "/settings" };
   const field = (key: keyof typeof kw, label: string, name: string, icon: SearchItem["icon"] = "option"): SearchItem => ({
     ...settingsAt, label, field: name, icon, keywords: kw[key],
