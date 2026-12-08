@@ -230,6 +230,14 @@ async function readZipEntry(addresses: Address[], size: number, name: string): P
     return whole.subarray(from, to + 1);
   };
 
+  return entryFromDirectory(tail, tailStart, size, name, range);
+}
+
+/**
+ * Finds `name` through a zip's central directory: `tail` is the zip's last
+ * bytes (from `tailStart`), `range` reads any other bytes of it.
+ */
+async function entryFromDirectory(tail: Buffer, tailStart: number, size: number, name: string, range: (from: number, to: number) => Promise<Buffer>): Promise<Buffer | null> {
   const eocd = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (eocd < 0 || eocd + 22 > tail.length) return null;
   const dirSize = tail.readUInt32LE(eocd + 12);
@@ -659,15 +667,27 @@ export type UploadedPack = Omit<CurseforgePack, "summary" | "icon" | "picture" |
 };
 export type UploadedPackError = CurseforgeError | "packZipNoManifest" | "packZipMismatch";
 
-/** Reads manifest.json out of an uploaded pack zip as it streams (it's first in CurseForge's exports). */
-export async function readUploadedManifest(res: Response): Promise<Manifest & { name?: string; version?: string } | null> {
+/**
+ * Reads manifest.json out of an uploaded pack zip of `size` bytes through its
+ * central directory, so only the zip's end and the manifest are read, however
+ * big the pack (VerityCraft's zip was over 300 MB, 2026-12-08). `read` gets
+ * the bytes from..to of the zip.
+ */
+export async function readUploadedManifest(size: number, read: (from: number, to: number) => Promise<Response>): Promise<Manifest & { name?: string; version?: string } | null> {
+  const range = async (from: number, to: number) => {
+    const res = await read(from, to);
+    if (res.status !== 206) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`file answered ${res.status} to a range read`);
+    }
+    return Buffer.from(await res.arrayBuffer());
+  };
   try {
-    const read = await scanZip(res, "manifest.json");
-    if (!("entry" in read) || !read.entry) return null;
-    return JSON.parse(read.entry.toString("utf8"));
+    const tailStart = Math.max(0, size - 70_000);
+    const entry = await entryFromDirectory(await range(tailStart, size - 1), tailStart, size, "manifest.json", range);
+    return entry ? JSON.parse(entry.toString("utf8")) : null;
   } catch (err) {
     console.warn("uploaded pack: no readable manifest.json", err);
-    await res.body?.cancel().catch(() => {});
     return null;
   }
 }

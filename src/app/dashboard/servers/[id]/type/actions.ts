@@ -51,7 +51,7 @@ export async function uploadPackAction(id: string, path: string, link: string): 
     const { entries } = await agent.listFiles(server.id, PACK_UPLOAD_DIR);
     const size = entries.find((e) => `${PACK_UPLOAD_DIR}/${e.name}` === path)?.size;
     if (!size) return { error: "failed" };
-    const manifest = await readUploadedManifest(await agent.openFile(server.id, path));
+    const manifest = await readUploadedManifest(size, (from, to) => agent.openFile(server.id, path, { range: [from, to], signal: AbortSignal.timeout(60_000) }));
     if (!manifest) return (await drop(), { error: "packZipNoManifest" });
     const pack = await resolveUploadedPack(ref, size, manifest);
     if (typeof pack === "string") {
@@ -60,6 +60,7 @@ export async function uploadPackAction(id: string, path: string, link: string): 
     }
     const need = planForRam(pack.ramGb);
     if (!planAtLeast(server.plan, need)) {
+      await drop();
       return { error: need === "MAX" ? "modpackNeedsMax" : need === "PRO" ? "modpackNeedsPro" : need === "STANDARD" ? "modpackNeedsStandard" : "needsPlan" };
     }
     // Mods whose authors forbid downloads outside CurseForge: the owner uploads those jars to the "mody" folder.
