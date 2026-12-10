@@ -88,6 +88,66 @@ var easyAuthOverrides = map[string]string{"session-timeout": "-1"}
 
 const easyAuthConfigPath = "config/EasyAuth/main.conf"
 
+// voiceChatPackets are the Simple Voice Chat packets EasyAuth must let through
+// before a player logs in. The client asks for its voice secret once, right
+// when it joins; EasyAuth drops that while the player isn't logged in yet, so
+// on a non-premium server voice chat never connects ("Voice chat not
+// connected", Zasięg SMP, Fabric 26.3, 2026-12-10). client_state is the
+// client's mute/disabled state, sent on joining too. EasyAuth 3.4.3+ matches
+// these names exactly (extended.conf allowed-custom-packets).
+var voiceChatPackets = []string{"voicechat:request_secret", "voicechat:client_state"}
+
+// easyAuthExtendedConfig starts EasyAuth's extended settings with the voice chat packets allowed; it fills in the rest.
+var easyAuthExtendedConfig = "# Started by mchosting: Simple Voice Chat connects before /login.\nallowed-custom-packets=" + hoconList(voiceChatPackets) + "\n"
+
+const easyAuthExtendedPath = "config/EasyAuth/extended.conf"
+
+// hoconList writes strings as a one-line HOCON list.
+func hoconList(items []string) string {
+	quoted := make([]string, len(items))
+	for i, item := range items {
+		quoted[i] = `"` + item + `"`
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+// allowVoiceChat adds voiceChatPackets to EasyAuth's allowed-custom-packets
+// list, keeping whatever the owner listed there, or adds the setting if the
+// file has none.
+func allowVoiceChat(text string) string {
+	if strings.Contains(text, voiceChatPackets[0]) {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimLeft(line, " \t")
+		end := strings.IndexAny(trimmed, "=:")
+		if end <= 0 || strings.Trim(strings.TrimSpace(trimmed[:end]), `"`) != "allowed-custom-packets" {
+			continue
+		}
+		value := strings.TrimSpace(trimmed[end+1:])
+		open := strings.Index(line, "[")
+		if !strings.HasPrefix(value, "[") || open < 0 {
+			return text // not a list we can read; leave it to the owner
+		}
+		head := strings.TrimSuffix(hoconList(voiceChatPackets), "]")
+		switch rest := strings.TrimSpace(line[open+1:]); rest {
+		case "]":
+			lines[i] = line[:open] + hoconList(voiceChatPackets)
+		case "":
+			// The items follow on their own lines; HOCON takes a comma before a new line too.
+			lines[i] = line[:open] + head + ","
+		default:
+			lines[i] = line[:open] + head + ", " + rest
+		}
+		return strings.Join(lines, "\n")
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return text + "allowed-custom-packets=" + hoconList(voiceChatPackets) + "\n"
+}
+
 // easyLoginConfig starts EasyLogin's settings, with its messages in Polish.
 // It locks out an address after a few wrong passwords; behind our router
 // one player's mistakes would lock everyone out, so the limit is high and
@@ -149,6 +209,13 @@ func (a *agent) prepareLogin(ctx context.Context, id, addon string) {
 	if !ok {
 		return
 	}
+	if addon == easyAuth {
+		if _, err := s.root.Lstat(easyAuthExtendedPath); err != nil {
+			if _, err := s.writeFile(easyAuthExtendedPath, strings.NewReader(easyAuthExtendedConfig)); err != nil {
+				log.Printf("login settings %s: %v", id, err)
+			}
+		}
+	}
 	if _, err := s.root.Lstat(c.path); err == nil {
 		s.fixLogin()
 		return
@@ -179,6 +246,7 @@ func (s *serverFiles) fixLogin() {
 		return setYAMLValues(text, loginOverrides)
 	})
 	s.fixConfig(easyAuthConfigPath, func(text string) string { return setFlatValues(text, easyAuthOverrides) })
+	s.fixConfig(easyAuthExtendedPath, allowVoiceChat)
 	s.fixConfig(easyLoginConfigPath, func(text string) string { return setFlatValues(text, easyLoginOverrides) })
 }
 

@@ -413,6 +413,26 @@ func TestPrepareLoginMods(t *testing.T) {
 		t.Fatalf("fixed EasyAuth config = %q", b)
 	}
 
+	// Simple Voice Chat's packets get through before /login: a new server starts with them,
+	// an existing list keeps the owner's entries, and the fix runs only once.
+	extendedFile := filepath.Join(data, "config", "EasyAuth", "extended.conf")
+	if b, _ := os.ReadFile(extendedFile); string(b) != easyAuthExtendedConfig {
+		t.Fatalf("EasyAuth extended config = %q", b)
+	}
+	for _, c := range []struct{ in, want string }{
+		{"allow-custom-packets=false\nallowed-custom-packets=[]\nallow-all-packets=false\n", "allow-custom-packets=false\nallowed-custom-packets=[\"voicechat:request_secret\", \"voicechat:client_state\"]\nallow-all-packets=false\n"},
+		{"allowed-custom-packets=[\n    \"mine:hello\"\n]\n", "allowed-custom-packets=[\"voicechat:request_secret\", \"voicechat:client_state\",\n    \"mine:hello\"\n]\n"},
+		{"allowed-custom-packets = [\"mine:hello\"]\n", "allowed-custom-packets = [\"voicechat:request_secret\", \"voicechat:client_state\", \"mine:hello\"]\n"},
+		{"# EasyAuth 3.4.2\nallow-custom-packets=false", "# EasyAuth 3.4.2\nallow-custom-packets=false\nallowed-custom-packets=[\"voicechat:request_secret\", \"voicechat:client_state\"]\n"},
+	} {
+		os.WriteFile(extendedFile, []byte(c.in), 0o644)
+		a.fixLogin(context.Background(), "abc12345")
+		a.fixLogin(context.Background(), "abc12345")
+		if b, _ := os.ReadFile(extendedFile); string(b) != c.want {
+			t.Fatalf("fixed extended.conf from %q = %q", c.in, b)
+		}
+	}
+
 	easyLoginFile := filepath.Join(data, "config", "easylogin", "config.toml")
 	a.prepareLogin(context.Background(), "abc12345", loginAddon("forge", "1.21.1"))
 	b, _ := os.ReadFile(easyLoginFile)
