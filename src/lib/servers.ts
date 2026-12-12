@@ -24,6 +24,7 @@ import { oversold, pickNode, rankNodes } from "./capacity";
 import { planById } from "./plans";
 import { backupsFor, diskGbFor, hasOwnDomain } from "./addons";
 import { requiredArch } from "./terraria";
+import { HUB_HOST } from "./hubLink";
 import { MAIN_NODE, nodeById, nodes, routerAddress } from "./nodes";
 import { addonType, canCrossplay, canRunNonPremium, ourLoginRuns, pinsFor, sitePlugin, withNeededPlugins } from "./plugins";
 import { isPreYearVersion, maxPlayersFor, viewDistanceMax } from "./settings";
@@ -286,7 +287,11 @@ export async function syncHostAliases() {
     where: { customDomain: { not: null }, edition: "JAVA", OR: [{ plan: { not: "FREE" }, addons: { has: "domain" } }, { domainUntil: { gt: new Date() } }] },
     select: { customDomain: true, subdomain: true, plan: true, addons: true, edition: true, domainUntil: true },
   });
-  await setHostAliases(Object.fromEntries(servers.filter((s) => hasOwnDomain(s)).map((s) => [s.customDomain!, javaHost(s)])));
+  const own = servers.filter((s) => hasOwnDomain(s)).map((s) => [s.customDomain!, javaHost(s)] as const);
+  // Players who type just the domain (mchosting.pl, no subdomain) land in the network's hub.
+  // Servers' addresses are all subdomains, so this takes nothing from customers.
+  const network = GAME_DOMAIN === "localhost" || GAME_DOMAIN === HUB_HOST ? [] : ([[GAME_DOMAIN.toLowerCase(), HUB_HOST]] as const);
+  await setHostAliases(Object.fromEntries([...network, ...own]));
 }
 
 /** The address as players type it. */
