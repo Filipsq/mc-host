@@ -29,7 +29,7 @@ import { addonType, canCrossplay, canRunNonPremium, ourLoginRuns, pinsFor, siteP
 import { isPreYearVersion, maxPlayersFor, viewDistanceMax } from "./settings";
 import { isModLoader } from "./modpacks";
 import { xboxOn } from "./xbox";
-import { hubLinkSpec } from "./hubLink";
+import { canHubLink, hubLinkKeys, hubLinkSpec } from "./hubLink";
 import { motdForMinecraft } from "./motd";
 import { isMinecraft } from "./otherGames";
 import { adBonus } from "./adReward";
@@ -184,7 +184,9 @@ export async function createServerRecord(data: Omit<Prisma.ServerUncheckedCreate
     try {
       // Mods' jetpacks and wings need flying, or the server kicks their players.
       const allowFlight = data.allowFlight ?? (data.kind === "modpack" || isModLoader(data.kind));
-      const created = await db.server.create({ data: { ...data, allowFlight, port } });
+      // New Java servers that can run it get the /hub link from the start; it can be turned off in Settings.
+      const hub = data.hubLink === undefined && (data.edition ?? "JAVA") === "JAVA" && canHubLink({ edition: "JAVA", kind: data.kind ?? "vanilla", version: data.version ?? "LATEST" });
+      const created = await db.server.create({ data: { ...data, allowFlight, port, ...(hub && { hubLink: true, ...hubLinkKeys() }) } });
       await logServerEvent(created, "created", `${created.edition === "JAVA" ? kindText(created) : `${created.edition.toLowerCase()} ${created.version}`} · ${created.plan} · ${created.node}`);
       return created;
     } catch (err) {
