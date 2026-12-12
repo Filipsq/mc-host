@@ -3160,3 +3160,13 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .mcoin-price { font-size: 1.05rem; font-weight: 600; }
 .mcoin-bonus { font-size: 0.8rem; font-weight: 600; color: var(--accent-strong); }
 .mcoin-nick { display: flex; flex-direction: column; gap: 6px; }
+
+/* "Resetuj serwer" (ResetServer.tsx): the alpha window with four type tiles, then a red button. */
+.reset-form { margin-top: 10px; }
+.reset-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.reset-kinds .plan-choice { margin: 0; }
+.reset-form select { width: 100%; }
+.reset-form .notice { margin: 0; }
+button.danger-solid { background: var(--error); color: #1b0b0b; border: 1px solid var(--error); }
+button.danger-solid:hover:not(:disabled) { background: rgb(248 113 113 / 0.85); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
