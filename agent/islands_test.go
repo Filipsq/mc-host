@@ -572,3 +572,55 @@ esac
 		t.Errorf("not added: %s", out)
 	}
 }
+
+// A CurseForge pack has no MODRINTH_VERSION; the same removals key on CF_FILE_ID.
+func TestPackRemoveScriptCurseForge(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"mods", "crash-reports"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func() {
+		for _, name := range []string{"MineMenu-1.20.1-1.12.3.jar", "Clientish-1.0.jar", "jei.jar"} {
+			if err := os.WriteFile(filepath.Join(dir, "mods", name), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	put()
+	report := "-- MOD clientish --\nDetails:\n\tMod File: /data/mods/Clientish-1.0.jar\n\tFailure message: Clientish (clientish) encountered an error during the common_setup event phase\n\t\tjava.lang.RuntimeException: Attempted to load class net/minecraft/client/KeyMapping for invalid dist DEDICATED_SERVER\n"
+	if err := os.WriteFile(filepath.Join(dir, "crash-reports", "crash-2026-12-13_21.27.05-fml.txt"), []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func() string {
+		cmd := exec.Command("bash", "-c", "#!/bin/bash\n"+packRemoveScript)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "CF_FILE_ID=5512345")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	left := func() string {
+		names, _ := filepath.Glob(filepath.Join(dir, "mods", "*"))
+		for i, n := range names {
+			names[i] = filepath.Base(n)
+		}
+		return strings.Join(names, ",")
+	}
+	out := run()
+	if got := left(); got != "jei.jar" {
+		t.Fatalf("mods left: %s\n%s", got, out)
+	}
+	// The image installs the pack again on the next start; they go again.
+	put()
+	out = run()
+	if got := left(); got != "jei.jar" {
+		t.Fatalf("mods left after reinstall: %s\n%s", got, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, ".mchost-pack-removed")); !strings.HasPrefix(string(b), "version 5512345\n") {
+		t.Errorf("list: %q", b)
+	}
+}

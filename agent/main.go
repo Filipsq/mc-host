@@ -1453,8 +1453,9 @@ const gameNetwork = "mchost-games"
 // because $$2 is null"); it only fixes the FTB Quests screen anyway. Barista
 // (its jar is spelled "Barsita") loads its key bindings on a server too and
 // crashes it (Create+ 1.19.2: "Attempted to load class ...Keybindings for
-// invalid dist DEDICATED_SERVER").
-var packExcludes = []string{"missingmodschecker", "ftbquestsfreezefix", "barsita", "barista"}
+// invalid dist DEDICATED_SERVER"). MineMenu does the same with KeyMapping
+// (a CurseForge Forge 1.20.1 pack, 2026-12-13).
+var packExcludes = []string{"missingmodschecker", "ftbquestsfreezefix", "barsita", "barista", "minemenu"}
 
 // packIncludes are libraries some packs mark as player-only although their
 // server-side mods need them (Better MC: NoClassDefFoundError for
