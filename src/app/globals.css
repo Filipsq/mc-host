@@ -241,6 +241,13 @@ button.option[aria-pressed="true"] { border-color: var(--accent); background: va
   content: ""; position: absolute; inset: 0;
   background: url("/art/winter-lights.svg") center / contain no-repeat;
 }
+.winter .topbar::after {
+  content: ""; position: absolute; inset: 100% 0 auto; height: 24px; pointer-events: none;
+  background: url("/art/winter-garland.svg") center top / 240px 24px repeat-x;
+}
+@media (max-width: 640px) {
+  .winter .topbar::after { height: 19px; background-size: 190px 19px; }
+}
 .winter .brand { position: relative; }
 .winter .brand::before {
   content: ""; position: absolute; width: 1.32em; height: .8em; top: -.37em; left: -.22em;
