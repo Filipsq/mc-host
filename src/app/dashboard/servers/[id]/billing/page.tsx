@@ -12,6 +12,7 @@ import { formatPrice, plans } from "@/lib/plans";
 import { canUpgrade } from "@/lib/upgrade";
 import { START_OFFER_DISCOUNT, startOfferEnds } from "@/lib/startOffer";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn } from "@/lib/blackFriday";
+import { CHRISTMAS_DISCOUNT, isChristmasCode } from "@/lib/christmas";
 import { RENEW_CODE_DISCOUNT, activeRenewCode } from "@/lib/renewCode";
 import { RENEW_BEFORE_MS } from "@/lib/renewal";
 import { renewalPriceFor } from "@/lib/priceChange";
@@ -32,6 +33,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
 
   const [t, { locale, currency }] = await Promise.all([getMessages(), getPreferences()]);
   const b = t.billing;
+  const christmas = server.status === "AWAITING_PAYMENT" && isChristmasCode(server.promoCode ?? "");
   const now = new Date();
   const activePaid = server.plan !== "FREE" && server.paidUntil && server.paidUntil > now;
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
@@ -129,7 +131,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
         </p>
       )}
 
-      {offerEnds && !blackFridayOn() && (
+      {offerEnds && !christmas && !blackFridayOn() && (
         <p className="notice success">
           {format(t.startOffer.billing, {
             n: START_OFFER_DISCOUNT,
@@ -156,7 +158,9 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
         money={{ locale, currency }}
         adminTest={server.adminTest && (await isAdmin(session.user.id))}
         renewCode={codeField}
-        sale={blackFridayOn() ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }) } : undefined}
+        sale={christmas
+          ? { percent: CHRISTMAS_DISCOUNT, note: format(t.christmas.applied, { percent: CHRISTMAS_DISCOUNT }) }
+          : blackFridayOn() ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }) } : undefined}
         addons={{
           // The own domain is for Java addresses only.
           options: addonOptions(t, currency).filter((o) => addonFits(o.id, server.edition)),

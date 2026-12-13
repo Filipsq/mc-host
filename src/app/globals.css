@@ -236,6 +236,43 @@ button.option[aria-pressed="true"] { border-color: var(--accent); background: va
   .hero-art .depth { transform: none; }
 }
 
+/* December: lights follow the island's existing parallax and scale. */
+.winter-hero .hero-island::after {
+  content: ""; position: absolute; inset: 0;
+  background: url("/art/winter-lights.svg") center / contain no-repeat;
+}
+.winter-snow {
+  position: absolute; inset: -180px 0 0; pointer-events: none;
+  background: radial-gradient(circle, #fff9 1.4px, transparent 2px) 0 0 / 163px 180px,
+    radial-gradient(circle, #d6f1ff75 1px, transparent 1.6px) 23px 34px / 107px 90px;
+  mask-image: linear-gradient(90deg, #000, #0003 20%, #0003 40%, #000 65%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .winter-snow { animation: winter-fall 10s linear infinite; }
+}
+@keyframes winter-fall { to { transform: translateY(180px); } }
+button.winter-play, button.winter-play:hover:not(:disabled) {
+  background: transparent; color: #ffda84; box-shadow: none; padding: 8px 0; margin-top: 10px;
+}
+button.winter-play:hover { text-decoration: underline; text-underline-offset: 4px; }
+.winter-game {
+  width: min(420px, 94vw); max-height: 92dvh; padding: 22px; color: var(--fg);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: radial-gradient(ellipse at top left, #214036, transparent 55%), var(--surface);
+}
+.winter-game::backdrop { background: #030910cb; backdrop-filter: blur(4px); }
+.winter-game h2 { margin: 0; font-size: clamp(1.7rem, 7vw, 2.45rem); }
+.winter-game p:last-child { margin-bottom: 0; }
+.winter-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.winter-board button {
+  padding: 0; aspect-ratio: 1.12; color: #ffdc88; border: 1px solid #ad4755;
+  background: linear-gradient(145deg, #933443, #622532);
+}
+.winter-board button:hover:not(:disabled) { background: #a53d4f; color: #fff0bc; }
+.winter-board button[aria-pressed="true"] { background: #263648; border-color: #9dccec; color: white; }
+.winter-board button.matched[aria-pressed="true"] { background: #183825; border-color: #498a49; color: #a2ed84; }
+.winter-game code { color: #ffda84; font-size: 1.1rem; }
+
 /* Home: sections */
 .section { padding: 80px 0; }
 .section.alt { background: url("/art/pixel-noise.svg") 0 0 / 96px 96px, var(--bg-alt); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }

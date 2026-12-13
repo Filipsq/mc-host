@@ -32,6 +32,8 @@ import { DESCRIPTION_MAX, aiEnabled } from "@/lib/ai";
 import { halloweenOn } from "@/lib/halloween";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn, salePrice } from "@/lib/blackFriday";
 import HalloweenBand from "@/components/HalloweenBand";
+import ChristmasGame from "@/components/ChristmasGame";
+import { christmasOn } from "@/lib/christmas";
 import { HuntPumpkin } from "@/components/Halloween";
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
@@ -71,6 +73,7 @@ export default async function Home() {
   // The pumpkin hunt (lib/halloween.ts): one pumpkin hidden in each of these spots.
   const halloween = halloweenOn();
   const sale = blackFridayOn();
+  const christmas = christmasOn();
   const faq = h.faq.map((item) => ({
     q: item.q,
     a: format(item.a, { domain, gb: free.ramGb, n: free.maxPlayers ?? 0, days: REFERRAL_DAYS, min: REFERRAL_MIN_DAYS }),
@@ -81,8 +84,9 @@ export default async function Home() {
     <main className="home">
       <PauseOffscreen />
       <StickyCta href={start} label={h.cta} />
-      <section className="hero">
+      <section className={christmas ? "hero winter-hero" : "hero"}>
         <Clouds />
+        {christmas && <div className="winter-snow" aria-hidden />}
         <div className="container hero-grid">
           <div className="hero-copy">
             {invited && (
@@ -124,6 +128,7 @@ export default async function Home() {
                 <li key={perk}><Check size={16} aria-hidden /> {perk}</li>
               ))}
             </ul>
+            {christmas && <ChristmasGame t={t.christmas} signedIn={!!session?.user} />}
           </div>
           <HeroStage>
             {/* A small diorama: the island behind and the
