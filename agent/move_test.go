@@ -81,7 +81,7 @@ func TestExportWithoutContainerTakesTheVolume(t *testing.T) {
 	})}
 	go fake.Serve(ln)
 	t.Cleanup(func() { fake.Close() })
-	a := &agent{docker: NewDocker(sock), token: "t", backupDir: t.TempDir()}
+	a := &agent{docker: NewDocker(sock), token: "t", backupDir: t.TempDir(), stateDir: t.TempDir()}
 	rec := call(t, a.routes(), http.MethodGet, "/servers/abc12345/export", nil)
 	// It went on to pack the volume (which the fake Docker then fails), not "not found".
 	if rec.Code == http.StatusNotFound {
