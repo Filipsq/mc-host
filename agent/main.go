@@ -233,6 +233,7 @@ type agent struct {
 	lastPlayed sync.Map // Terraria server id -> time.Time someone was last connected (see idle.go)
 	terrariaUp sync.Map // Terraria server id -> time.Time it was last seen still loading (see idle.go)
 	autostops  sync.Map // server id -> autostopExit, whether its last nonzero exit was going to sleep
+	readyLogs  sync.Map // server id -> readyCheck, whether this run's log has reached "Done (" (see ready.go)
 	repairs    sync.Map // server id -> *repairState, starts after crashes (see autorepair.go)
 
 	repairStart func(context.Context, string) error // tests: what auto-repair calls instead of startServer
@@ -1225,6 +1226,11 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 	}
 	if info.State.Health != nil {
 		resp["health"] = info.State.Health.Status // starting, healthy, unhealthy
+		// A big mod pack can lag so hard that the image's ping times out
+		// although the server is up; its log says so (ready.go).
+		if info.State.Status == "running" && info.State.Health.Status != "healthy" && a.loggedReady(r.Context(), id, info.State.StartedAt) {
+			resp["health"] = "healthy"
+		}
 	}
 	for k, v := range a.diskInfo(id) {
 		resp[k] = v
