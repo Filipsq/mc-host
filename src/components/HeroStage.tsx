@@ -45,7 +45,7 @@ export default function HeroStage({ children }: { children: ReactNode }) {
 
 /** A blocky grass edge the hero stands on: grass with a stepped top, then dirt
  *  that darkens into the page. Square 8px blocks; wide screens crop the sides. */
-export function HeroGround() {
+export function HeroGround({ snowy = false }: { snowy?: boolean }) {
   // Grass height of each column in blocks (1 or 2), a fixed uneven pattern.
   const n = 240;
   const steps = Array.from({ length: n }, (_, i) => ((i * 7 + (i >> 2) * 3) % 5 < 3 ? 1 : 2));
@@ -62,6 +62,11 @@ export function HeroGround() {
         <rect key={i} x={i} y={2 - h} width="1.01" height={h} fill={i % 5 === 2 ? "#5bc236" : i % 3 === 1 ? "#3f8a26" : "#4a9e2b"} />
       ))}
       <rect x="0" y="2" width={n} height="0.25" fill="#2a5a19" />
+      {/* At Christmas (lib/christmas.ts) the grass wears a layer of snow. */}
+      {snowy &&
+        steps.map((h, i) => (
+          <rect key={`s${i}`} x={i} y={2 - h} width="1.01" height="0.7" fill={i % 7 === 3 ? "#dbe5ef" : "#eef3f8"} />
+        ))}
     </svg>
   );
 }

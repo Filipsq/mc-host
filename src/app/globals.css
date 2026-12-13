@@ -3160,3 +3160,65 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .mcoin-price { font-size: 1.05rem; font-weight: 600; }
 .mcoin-bonus { font-size: 0.8rem; font-weight: 600; color: var(--accent-strong); }
 .mcoin-nick { display: flex; flex-direction: column; gap: 6px; }
+
+/* Christmas (src/lib/christmas.ts): only while body has the class, so the site
+   goes back to its own look by itself after 30 December. The green accent stays:
+   red and gold only as small touches. */
+body.christmas { --xmas-red: #e5484d; --xmas-gold: #ffc93c; }
+body.christmas .hero {
+  background:
+    radial-gradient(600px 400px at 78% 40%, rgb(91 194 54 / 0.16), transparent 70%),
+    radial-gradient(520px 360px at 8% 0%, rgb(229 72 77 / 0.12), transparent 70%),
+    linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+    var(--bg);
+}
+/* A pixel Santa hat on the logo's grass block, everywhere the logo shows. */
+body.christmas .brand { position: relative; }
+body.christmas .brand::before {
+  content: ""; position: absolute; left: -3px; top: -12px; width: 30px; height: 21px; pointer-events: none;
+  background: url("/art/christmas/santa-hat.svg") no-repeat center / contain; transform: rotate(-14deg);
+}
+/* Room at the top for the lights hanging from the top bar. */
+.christmas-bar { padding-top: 34px; border-top-color: var(--xmas-red); background: linear-gradient(90deg, rgb(229 72 77 / 0.12), var(--surface-2) 30%, var(--surface-2) 70%, rgb(91 194 54 / 0.12)); }
+.christmas-bar svg { color: var(--xmas-red); }
+.christmas-bar a { font-weight: 700; white-space: nowrap; }
+
+/* String of lights hanging under the top bar; two glow layers take turns. */
+.xmas-lights {
+  position: absolute; left: 0; right: 0; top: 100%; height: 30px; pointer-events: none;
+  background: url("/art/christmas/lights.svg") repeat-x 0 0 / 150px 30px;
+}
+.xmas-glow { position: absolute; inset: 0; background: repeat-x 0 0 / 150px 30px; will-change: opacity; animation: xmas-twinkle 2.6s ease-in-out infinite alternate; }
+.xmas-glow-a { background-image: url("/art/christmas/lights-glow-a.svg"); }
+.xmas-glow-b { background-image: url("/art/christmas/lights-glow-b.svg"); animation-delay: -1.3s; }
+@keyframes xmas-twinkle { from { opacity: 0.15; } to { opacity: 1; } }
+
+/* Block snow over the home hero: square flakes, transform only. */
+.snow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.flake {
+  position: absolute; top: -12px; background: #f4f7fb; border-radius: 1px; will-change: transform;
+  animation: snow-fall linear infinite;
+}
+.snow.paused .flake { animation-play-state: paused; }
+@keyframes snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(var(--drift), 400px, 0); }
+  to { transform: translate3d(0, 820px, 0); }
+}
+@media (max-width: 720px) {
+  .xmas-lights { height: 22px; background-size: 110px 22px; }
+  .xmas-glow { background-size: 110px 22px; }
+  .christmas-bar { padding-top: 28px; font-size: 0.9rem; }
+  .flake { opacity: 0.45 !important; }
+  /* Fewer flakes on a phone. */
+  .flake:nth-child(3n) { display: none; }
+}
+@media (max-width: 1080px) {
+  body.christmas .brand::before { width: 26px; height: 18px; top: -10px; left: -3px; }
+}
+/* Without animations the flakes hang still, spread over the hero, and the lights stay on. */
+@media (prefers-reduced-motion: reduce) {
+  .flake { animation: none !important; transform: translate3d(0, var(--y), 0); }
+  .xmas-glow { animation: none !important; opacity: 0.6; }
+}

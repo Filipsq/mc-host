@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import Script from "next/script";
-import { Ghost, LayoutGrid, LogOut, Megaphone } from "lucide-react";
+import { Ghost, Gift, LayoutGrid, LogOut, Megaphone } from "lucide-react";
 import "@fontsource-variable/inter";
 import "@fontsource/jersey-10/latin.css";
 import "@fontsource/jersey-10/latin-ext.css";
@@ -25,6 +25,8 @@ import { getAnnouncement } from "@/lib/announcement";
 import { HALLOWEEN_DISCOUNT, HUNT_PUMPKINS, halloweenOn } from "@/lib/halloween";
 import { BLACK_FRIDAY_DISCOUNT, BLACK_FRIDAY_END, blackFridayOn } from "@/lib/blackFriday";
 import BlackFridayBar from "@/components/BlackFridayBar";
+import { christmasOn } from "@/lib/christmas";
+import { ChristmasLights } from "@/components/ChristmasDecor";
 import { format } from "@/i18n/messages";
 import { CHAT_RATE, MAX_LENGTH } from "@/lib/support";
 import { lobbyOn } from "@/lib/lobby";
@@ -74,10 +76,12 @@ export default async function RootLayout({
   const lobby = await lobbyOn();
   // Switches itself off after the event (lib/halloween.ts).
   const halloween = halloweenOn();
+  const christmas = christmasOn();
+  const bodyClass = [halloween && "halloween", christmas && "christmas"].filter(Boolean).join(" ") || undefined;
 
   return (
     <html lang={locale}>
-      <body className={halloween ? "halloween" : undefined}>
+      <body className={bodyClass}>
         {/* Tells Google the site's name and logo, shown next to its search results. */}
         <JsonLd
           data={{
@@ -141,6 +145,7 @@ export default async function RootLayout({
               )}
             </div>
           </div>
+          {christmas && <ChristmasLights />}
         </header>
         {halloween && (
           <div className="announcement-bar halloween-bar" role="status">
@@ -148,6 +153,14 @@ export default async function RootLayout({
             <span>
               {format(t.halloween.bar, { total: HUNT_PUMPKINS, percent: HALLOWEEN_DISCOUNT })}{" "}
               <Link href="/#halloween">{t.halloween.barLink}</Link>
+            </span>
+          </div>
+        )}
+        {christmas && (
+          <div className="announcement-bar christmas-bar" role="status">
+            <Gift size={16} aria-hidden />{" "}
+            <span>
+              {t.christmas.bar} <Link href="/prezent">{t.christmas.barLink}</Link>
             </span>
           </div>
         )}

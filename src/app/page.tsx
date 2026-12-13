@@ -30,6 +30,8 @@ import { getPackArt } from "@/lib/modrinth";
 import { topCurseforgePacks } from "@/lib/curseforge";
 import { DESCRIPTION_MAX, aiEnabled } from "@/lib/ai";
 import { halloweenOn } from "@/lib/halloween";
+import { christmasOn } from "@/lib/christmas";
+import { Snow } from "@/components/ChristmasDecor";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn, salePrice } from "@/lib/blackFriday";
 import HalloweenBand from "@/components/HalloweenBand";
 import { HuntPumpkin } from "@/components/Halloween";
@@ -70,6 +72,8 @@ export default async function Home() {
   const titleTail = comma > 0 ? h.title.slice(comma + 2) : "";
   // The pumpkin hunt (lib/halloween.ts): one pumpkin hidden in each of these spots.
   const halloween = halloweenOn();
+  // Christmas look (lib/christmas.ts): snow in the hero, until 30 December.
+  const christmas = christmasOn();
   const sale = blackFridayOn();
   const faq = h.faq.map((item) => ({
     q: item.q,
@@ -83,6 +87,7 @@ export default async function Home() {
       <StickyCta href={start} label={h.cta} />
       <section className="hero">
         <Clouds />
+        {christmas && <Snow />}
         <div className="container hero-grid">
           <div className="hero-copy">
             {invited && (
@@ -144,7 +149,7 @@ export default async function Home() {
             </div>
           </HeroStage>
         </div>
-        <HeroGround />
+        <HeroGround snowy={christmas} />
       </section>
 
       {halloween && (
