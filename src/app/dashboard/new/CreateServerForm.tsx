@@ -28,6 +28,7 @@ import PlanHelper from "./PlanHelper";
 import { LoaderFields, PackFields, pickedCurseforge, type CurseforgeOption } from "./ModFields";
 import { huntFound } from "@/components/Halloween";
 import { HUNT_PUMPKINS } from "@/lib/halloween";
+import { CHRISTMAS_CODE } from "@/lib/christmas";
 
 type Props = {
   title: string;
@@ -67,7 +68,7 @@ type Props = {
     freeStarters: number;
     discount: number;
     days: number;
-    // The Halloween code (halloween.ts), while the event lasts.
+    // Seasonal code, while the event lasts.
     promo?: { code: string; discount: number; hint: string; label: string };
   };
   // A gift code opened on the redeem page (gifts.ts): its plan is paid for with it.
@@ -125,9 +126,16 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
   const [addons, setAddons] = useState<AddonId[]>(addonList(v.addons?.split(",")));
   const [creatorCode, setCreatorCode] = useState(v.creatorCode ?? creator.code);
   const [freeStarter, setFreeStarter] = useState(v.freeStarter === "on" || (v.name === undefined && creator.freeStarters > 0));
-  // Found every pumpkin on the home page (HalloweenHunt): the code is filled in.
+  // Carry the reward through sign-up without replacing a code from a link.
   useEffect(() => {
     if (creatorCode || !creator.promo) return;
+    if (creator.promo.code === CHRISTMAS_CODE) {
+      try {
+        const saved = localStorage.getItem("christmas-2026");
+        if (saved === CHRISTMAS_CODE.toUpperCase()) setCreatorCode(saved);
+      } catch { /* Manual entry still works. */ }
+      return;
+    }
     if (huntFound().length >= HUNT_PUMPKINS) setCreatorCode(creator.promo.code.toUpperCase());
     // Only once, on opening the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -550,7 +558,9 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
         formatMoney={money}
         onPlanChange={setPlan}
         onTotalChange={setTotal}
-        sale={gifted ? undefined : sale}
+        sale={gifted ? undefined : sale ?? (paying && promoTyped && creator.promo?.code === CHRISTMAS_CODE
+          ? { percent: creator.promo.discount, note: format(creator.promo.hint, { percent: creator.promo.discount }) }
+          : undefined)}
         // A gift pays for the plan alone; add-ons can be bought later in the panel.
         addons={gifted ? undefined : {
           // The own domain is for Java addresses only, console joining for Minecraft.
@@ -605,11 +615,13 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
             spellCheck={false}
             placeholder={c.codePlaceholder}
           />
-          <span className="muted small">
-            {promoTyped
-              ? format(creator.promo!.hint, { percent: creator.promo!.discount })
-              : format(creatorCode.trim() ? c.codeApplied : c.codeFieldHint, { percent: creator.discount })}
-          </span>
+          {!(promoTyped && creator.promo?.code === CHRISTMAS_CODE) && (
+            <span className="muted small">
+              {promoTyped
+                ? format(creator.promo!.hint, { percent: creator.promo!.discount })
+                : format(creatorCode.trim() ? c.codeApplied : c.codeFieldHint, { percent: creator.discount })}
+            </span>
+          )}
         </label>
       )}
       {paying && (

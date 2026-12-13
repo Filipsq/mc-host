@@ -236,6 +236,101 @@ button.option[aria-pressed="true"] { border-color: var(--accent); background: va
   .hero-art .depth { transform: none; }
 }
 
+/* December: lights follow the island's existing parallax and scale. */
+.winter-hero .hero-island::after {
+  content: ""; position: absolute; inset: 0;
+  background: url("/art/winter-lights.svg") center / contain no-repeat;
+}
+.winter .topbar::after {
+  content: ""; position: absolute; inset: 100% 0 auto; height: 24px; pointer-events: none;
+  background: url("/art/winter-garland.svg") center top / 240px 24px repeat-x;
+}
+@media (max-width: 640px) {
+  .winter .topbar::after { height: 19px; background-size: 190px 19px; }
+}
+.winter .brand { position: relative; }
+.winter .brand::before {
+  content: ""; position: absolute; width: 1.32em; height: .8em; top: -.37em; left: -.22em;
+  background: url("/art/winter-hat.svg") center / contain no-repeat; transform: rotate(-12deg);
+  pointer-events: none;
+}
+.winter .brand > span { position: relative; }
+.winter .brand > span::before {
+  content: ""; position: absolute; inset: -.07em 0 auto; height: .32em; pointer-events: none;
+  background: url("/art/winter-drift.svg") center / 100% auto no-repeat;
+}
+.winter-hero .hero-ground .grass { fill: #eaf8ff; }
+.winter-hero .hero-ground .grass:nth-child(3n) { fill: #c6e7ff; }
+.winter-hero .hero-ground rect:last-child { fill: #85b8dc; }
+.winter-hero .hero-art::before {
+  content: ""; position: absolute; left: 3%; bottom: calc(100% - 85px); width: 52%; max-width: 280px;
+  aspect-ratio: 106 / 40; background: url("/art/winter-sleigh.svg") center / contain no-repeat; pointer-events: none;
+}
+.winter-hero .hero-panel::before, .winter .home .game-card::before, .winter .footer::before {
+  content: ""; position: absolute; inset: -9px 2% auto; height: 15px; z-index: 2; pointer-events: none;
+  background: url("/art/winter-drift.svg") repeat-x 0 0 / 156px 15px;
+}
+.winter .home .game-card, .winter .footer { position: relative; }
+.winter .footer::before { left: 0; right: 0; }
+.winter .home .game-card::before { left: 10px; right: 10px; }
+.winter .home .section-head { position: relative; }
+.winter .home .section-head::before {
+  content: ""; position: absolute; inset: -32px 0 auto; height: 28px; pointer-events: none;
+  background: radial-gradient(circle, #def5ff88 1.5px, transparent 2px) 0 0 / 59px 37px,
+    radial-gradient(circle, #cbeaff55 1px, transparent 2px) 14px 9px / 41px 27px;
+  mask-image: linear-gradient(90deg, transparent, black, transparent);
+}
+.winter-snow, .winter-edges, .winter-snow::after {
+  position: absolute; inset: -180px 0 0; pointer-events: none;
+  background: radial-gradient(circle, #fff9 1.5px, transparent 2px) 0 0 / 113px 180px,
+    radial-gradient(circle, #d6f1ff80 1px, transparent 1.6px) 23px 34px / 73px 90px,
+    radial-gradient(circle, #fff8 1.2px, transparent 2px) 45px 19px / 157px 60px;
+}
+.winter-snow { mask-image: linear-gradient(90deg, black, #0006 15%, #0006 40%, black 65%); }
+.winter-snow::after {
+  content: "";
+  background: radial-gradient(circle, #fff 2px, transparent 3px) 32px 55px / 173px 180px,
+    radial-gradient(circle, #e1faffab 1.8px, transparent 2.5px) 10px 0 / 223px 90px;
+}
+.winter-edges {
+  position: fixed; z-index: 18;
+  mask-image: linear-gradient(90deg, #000b, transparent min(7vw, 95px), transparent calc(100% - min(7vw, 95px)), #000b);
+}
+@media (max-width: 960px) {
+  .winter-hero .hero-art::before { bottom: calc(100% - 64px); width: 44%; left: 0; }
+}
+@media (max-width: 520px) {
+  .winter-hero .hero-art::before { bottom: calc(100% - 68px); width: 52%; left: 2%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .winter-snow, .winter-edges { animation: winter-fall 9s linear infinite; }
+  .winter-snow::after { animation: winter-fall 6s linear infinite; }
+  .winter-hero .hero-art::before { animation: winter-flight 6s ease-in-out infinite; }
+}
+@keyframes winter-flight { 50% { transform: translate(8px, -7px); } }
+@keyframes winter-fall { to { transform: translateY(180px); } }
+button.winter-play, button.winter-play:hover:not(:disabled) {
+  background: transparent; color: #ffda84; box-shadow: none; padding: 8px 0; margin-top: 10px;
+}
+button.winter-play:hover { text-decoration: underline; text-underline-offset: 4px; }
+.winter-game {
+  width: min(420px, 94vw); max-height: 92dvh; padding: 22px; color: var(--fg);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: radial-gradient(ellipse at top left, #214036, transparent 55%), var(--surface);
+}
+.winter-game::backdrop { background: #030910cb; backdrop-filter: blur(4px); }
+.winter-game h2 { margin: 0; font-size: clamp(1.7rem, 7vw, 2.45rem); }
+.winter-game p:last-child { margin-bottom: 0; }
+.winter-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.winter-board button {
+  padding: 0; aspect-ratio: 1.12; color: #ffdc88; border: 1px solid #ad4755;
+  background: linear-gradient(145deg, #933443, #622532);
+}
+.winter-board button:hover:not(:disabled) { background: #a53d4f; color: #fff0bc; }
+.winter-board button[aria-pressed="true"] { background: #263648; border-color: #9dccec; color: white; }
+.winter-board button.matched[aria-pressed="true"] { background: #183825; border-color: #498a49; color: #a2ed84; }
+.winter-game code { color: #ffda84; font-size: 1.1rem; }
+
 /* Home: sections */
 .section { padding: 80px 0; }
 .section.alt { background: url("/art/pixel-noise.svg") 0 0 / 96px 96px, var(--bg-alt); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
