@@ -2562,6 +2562,7 @@ const pl = {
     totalServersCount: "Łącznie: {count} serwerów",
     perPage: "{n} / str.",
     perPageAll: "Wszystkie na jednej stronie",
+    liveLoading: "Czekam na stan serwerów z maszyn…",
     noServers: "Brak serwerów.",
     noUsers: "Brak użytkowników.",
     noPayments: "Brak płatności.",

@@ -2562,6 +2562,7 @@ const en: Messages = {
     totalServersCount: "Total: {count} servers",
     perPage: "{n} / page",
     perPageAll: "All on one page",
+    liveLoading: "Waiting for the machines to report…",
     noServers: "No servers.",
     noUsers: "No users.",
     noPayments: "No payments.",
