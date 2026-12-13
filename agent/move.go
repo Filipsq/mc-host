@@ -23,7 +23,10 @@ const (
 	moveImport = ".move-in.tar.gz"
 )
 
-var errServerHere = errors.New("this server already exists on this machine")
+var (
+	errServerHere   = errors.New("this server already exists on this machine")
+	errOldFilesHere = errors.New("this machine still has older files of this server; move them away first")
+)
 
 // exportFiles stops the server and sends all its files as one gzipped tarball.
 func (a *agent) exportFiles(w http.ResponseWriter, r *http.Request) {
@@ -35,12 +38,25 @@ func (a *agent) exportFiles(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	defer a.lockServer(id)()
 	name := containerName(id)
-	if _, err := a.docker.InspectContainer(ctx, name); a.handleDockerErr(w, err) {
+	_, err := a.docker.InspectContainer(ctx, name)
+	switch {
+	case errors.Is(err, errNotFound):
+		// The container can be gone (a rebuild that failed half-way, a clean-up)
+		// while the world is still in the volume: that world moves all the same.
+		// Only a server with neither has nothing here (sonic, 2026-12-12: its
+		// container was missing on n3, the move took it as never created and it
+		// started on n8 with a new, empty world).
+		if _, err := a.docker.VolumeMountpoint(ctx, name); a.handleDockerErr(w, err) {
+			return
+		}
+		a.setMarker(id, "stopped")
+	case a.handleDockerErr(w, err):
 		return
-	}
-	a.setMarker(id, "stopped") // keeps the router from waking it while it's copied
-	if a.handleDockerErr(w, a.docker.StopContainer(ctx, name, 60)) {
-		return
+	default:
+		a.setMarker(id, "stopped") // keeps the router from waking it while it's copied
+		if a.handleDockerErr(w, a.docker.StopContainer(ctx, name, 60)) {
+			return
+		}
 	}
 	if err := os.MkdirAll(a.backupPath(id), 0o755); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -87,6 +103,15 @@ func (a *agent) importFiles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// Files already here belong to no server on this machine: a world a move
+	// failed to bring away. They are never overwritten; an admin looks first.
+	if has, err := a.volumeHasFiles(ctx, id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	} else if has {
+		writeError(w, http.StatusConflict, errOldFilesHere.Error())
+		return
+	}
 	// Room for the tarball and what it unpacks to (worlds pack to about a third).
 	free := a.diskFree(a.backupDir)
 	if r.ContentLength < 0 || 4*r.ContentLength > free {
@@ -113,6 +138,29 @@ func (a *agent) importFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("imported %s (%d bytes)", id, r.ContentLength)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// volumeHasFiles reports whether the server's volume exists here with files in it.
+func (a *agent) volumeHasFiles(ctx context.Context, id string) (bool, error) {
+	files, err := a.openFiles(ctx, id)
+	if errors.Is(err, errNotFound) {
+		return false, nil
+	} else if errors.Is(err, errFilesOff) {
+		return false, nil // can't look (no VOLUMES_DIR): moves work as before
+	} else if err != nil {
+		return false, err
+	}
+	defer files.Close()
+	f, err := files.root.Open(".")
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	names, err := f.Readdirnames(1)
+	if errors.Is(err, io.EOF) {
+		return false, nil
+	}
+	return len(names) > 0, err
 }
 
 // backupUpload saves a backup brought over from the machine the server was on.
