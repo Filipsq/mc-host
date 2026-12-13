@@ -1280,7 +1280,12 @@ func (a *agent) stop(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("reason") == "suspended" {
 		a.setMarker(id, "suspended") // unpaid: gives its memory back until renewed
 	}
-	if a.handleDockerErr(w, a.docker.StopContainer(r.Context(), containerName(id), 60)) {
+	stop := func(ctx context.Context) error { return a.docker.StopContainer(ctx, containerName(id), 60) }
+	if r.URL.Query().Get("force") == "1" {
+		// "Wymuś zatrzymanie": the owner gave up waiting for a clean stop.
+		stop = func(ctx context.Context) error { return a.docker.KillContainer(ctx, containerName(id)) }
+	}
+	if a.handleDockerErr(w, stop(r.Context())) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

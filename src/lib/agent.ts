@@ -315,6 +315,11 @@ export async function stopServer(id: string, reason?: "suspended") {
   await agentFetch(`/servers/${id}/stop${query}`, { method: "POST", timeoutMs: 90_000 });
 }
 
+/** Ends a server at once, without saving the world: for one stuck while starting or stopping. */
+export async function forceStopServer(id: string) {
+  await agentFetch(`/servers/${id}/stop?force=1`, { method: "POST", timeoutMs: 20_000 });
+}
+
 /** Deletes a server, with its world and backups, from its machine or from `node`. */
 export async function deleteServer(id: string, node?: GameNode) {
   await agentFetch(`/servers/${id}`, { method: "DELETE", timeoutMs: 90_000, node });
