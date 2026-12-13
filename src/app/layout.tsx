@@ -14,6 +14,7 @@ import HelpBubble from "@/components/HelpBubble";
 import RouteProgress from "@/components/RouteProgress";
 import UiFeel from "@/components/UiFeel";
 import HalloweenDecor from "@/components/HalloweenDecor";
+import { christmasOn } from "@/lib/christmas";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { BRAND_NAME } from "@/lib/brand";
 import { siteUrl } from "@/lib/site";
@@ -74,10 +75,11 @@ export default async function RootLayout({
   const lobby = await lobbyOn();
   // Switches itself off after the event (lib/halloween.ts).
   const halloween = halloweenOn();
+  const winter = christmasOn();
 
   return (
     <html lang={locale}>
-      <body className={halloween ? "halloween" : undefined}>
+      <body className={halloween ? "halloween" : winter ? "winter" : undefined}>
         {/* Tells Google the site's name and logo, shown next to its search results. */}
         <JsonLd
           data={{
@@ -101,6 +103,7 @@ export default async function RootLayout({
         </Suspense>
         <UiFeel />
         {halloween && <HalloweenDecor />}
+        {winter && <div className="winter-edges" aria-hidden />}
         <header className="topbar">
           <div className={signedIn ? "topbar-inner signed-in" : "topbar-inner"}>
             <Logo />

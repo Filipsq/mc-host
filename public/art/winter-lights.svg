@@ -1,4 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 335" shape-rendering="crispEdges">
+  <!-- Snow on the front and back edges of the island, behind the trunk. -->
+  <path fill="#b3d9ee" d="M5 176l108-62v13l-84 48v8H14v-5H5zM158 115l107 61v9h-10v6h-6v-10l-91-52z"/>
+  <path fill="#effaff" d="M5 175l108-62v21h9v16H98v8H73v9H54v8H37v-5H25v5zM158 113l107 62h-21v-7h-13v5h-8v-9h-12v-8h-11v-6h-17v-8h-25z"/>
+  <path fill="#d2edff" d="M83 146h11v5H83zM58 156h13v6H58zM182 135h10v5h-10zM219 154h8v4h-8z"/>
+  <!-- Two snowy tiers of leaves. -->
+  <path fill="#add7f3" d="M91 25l44 24 44-24v9h-7v7h-6v-4l-20 11v9h-6v-3h-10v4h-6v-8l-25-14v6h-5V32h-3z"/>
+  <path fill="#f3fbff" d="M91 25L135 0l44 25-44 25zM70 63l21-12v14l-11 6zM179 51l21 12-10 7-11-6z"/>
+  <path fill="#d2edff" d="M103 24h15v6h-15zM143 31h9v5h-9zM152 19h11v5h-11zM119 37h10v4h-10z"/>
+  <path fill="#b8def4" d="M70 63l65 37 65-37v9h-6v7h-6v-2l-32 19v7h-5v-4l-16 9-28-16v7h-6V89L81 78v5h-6v-9h-5z"/>
+  <path fill="#f7fcff" d="M70 63l8-5 57 33 57-33 8 5-65 38z"/>
   <path fill="#fcb332" d="M131 2h8v8h10v7h-5v5h2v7h-7v-4h-8v4h-7v-7h2v-5h-5v-7h10z"/>
   <path fill="#fff49c" d="M133 6h4v7h8v3h-8v5h-4v-5h-8v-3h8z"/>
   <path fill="none" stroke="#194328" stroke-width="3" d="M94 41l42 23 40-23M73 80l62 34 61-34"/>
