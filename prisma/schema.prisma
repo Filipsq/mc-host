@@ -334,6 +334,7 @@ model Server {
   // bought budget for Claude is left, in USD. Bought ASSISTANT_DAYS at a time.
   aiUntil              DateTime?
   aiCreditUsd          Float          @default(0)
+  aiTask               String? // "Utwórz z AI": the description the assistant builds from once paid
   aiMessages           AiMessage[]
   // Java only: players may go to the Nether, everyone joins in the server's game mode
   // (not the one they had), and hostile mobs spawn.

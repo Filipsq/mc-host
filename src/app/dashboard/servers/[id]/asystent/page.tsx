@@ -13,13 +13,20 @@ import { paysafecardEnabled } from "@/lib/cashbill";
 import { ASSISTANT_DAYS, ASSISTANT_PRICE, assistantPaid, assistantReady, creditPercent } from "@/lib/assistant";
 import AssistantChat from "./AssistantChat";
 import BuyAssistantForm from "./BuyAssistantForm";
+import AutoRefresh from "@/components/AutoRefresh";
 
 // The AI assistant (src/lib/assistant.ts): what it does and buying it, then the
 // chat with a microphone, the days left and how much of its budget is left.
-export default async function AssistantPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AssistantPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ payment?: string }>;
+}) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
-  const { id } = await params;
+  const [{ id }, { payment }] = await Promise.all([params, searchParams]);
   const server = await getOwnedServer(id, session.user.id);
   if (!server || !aiEnabled() || !isMinecraft(server.edition)) notFound();
 
@@ -31,6 +38,8 @@ export default async function AssistantPage({ params }: { params: Promise<{ id: 
   const history = paid ? await db.aiMessage.findMany({ where: { serverId: server.id }, orderBy: { createdAt: "asc" }, take: 60 }) : [];
   const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(d);
   const percent = creditPercent(server);
+  // Back from paying for "Utwórz z AI" before the payment is confirmed: wait for it here.
+  const waiting = payment === "success" && !paid;
 
   return (
     <div className="wide-form stack">
@@ -40,6 +49,14 @@ export default async function AssistantPage({ params }: { params: Promise<{ id: 
         </h2>
         <p className="muted">{t.intro}</p>
       </header>
+
+      {waiting && (
+        <>
+          <p className="notice" role="status">{t.waitingPayment}</p>
+          <AutoRefresh />
+        </>
+      )}
+      {!waiting && !paid && server.aiTask && <p className="notice">{t.taskWaiting}</p>}
 
       {paid && (
         <section className="card stack-tight">
@@ -60,11 +77,12 @@ export default async function AssistantPage({ params }: { params: Promise<{ id: 
           ready={ready}
           locale={locale}
           initial={history.map((m) => ({ id: m.id, role: m.role === "assistant" ? "assistant" : "user", text: m.text, steps: m.steps }))}
+          task={ready && server.aiTask ? server.aiTask : undefined}
           t={t.chat}
         />
       )}
 
-      {(!ready || !paid) && (
+      {!waiting && (!ready || !paid) && (
         <section className="card stack">
           {!paid && (
             <ul className="stack-tight assistant-can">

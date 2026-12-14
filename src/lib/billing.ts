@@ -76,6 +76,7 @@ export async function startCheckout(opts: {
   xbox?: { days: number; amount: number }; // console joining for a free server (xbox.ts); days is 0 and nothing else changes
   domain?: { days: number; amount: number }; // an own domain for a free server (DOMAIN_DAYS in addons.ts); the same
   ai?: { days: number; amount: number }; // the AI assistant for any server (assistant.ts); the same
+  withAi?: { days: number; amount: number }; // the AI assistant bought together with a new server's plan ("Utwórz z AI"); no code takes money off it
   creatorId?: string; // a creator code was entered (creator.ts): a new server's first payment costs less
   promoCode?: string; // seasonal code for a new server's first payment
   renewCode?: string; // the server's renewal code (renewCode.ts): a fifth off extending it, at most a month's worth
@@ -122,13 +123,16 @@ export async function startCheckout(opts: {
           : startOffer
             ? withStartOfferDiscount(full)
             : full;
+  // The assistant bought with the plan: added after every discount, which are for the plan only.
+  const withAi = opts.withAi && days && !upgrade && !addonsOnly && !extra ? opts.withAi : undefined;
+  const aiAmount = withAi && !adminTest ? Math.round(withAi.amount * 100) : 0;
   const payment = await db.payment.create({
     data: {
       userId: user.id,
       serverId: server.id,
       plan,
       days,
-      amount,
+      amount: amount + aiAmount,
       currency,
       startConsent,
       autoRenew,
@@ -137,7 +141,7 @@ export async function startCheckout(opts: {
       addonsOnly: !!addonsOnly,
       xboxDays: xbox?.days ?? 0,
       domainDays: domain?.days ?? 0,
-      aiDays: ai?.days ?? 0,
+      aiDays: ai?.days ?? withAi?.days ?? 0,
       creatorId,
       promoCode: sale ? BLACK_FRIDAY_CODE : (promoCode ?? renewCode ?? startOffer),
       paysafecard,
@@ -145,7 +149,9 @@ export async function startCheckout(opts: {
   });
 
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
-  const back = `${appUrl}/dashboard/servers/${server.id}`;
+  // With the assistant, the buyer lands where it starts building the server.
+  const home = `${appUrl}/dashboard/servers/${server.id}`;
+  const back = `${home}${withAi ? "/asystent" : ""}`;
   if (adminTest) {
     // Marked like a Stripe test checkout, so it counts as a test payment (not revenue) and can be deleted in the admin panel.
     await db.payment.update({ where: { id: payment.id }, data: { stripeSessionId: `cs_test_admin_${payment.id}` } });
@@ -181,7 +187,7 @@ export async function startCheckout(opts: {
     metadata: { paymentId: payment.id, serverId: server.id },
     locale,
     success_url: `${back}?payment=success`,
-    cancel_url: `${back}?payment=cancelled`,
+    cancel_url: `${home}?payment=cancelled`,
   });
 
   await db.payment.update({ where: { id: payment.id }, data: { stripeSessionId: session.id } });
@@ -211,6 +217,7 @@ export async function fulfillPayment(paymentId: string) {
   // An own domain for a free server: the same.
   if (await fulfillDomainPayment(paymentId)) return;
   // The AI assistant: its days and budget.
+  // (Bought together with a plan, it's applied with the plan below.)
   if (await fulfillAssistantPayment(paymentId)) return;
   const now = new Date();
   let inviter: Inviter | null = null;
@@ -252,6 +259,8 @@ export async function fulfillPayment(paymentId: string) {
         // Paid with its renewal code: used up.
         ...(payment.promoCode && payment.promoCode === server.renewCode && { renewCodeUsedAt: now }),
         ...(needsHost && { status: "PROVISIONING" }),
+        // The AI assistant bought with the plan ("Utwórz z AI").
+        ...(payment.aiDays > 0 && { aiUntil: aiUntilAfter(server, payment.aiDays, now), aiCreditUsd: { increment: assistantCreditUsd() } }),
       },
       include: OWNER,
     });
@@ -324,8 +333,8 @@ async function fulfillDomainPayment(paymentId: string): Promise<boolean> {
  * Claude (assistant.ts). Safe to call more than once.
  */
 async function fulfillAssistantPayment(paymentId: string): Promise<boolean> {
-  const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { aiDays: true, serverId: true } });
-  if (payment.aiDays <= 0) return false;
+  const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { aiDays: true, days: true, serverId: true } });
+  if (payment.aiDays <= 0 || payment.days > 0) return false;
   const now = new Date();
   const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
   if (claimed.count === 0) return true;

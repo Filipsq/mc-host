@@ -74,7 +74,7 @@ import { XBOX_DAYS, XBOX_PRICE, takesBedrockPlayers } from "@/lib/xbox";
 import { getPluginInfos, uninstallableProjects } from "@/lib/modrinth";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
 import { OTHER_GAME_MIN_PLAN, VALHEIM_PRESETS, isMinecraft, isOtherGame, valheimPasswordOk } from "@/lib/otherGames";
-import { aiEnabled } from "@/lib/ai";
+import { DESCRIPTION_MAX, aiEnabled } from "@/lib/ai";
 import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
 import { SERVER_PASSWORD, TERRARIA_KINDS, TMOD_MIN_PLAN, requiredArch, WORLD_DIFFICULTIES, WORLD_SEED, WORLD_SIZES } from "@/lib/terraria";
 import { getMessages, getPreferences } from "@/i18n/server";
@@ -157,6 +157,7 @@ async function checkoutUrl(
   adminTest = false,
   renewCode?: string,
   method: "card" | "cashbill" = "cashbill",
+  withAi = false,
 ) {
   const [{ locale, currency }, t] = await Promise.all([getPreferences(), getMessages()]);
   // Emails about this payment go out in the language it was made in.
@@ -178,6 +179,7 @@ async function checkoutUrl(
     adminTest,
     renewCode,
     method,
+    ...(withAi && { withAi: { days: ASSISTANT_DAYS, amount: ASSISTANT_PRICE[currency] } }),
   });
 }
 
@@ -261,6 +263,13 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
   const creator = code && !promoCode ? await checkCreatorCode(code, user.id) : null;
   if (creator && "error" in creator) return { error: creator.error, values };
 
+  // "Utwórz z AI": the AI assistant comes with the server and builds it from the description once paid.
+  // Paid plans pay for it with the plan; any other server gets the assistant's page to buy it there.
+  const aiTask =
+    aiEnabled() && isMinecraft(edition) && !byAdmin && form.get("withAssistant") === "on"
+      ? String(form.get("aiTask") ?? "").trim().slice(0, DESCRIPTION_MAX)
+      : "";
+
   // Bedrock and Terraria have no ready games or mod packs here.
   const game = gameById(edition === "JAVA" ? parsed.data.game : "survival");
   // Mods run on the loader the owner picked, on a version it supports.
@@ -339,6 +348,7 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
     ...(byAdmin && { addons, ...(plan !== "FREE" && { paidUntil: new Date(Date.now() + days * DAY) }) }),
     ...(creator && { creatorId: creator.creatorId }),
     ...(promoCode && { promoCode }),
+    ...(aiTask && { aiTask }),
   });
   if (server === "subdomainTaken") return { error: "subdomainTaken", values };
   if (!server) return { error: "noPorts", values };
@@ -366,13 +376,13 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
       }
     }
     (await cookies()).delete(GIFT_COOKIE);
-    redirect(`/dashboard/servers/${server.id}?prezent=ok`);
+    redirect(aiTask ? `/dashboard/servers/${server.id}/asystent` : `/dashboard/servers/${server.id}?prezent=ok`);
   }
 
   if (paying) {
     let url: string;
     try {
-      url = await checkoutUrl(user, server, plan, days, false, addons, creator?.creatorId, promoCode, false, undefined, payMethod(form));
+      url = await checkoutUrl(user, server, plan, days, false, addons, creator?.creatorId, promoCode, false, undefined, payMethod(form), !!aiTask);
     } catch (err) {
       console.error("checkout failed", server.id, err);
       await db.server.delete({ where: { id: server.id } });
@@ -424,7 +434,7 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
       await syncHostAliases().catch((err) => console.error("host aliases not sent", err));
     }
   }
-  redirect(`/dashboard/servers/${server.id}`);
+  redirect(`/dashboard/servers/${server.id}${aiTask ? "/asystent" : ""}`);
 }
 
 /** The game's own plugins plus known extras that fit this kind of server (none without Paper). */

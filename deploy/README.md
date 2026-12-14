@@ -142,8 +142,9 @@ create it as usual. Until it's set up, the AI boxes are hidden.
 2. Under API keys, create a key and put it in `deploy/.env` as `ANTHROPIC_API_KEY=…`.
 3. Run `./setup.sh` again.
 
-`AI_MODEL` picks the model: `claude-opus-5-5` (the default, best picks, roughly $0.02 a use) or
-`claude-haiku-5-5` (about 40 times cheaper). Each player may use it `AI_DAILY_LIMIT` times a day and
+`AI_MODEL` picks the model of the free preview in "Utwórz z AI": `claude-haiku-5-5` (the default,
+well under a grosz a use) or `claude-opus-5-5` (better picks, roughly $0.02 a use). The paid AI
+assistant has its own `AI_ASSISTANT_*` settings (see `.env.example`). Each player may use it `AI_DAILY_LIMIT` times a day and
 the whole site `AI_MONTHLY_LIMIT` times a month; the admin overview shows this month's use and an
 estimated cost.
 
