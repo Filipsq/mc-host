@@ -166,7 +166,8 @@ export type SendResult = { ok: true; message: ChatMessage } | { ok: false; error
 export async function postMessage(
   userId: string,
   side: Side,
-  authorId: string,
+  // Null for a message the site sends on its own with no admin around.
+  authorId: string | null,
   text: string,
   locale: string,
   picture?: Uint8Array,
