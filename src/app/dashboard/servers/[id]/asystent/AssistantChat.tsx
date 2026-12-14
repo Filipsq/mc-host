@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Mic, MicOff, SendHorizontal, Trash2 } from "lucide-react";
 import type { Messages } from "@/i18n/messages";
-import { askAssistantAction, clearAssistantAction } from "./actions";
+import { askAssistantAction, clearAssistantAction, startAiTaskAction } from "./actions";
 
 type Line = { id: string; role: "user" | "assistant"; text: string; steps: string[] };
 
@@ -13,6 +13,8 @@ type Props = {
   ready: boolean; // paid for with budget left
   locale: string;
   initial: Line[];
+  /** "Utwórz z AI": the description the assistant builds the new server from, sent once on arrival. */
+  task?: string;
   t: Messages["assistant"]["chat"];
 };
 
@@ -36,7 +38,7 @@ function recognitionCtor(): RecognitionCtor | null {
 }
 
 /** The chat with the assistant: type or say what to do; it answers with what it did. */
-export default function AssistantChat({ serverId, ready, locale, initial, t }: Props) {
+export default function AssistantChat({ serverId, ready, locale, initial, task, t }: Props) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(initial);
   const [text, setText] = useState("");
@@ -52,6 +54,14 @@ export default function AssistantChat({ serverId, ready, locale, initial, t }: P
     setCanSpeak(!!recognitionCtor());
     return () => recognition.current?.stop();
   }, []);
+  // A server made with "Utwórz z AI": the assistant starts building it straight away, once.
+  const taskSent = useRef(false);
+  useEffect(() => {
+    if (!task || !ready || taskSent.current) return;
+    taskSent.current = true;
+    send(task, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, [task, ready]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [lines.length, pending]);
@@ -84,15 +94,15 @@ export default function AssistantChat({ serverId, ready, locale, initial, t }: P
     r.start();
   };
 
-  const send = (ask: string) => {
+  const send = (ask: string, fromTask = false) => {
     const trimmed = ask.trim();
     if (!trimmed || pending) return;
     recognition.current?.stop();
     setError(null);
-    setText("");
+    if (!fromTask) setText("");
     setLines((l) => [...l, { id: `local-${Date.now()}`, role: "user", text: trimmed, steps: [] }]);
     startTransition(async () => {
-      const r = await askAssistantAction(serverId, trimmed);
+      const r = fromTask ? await startAiTaskAction(serverId) : await askAssistantAction(serverId, trimmed);
       if ("error" in r) {
         setError(t.errors[r.error]);
         return;

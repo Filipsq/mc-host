@@ -22,7 +22,7 @@ import { OTHER_GAMES, OTHER_GAME_MIN_PLAN, VALHEIM_PASSWORD_MAX, VALHEIM_PRESETS
 import { SERVER_PASSWORD_MAX, TERRARIA_KINDS, TMOD_MIN_PLAN, WORLD_DIFFICULTIES, WORLD_SIZES, isTerrariaKind, type TerrariaKind } from "@/lib/terraria";
 import type { Suggestion } from "@/lib/ai";
 import { playersPlan, type HelperPick } from "@/lib/planHelper";
-import { Lightbulb } from "lucide-react";
+import { Lightbulb, Sparkles } from "lucide-react";
 import AiCreator from "./AiCreator";
 import PlanHelper from "./PlanHelper";
 import { LoaderFields, PackFields, pickedCurseforge, type CurseforgeOption } from "./ModFields";
@@ -79,6 +79,9 @@ type Props = {
     settings: Messages["settings"];
     limits: { daily: number; length: number };
     initialPrompt?: string;
+    /** "Utwórz z AI": the creator is shown, and its pick comes with the paid assistant. Otherwise only a link to it. */
+    open: boolean;
+    assistant: { price: string; days: number };
   };
 };
 
@@ -193,7 +196,14 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function applySuggestion(s: Suggestion) {
+  // "Utwórz z AI": the description the assistant builds from, and whether it's bought with the server.
+  const [aiTask, setAiTask] = useState("");
+  const [withAssistant, setWithAssistant] = useState(true);
+  const assistantFits = edition === "JAVA" || edition === "BEDROCK"; // Minecraft only
+  const assistantOn = !!ai?.open && !!aiTask && withAssistant && assistantFits;
+
+  function applySuggestion(s: Suggestion, description: string) {
+    setAiTask(description);
     setEdition(s.edition);
     setName(s.name);
     setSubdomain(slugify(s.name));
@@ -307,7 +317,15 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
       onClose={() => setHelperOpen(false)}
       onApply={applyHelper}
     />
-    {ai && (
+    {ai && !ai.open && !forUser && (
+      <p className="ai-open-link">
+        <Link className="button secondary" href="?ai=1">
+          <Sparkles size={18} aria-hidden /> {ai.t.openCreator}
+        </Link>
+        <span className="muted small">{format(ai.t.openCreatorHint, ai.assistant)}</span>
+      </p>
+    )}
+    {ai?.open && (
       <AiCreator
         t={ai.t}
         server={t}
@@ -342,6 +360,7 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
       }}
     >
       {forUser && <input type="hidden" name="forUser" value={forUser.id} />}
+      {assistantOn && <input type="hidden" name="aiTask" value={aiTask} />}
       <div className="new-main">
       {forUser && (
         <p className="notice warn stack-tight">
@@ -643,6 +662,17 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
           <PaymentConsent legal={legal} />
         </>
       )}
+      {ai?.open && aiTask && assistantFits && (
+        <label className="check ai-with-assistant">
+          <input type="checkbox" name="withAssistant" checked={withAssistant} onChange={(e) => setWithAssistant(e.target.checked)} />
+          <span className="stack-tight">
+            <span>
+              <Sparkles size={16} aria-hidden /> {format(ai.t.withAssistant, ai.assistant)}
+            </span>
+            <span className="muted small">{plan === "FREE" ? ai.t.withAssistantFree : format(ai.t.withAssistantHint, ai.assistant)}</span>
+          </span>
+        </label>
+      )}
       {/* Pinned to the bottom of the side card (on phones, of the screen) so it's always in sight. */}
       <div className="new-submit">
         {state.error && <p className="error">{t.errors[state.error]}</p>}
@@ -655,7 +685,12 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
         <button type="submit" {...(paying && cashbill && { name: "method", value: "card" })} disabled={pending} className={paying ? "pay-button" : undefined}>
           <span className="pay-label">
             {pending && !testing ? (paying ? billing.redirecting : t.creating) : paying ? t.createAndPay : forUser ? forUser.submit : t.create}
-            {paying && total && !pending && <span className="new-submit-total">{total}</span>}
+            {paying && total && !pending && (
+              <span className="new-submit-total">
+                {total}
+                {assistantOn && ` ${format(ai!.t.payPlus, { price: ai!.assistant.price })}`}
+              </span>
+            )}
           </span>
           {paying && <PayBadges method={cashbill ? "cards" : "main"} />}
         </button>

@@ -103,11 +103,17 @@ if ! grep -q '^ANTHROPIC_API_KEY=' .env; then
 # From console.anthropic.com → API keys. Without it the AI creator is hidden.
 ANTHROPIC_API_KEY=
 # Which Claude model picks servers, and how often it may be used.
-AI_MODEL=claude-opus-5-5
+AI_MODEL=claude-haiku-5-5
 AI_DAILY_LIMIT=10
 AI_MONTHLY_LIMIT=1000
 ENV
 fi
+# A key added as a new line below the empty one: the empty one goes, so it can't win.
+if grep -qE '^ANTHROPIC_API_KEY=.+' .env && grep -qE '^ANTHROPIC_API_KEY=$' .env; then
+  sed -i '/^ANTHROPIC_API_KEY=$/d' .env
+fi
+# The creator now only previews a pick before the paid assistant: the cheap model is enough.
+sed -i 's/^AI_MODEL=claude-opus-5-5$/AI_MODEL=claude-haiku-5-5/' .env
 if ! grep -qE '^ANTHROPIC_API_KEY=.+' .env; then
   echo "The AI creator is off: set ANTHROPIC_API_KEY in deploy/.env (see deploy/README.md)."
 fi

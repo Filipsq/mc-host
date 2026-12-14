@@ -16,7 +16,7 @@ type Props = {
   limits: { daily: number; length: number };
   /** A description brought from the home page, asked about straight away. */
   initialPrompt?: string;
-  onSuggestion: (s: Suggestion) => void;
+  onSuggestion: (s: Suggestion, description: string) => void;
   /** Keep the filled-in form but drop the AI's game settings and extra plugins. */
   onDiscardSettings: () => void;
 };
@@ -41,7 +41,7 @@ export default function AiCreator({ t, server, settings, planNames, limits, init
       if (res.ok) {
         setResult(res.suggestion);
         setDiscarded(false);
-        onSuggestion(res.suggestion);
+        onSuggestion(res.suggestion, description.trim());
       } else {
         setError(res.error);
       }

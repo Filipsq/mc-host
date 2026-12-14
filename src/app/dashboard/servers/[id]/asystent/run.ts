@@ -276,7 +276,12 @@ export type AssistantReply = { text: string; steps: string[] } | { error: "disab
 const working = new Set<string>();
 
 /** Runs one request from the owner; saves it and the answer in the chat. */
-export async function runAssistant(server: Server, userId: string, ask: string, locale: keyof typeof allMessages): Promise<AssistantReply> {
+// Sent with the first request of a server made with "Utwórz z AI" (Server.aiTask); the chat shows only the description.
+const FIRST_BUILD = `This server was just made with "Utwórz z AI" from the owner's description below: the edition, game or mod pack, plan and basic settings were already picked from it. Check the server against the description and finish what's still missing (plugins or mods, settings, the description on the server list), then tell the owner in a few lines what the server has and how to join. Don't change the game, version or plan.
+
+The owner's description:`;
+
+export async function runAssistant(server: Server, userId: string, ask: string, locale: keyof typeof allMessages, firstBuild = false): Promise<AssistantReply> {
   const t = allMessages[locale].assistant;
   if (!process.env.ANTHROPIC_API_KEY) return { error: "disabled" };
   if (!assistantReady(server)) return { error: "notPaid" };
@@ -296,7 +301,7 @@ export async function runAssistant(server: Server, userId: string, ask: string, 
       else history.push({ role, content: m.text });
     }
     if (history.at(-1)?.role === "user") history.push({ role: "assistant", content: "(no answer)" });
-    const msgs: BetaMessageParam[] = [...history, { role: "user", content: ask }];
+    const msgs: BetaMessageParam[] = [...history, { role: "user", content: firstBuild ? `${FIRST_BUILD}\n${ask}` : ask }];
 
     const client = new Anthropic({ timeout: 120_000, maxRetries: 1 });
     const model = MODEL();

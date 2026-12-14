@@ -23,7 +23,7 @@ export const DESCRIPTION_MAX = 500;
 /** Whether the AI features are switched on (an API key is set). */
 export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
 
-const model = () => process.env.AI_MODEL || "claude-opus-5-5";
+const model = () => process.env.AI_MODEL || "claude-haiku-5-5";
 export const aiDailyLimit = () => Number(process.env.AI_DAILY_LIMIT) || 10;
 const monthlyLimit = () => Number(process.env.AI_MONTHLY_LIMIT) || 1000;
 

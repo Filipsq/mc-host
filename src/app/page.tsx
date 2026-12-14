@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { Plan } from "@prisma/client";
-import { Check, CreditCard, Flame, Gift, Sparkles } from "lucide-react";
+import { Check, CreditCard, Flame, Gift } from "lucide-react";
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
 import { getMessages, getPreferences } from "@/i18n/server";
@@ -29,6 +29,8 @@ import StickyCta from "@/components/StickyCta";
 import { getPackArt } from "@/lib/modrinth";
 import { topCurseforgePacks } from "@/lib/curseforge";
 import { DESCRIPTION_MAX, aiEnabled } from "@/lib/ai";
+import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
+import AiHeroDialog from "@/components/AiHeroDialog";
 import { halloweenOn } from "@/lib/halloween";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn, salePrice } from "@/lib/blackFriday";
 import HalloweenBand from "@/components/HalloweenBand";
@@ -99,29 +101,19 @@ export default async function Home() {
             <p className="eyebrow rise">{h.eyebrow}</p>
             <h1 className="display rise">{titleHead}{titleTail && <>, <span className="title-tail">{titleTail}</span></>}</h1>
             <p className="lead rise">{h.subtitle}</p>
-            {aiEnabled() && (
-              // Signed out, this goes through sign-up first; the description comes along.
-              <form className="ai-hero" action={session?.user ? "/dashboard/new" : "/signup"} method="get">
-                <label className="ai-hero-label" htmlFor="ai-hero-input">
-                  <span className="ai-badge">{t.ai.badge}</span> {t.ai.heroTitle}
-                </label>
-                <div className="ai-hero-bar">
-                  <Sparkles className="ai-hero-icon" size={20} aria-hidden />
-                  <input id="ai-hero-input" name="opis" required maxLength={DESCRIPTION_MAX} placeholder={t.ai.heroPlaceholder} autoComplete="off" />
-                  <button type="submit">{t.ai.heroButton}</button>
-                </div>
-                <p className="ai-hero-try muted small">
-                  <span>{t.ai.heroTry}</span>
-                  {t.ai.examples.slice(0, 3).map((ex) => (
-                    <Link key={ex} className="chip" href={`${session?.user ? "/dashboard/new" : "/signup"}?opis=${encodeURIComponent(ex)}`}>{ex}</Link>
-                  ))}
-                </p>
-                <p className="muted small">{t.ai.heroHint}</p>
-              </form>
-            )}
             <div className="hero-actions rise">
               <Link className="button large" href={start}>{h.cta}</Link>
-              <Link className="button large secondary" href="#cennik">{h.ctaSecondary}</Link>
+              {aiEnabled() ? (
+                <AiHeroDialog
+                  t={t.ai}
+                  action={session?.user ? "/dashboard/new" : "/signup"}
+                  price={formatPrice(ASSISTANT_PRICE[currency], currency, locale)}
+                  days={ASSISTANT_DAYS}
+                  maxLength={DESCRIPTION_MAX}
+                />
+              ) : (
+                <Link className="button large secondary" href="#cennik">{h.ctaSecondary}</Link>
+              )}
             </div>
             <ul className="perks rise">
               {[h.perkNoCard, h.perkBlik, h.perkAddress].map((perk) => (

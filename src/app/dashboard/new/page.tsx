@@ -12,6 +12,8 @@ import { CURATED_PACKS, planForRam } from "@/lib/modpacks";
 import { OTHER_GAME_MIN_PLAN, newValheimPassword } from "@/lib/otherGames";
 import { isGameId } from "@/lib/games";
 import { DESCRIPTION_MAX, aiDailyLimit, aiEnabled } from "@/lib/ai";
+import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
+import { formatPrice } from "@/lib/plans";
 import { isAdmin } from "@/lib/admin";
 import { CREATOR_DISCOUNT, FREE_STARTER_DAYS, suggestedCreatorCode } from "@/lib/creator";
 import { usableGift } from "@/lib/gifts";
@@ -24,7 +26,7 @@ import { paysafecardEnabled } from "@/lib/cashbill";
 // What a pack from a Modrinth link is guessed to need (Modrinth doesn't say): most big packs run on Standard.
 const MR_PACK_RAM_GB = 6;
 
-type Props = { searchParams: Promise<{ pack?: string; cf?: string; mr?: string; game?: string; opis?: string; prezent?: string; kod?: string; dla?: string }> };
+type Props = { searchParams: Promise<{ pack?: string; cf?: string; mr?: string; game?: string; opis?: string; ai?: string; prezent?: string; kod?: string; dla?: string }> };
 
 export default async function NewServerPage({ searchParams }: Props) {
   const session = await getSession();
@@ -33,7 +35,7 @@ export default async function NewServerPage({ searchParams }: Props) {
     const { opis } = await searchParams;
     redirect(opis ? `/login?opis=${encodeURIComponent(opis.slice(0, DESCRIPTION_MAX))}` : "/login");
   }
-  const [t, { locale, currency }, ownFreeCount, packArt, { pack, cf, mr, game, opis, prezent, kod, dla }, admin, code, { freeStarters }] = await Promise.all([
+  const [t, { locale, currency }, ownFreeCount, packArt, { pack, cf, mr, game, opis, ai, prezent, kod, dla }, admin, code, { freeStarters }] = await Promise.all([
     getMessages(),
     getPreferences(),
     // An admin's test servers don't use up their own free one.
@@ -145,6 +147,9 @@ export default async function NewServerPage({ searchParams }: Props) {
                 settings: t.settings,
                 limits: { daily: aiDailyLimit(), length: DESCRIPTION_MAX },
                 initialPrompt: opis?.trim().slice(0, DESCRIPTION_MAX) || undefined,
+                // "Utwórz z AI" (home page button, or the link above the form): the creator with the paid assistant.
+                open: !forUser && (ai === "1" || !!opis?.trim()),
+                assistant: { price: formatPrice(ASSISTANT_PRICE[currency], currency, locale), days: ASSISTANT_DAYS },
               }
             : undefined
         }
