@@ -174,7 +174,7 @@ export async function startCheckout(opts: {
         quantity: 1,
         price_data: {
           currency: currency.toLowerCase(),
-          unit_amount: amount,
+          unit_amount: payment.amount, // the saved order: the plan after any code, plus the assistant bought with it
           product_data: { name: opts.productName },
         },
       },
