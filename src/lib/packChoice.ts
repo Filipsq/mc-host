@@ -4,7 +4,12 @@ import { resolveModpack, type ResolveError, type ResolvedPack } from "./modrinth
 import { curseforgeEnabled, resolveCurseforgePack, type CurseforgeError } from "./curseforge";
 
 /** A mod pack pinned to one version, from either site; ramGb is what it needs, when we know. */
-export type PackChoice = ResolvedPack & { source: "modrinth" | "curseforge" | "curseforge-zip"; ramGb?: number };
+export type PackChoice = ResolvedPack & {
+  source: "modrinth" | "curseforge" | "curseforge-zip";
+  ramGb?: number;
+  // CurseForge: the pack's server pack that has the mods the image may not download (src/lib/curseforge.ts).
+  serverPack?: { fileId: number; files: string[] };
+};
 export type PackChoiceError = ResolveError | CurseforgeError | "modpackLink";
 
 export type PackForm = { pack?: string; packLink?: string; cfPack?: string };
@@ -48,6 +53,7 @@ export async function resolvePackChoice(f: PackForm): Promise<PackChoice | PackC
       gameVersion: p.gameVersion,
       loader: p.loader,
       ramGb: p.ramGb,
+      serverPack: p.serverPack,
     };
   }
   const ref = curated ? { slug: curated.slug } : fromList ? null : parseModrinthLink(f.packLink ?? "");
@@ -64,4 +70,6 @@ export const packFields = (pack: PackChoice | null) => ({
   modpackVersionId: pack?.versionId ?? null,
   modpackVersion: pack?.versionNumber ?? null,
   modpackLoader: pack?.loader ?? null,
+  modpackServerPack: pack?.serverPack ? String(pack.serverPack.fileId) : null,
+  modpackHandFiles: pack?.serverPack?.files ?? [],
 });

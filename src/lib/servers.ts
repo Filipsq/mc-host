@@ -356,6 +356,11 @@ export function agentSpec(server: Server): CreateServerSpec {
     modpackVersion: server.modpackVersionId ?? undefined,
     // Picks a non-premium pack's login mod (agent/login.go loginScript).
     modpackLoader: server.kind === "modpack" ? (server.modpackLoader ?? undefined) : undefined,
+    // A CurseForge pack's mods that come from its own server pack (agent/serverpack.go).
+    modpackServerPack:
+      server.kind === "modpack" && server.modpackSource === "curseforge" && server.modpackServerPack ? server.modpackServerPack : undefined,
+    modpackHandFiles:
+      server.kind === "modpack" && server.modpackSource === "curseforge" && server.modpackServerPack ? server.modpackHandFiles : undefined,
     // Plugins from Hangar and SpigotMC are files the panel put there itself.
     plugins: addonType(server) ? withNeededPlugins(server.plugins.filter((p) => !sitePlugin(p))) : [],
     // Builds the owner picked in Plugins for this version.

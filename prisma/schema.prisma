@@ -384,6 +384,10 @@ model Server {
   modpackVersionId     String?
   modpackVersion       String? // the pack version's number, e.g. "1.6.1"
   modpackLoader        String? // fabric, forge, neoforge or quilt
+  // CurseForge: the file ID of the pack's official server pack, and the names of the
+  // mods the image may not download, which the agent takes from it (agent/serverpack.go).
+  modpackServerPack    String?
+  modpackHandFiles     String[]       @default([])
   // Modrinth project IDs of the plugins (Paper) or mods (mod loaders) the owner added (src/lib/plugins.ts);
   // on tModLoader, Steam Workshop IDs of its mods.
   plugins              String[]       @default([])

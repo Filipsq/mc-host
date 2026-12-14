@@ -49,6 +49,10 @@ export type CurseforgePack = {
   loader: string;
   mods: number;
   ramGb: number;
+  // Mods its authors let others download only on CurseForge, which the pack's
+  // official server pack (a file of the same pack on CurseForge) has inside:
+  // the server pack's file ID and the mods' file names. The agent takes them from there.
+  serverPack?: { fileId: number; files: string[] };
 };
 export type CurseforgeError = "modpackNotFound" | "modpackNotForServers" | "modpackBlocked" | "modpackTooBig" | "curseforgeUnavailable";
 
@@ -74,6 +78,7 @@ type File = {
   downloadUrl?: string | null;
   gameVersions: string[];
   isServerPack?: boolean;
+  serverPackFileId?: number | null; // the pack's server pack made from this file, if its author made one
 };
 type Manifest = { files?: { projectID: number; fileID: number; required?: boolean }[] };
 
@@ -265,15 +270,17 @@ async function entryFromDirectory(tail: Buffer, tailStart: number, size: number,
   return null;
 }
 
-type Look = { mods: number; blocked: boolean };
-// What's inside each pack file. Files never change, so this is kept (only these two numbers).
+type Look = { mods: number; blocked: boolean; serverPack?: { fileId: number; files: string[] } };
+// What's inside each pack file. Files never change, so this is kept (only these few facts).
 const looks = new Map<number, Look>();
 
 /**
  * Counts the pack's mods and checks the server's image can download every one
  * it needs: a file whose author forbids downloads outside CurseForge has no
  * download link, and the image would stop and ask for it by hand. Files made
- * only for the player's game don't count; the image leaves those out.
+ * only for the player's game don't count; the image leaves those out. Such
+ * mods still come from CurseForge when the pack's own server pack has them
+ * (see serverPackWith).
  */
 async function lookInside(file: File, slug: string): Promise<Look | null> {
   const known = looks.get(file.id);
@@ -289,24 +296,107 @@ async function lookInside(file: File, slug: string): Promise<Look | null> {
   const required = (manifest.files ?? []).filter((f) => f.required !== false);
   const ids = [...new Set(required.map((f) => f.fileID))];
   const blockers: string[] = [];
+  const handFiles: string[] = [];
+  let missing = false;
   for (let i = 0; i < ids.length; i += 500) {
     const asked = ids.slice(i, i + 500);
     const found = (await call<{ data: File[] }>("/v1/mods/files", { fileIds: asked }))?.data ?? [];
     for (const f of found) {
       const clientOnly = f.gameVersions.includes("Client") && !f.gameVersions.includes("Server");
-      if (!f.downloadUrl && !clientOnly) blockers.push(f.displayName);
+      if (!f.downloadUrl && !clientOnly) {
+        blockers.push(f.displayName);
+        if (f.fileName) handFiles.push(f.fileName);
+        else missing = true;
+      }
     }
     // A file CurseForge no longer has can't be downloaded either.
     const have = new Set(found.map((f) => f.id));
-    blockers.push(...asked.filter((id) => !have.has(id)).map((id) => `file ${id} (missing)`));
+    const gone = asked.filter((id) => !have.has(id));
+    blockers.push(...gone.map((id) => `file ${id} (missing)`));
+    if (gone.length) missing = true;
   }
+  const mods = new Set(required.map((f) => f.projectID)).size;
+  let look: Look = { mods, blocked: blockers.length > 0 };
   if (blockers.length) {
-    console.log(`curseforge pack ${slug} needs mods downloaded by hand: ${blockers.slice(0, 3).join(", ")}${blockers.length > 3 ? ` and ${blockers.length - 3} more` : ""}`);
+    const serverPack = missing ? null : await serverPackWith(file, handFiles);
+    if (serverPack) look = { mods, blocked: false, serverPack };
+    console.log(
+      `curseforge pack ${slug} needs mods downloaded by hand: ${blockers.slice(0, 3).join(", ")}${blockers.length > 3 ? ` and ${blockers.length - 3} more` : ""}` +
+        (serverPack ? `; its server pack ${serverPack.fileId} has them` : "; no server pack has them"),
+    );
   }
-  const look = { mods: new Set(required.map((f) => f.projectID)).size, blocked: blockers.length > 0 };
   if (looks.size > 500) looks.delete(looks.keys().next().value!);
   looks.set(file.id, look);
   return look;
+}
+
+// Names in a file name CurseForge gives that the agent can safely pass on (agent/serverpack.go).
+const HAND_FILE = /^[^/\\\0\n]{1,200}$/;
+
+/**
+ * The pack's official server pack, when it can stand in for the mods the
+ * image may not download: its author made one from this pack file, CurseForge
+ * lets others download it, and it holds a file of each name. When its zip's
+ * list of files can't be read without downloading all of it, it's trusted.
+ */
+async function serverPackWith(file: File, names: string[]): Promise<Look["serverPack"] | null> {
+  if (!file.serverPackFileId || !names.length || names.length > 300 || !names.every((n) => HAND_FILE.test(n))) return null;
+  const pack = (await call<{ data: File[] }>("/v1/mods/files", { fileIds: [file.serverPackFileId] }))?.data?.[0];
+  if (!pack?.downloadUrl || !pack.isServerPack) return null;
+  try {
+    const inside = await zipNames(fileAddresses(pack), pack.fileLength);
+    if (inside) {
+      const have = new Set(inside.map((n) => n.slice(n.lastIndexOf("/") + 1)));
+      const lacking = names.filter((n) => !have.has(n));
+      if (lacking.length) {
+        console.log(`curseforge server pack ${pack.id} lacks ${lacking.slice(0, 3).join(", ")}${lacking.length > 3 ? ` and ${lacking.length - 3} more` : ""}`);
+        return null;
+      }
+    }
+  } catch (err) {
+    console.warn(`curseforge server pack ${pack.id} unreadable: ${(err as Error).message}`);
+    return null;
+  }
+  return { fileId: pack.id, files: [...new Set(names)].sort() };
+}
+
+/**
+ * The names of every file in a zip on the web, from its directory at the end.
+ * null when the file server sends only whole files (server packs run to
+ * hundreds of MB, too much to read just for this).
+ */
+async function zipNames(addresses: Address[], size: number): Promise<string[] | null> {
+  const parts = addresses.filter((a) => a.part);
+  const tailStart = Math.max(0, size - 70_000);
+  const first = await fetchPart(parts, tailStart, size - 1).catch(() => null);
+  if (!first) return null;
+  if (first.status !== 206) {
+    await first.body?.cancel();
+    return null;
+  }
+  const tail = Buffer.from(await first.arrayBuffer());
+  const eocd = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (eocd < 0 || eocd + 22 > tail.length) return null;
+  const dirSize = tail.readUInt32LE(eocd + 12);
+  const dirStart = tail.readUInt32LE(eocd + 16);
+  if (dirStart === 0xffffffff || dirSize > 32 << 20) return null; // zip64 or absurd
+  let dir: Buffer;
+  if (dirStart >= tailStart) dir = tail.subarray(dirStart - tailStart, dirStart - tailStart + dirSize);
+  else {
+    const res = await fetchPart(parts, dirStart, dirStart + dirSize - 1);
+    if (res.status !== 206) {
+      await res.body?.cancel();
+      return null;
+    }
+    dir = Buffer.from(await res.arrayBuffer());
+  }
+  const names: string[] = [];
+  for (let at = 0; at + 46 <= dir.length && dir.readUInt32LE(at) === 0x02014b50; ) {
+    const nameLen = dir.readUInt16LE(at + 28);
+    names.push(dir.toString("utf8", at + 46, at + 46 + nameLen));
+    at += 46 + nameLen + dir.readUInt16LE(at + 30) + dir.readUInt16LE(at + 32);
+  }
+  return names;
 }
 
 // "1.21.1" > "1.20.6", "26.1" > "1.21.11"
@@ -350,6 +440,7 @@ async function packOf(mod: Mod, fileId?: number): Promise<CurseforgePack | Curse
     loader,
     mods: look.mods,
     ramGb,
+    serverPack: look.serverPack,
   };
 }
 
