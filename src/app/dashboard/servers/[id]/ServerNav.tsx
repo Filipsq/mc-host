@@ -27,6 +27,7 @@ import {
   Palette,
   Puzzle,
   SlidersHorizontal,
+  Sparkles,
   Terminal,
   Trophy,
   Users,
@@ -34,6 +35,7 @@ import {
 
 export const ICONS = {
   overview: LayoutDashboard,
+  assistant: Sparkles,
   console: Terminal,
   files: FolderOpen,
   settings: SlidersHorizontal,

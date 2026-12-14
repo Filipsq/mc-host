@@ -476,6 +476,10 @@ type createRequest struct {
 	ModpackVersion string `json:"modpackVersion"`
 	// The pack's mod loader (fabric, forge, neoforge or quilt), so a non-premium pack gets the right login mod.
 	ModpackLoader string `json:"modpackLoader"`
+	// A CurseForge pack's official server pack (its file ID) and the mods the image
+	// may not download, which the agent takes from it (serverpack.go).
+	ModpackServerPack string   `json:"modpackServerPack"`
+	ModpackHandFiles  []string `json:"modpackHandFiles"`
 	// Java on Paper only (not mod packs): Modrinth plugins (slugs or project IDs) the owner added.
 	// On tModLoader: the Steam Workshop IDs of the owner's mods.
 	Plugins []string `json:"plugins"`
@@ -561,6 +565,8 @@ func (req *createRequest) validate() error {
 		return errors.New("a modpack server needs a Modrinth modpack and modpackVersion")
 	case req.ModpackSource != "" && (req.Kind != "modpack" || (req.ModpackSource != "modrinth" && !req.curseforge())):
 		return errors.New("modpackSource must be modrinth, curseforge or curseforge-zip, for a modpack server")
+	case validServerPack(req) != nil:
+		return validServerPack(req)
 	case len(req.Links) > 0 && req.Edition != "JAVA":
 		return errors.New("links need a Java server")
 	case validLinks(req.Links, req.Hostname) != nil:
@@ -1008,11 +1014,15 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 					env = append(env, "CF_MODPACK_ZIP=/data/"+packUploadDir+"/"+req.ModpackVersion+".zip", "CF_DOWNLOADS_REPO=/data/"+packUploadDir+"/mody")
 				} else {
 					env = append(env, "CF_FILE_ID="+req.ModpackVersion)
+					env = append(env, serverPackEnv(&req)...)
 				}
 				if a.cfKey != "" {
 					env = append(env, "CF_API_KEY="+a.cfKey)
 				}
 				entrypoint = loginEntrypoint
+				if req.ModpackServerPack != "" {
+					entrypoint = withServerPack(entrypoint)
+				}
 			} else {
 				env = append(env, "TYPE=MODRINTH", "MODRINTH_MODPACK="+req.Modpack, "MODRINTH_VERSION="+req.ModpackVersion, "VERSION="+req.Version,
 					"MODRINTH_EXCLUDE_FILES="+strings.Join(packExcludes, ","), "MODRINTH_FORCE_INCLUDE_FILES="+strings.Join(packIncludes, ","),

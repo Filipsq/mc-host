@@ -74,6 +74,8 @@ export async function undoChangeAction(id: string) {
         modpackVersionId: back.modpackVersionId,
         modpackVersion: back.modpackVersion,
         modpackLoader: back.modpackLoader,
+        modpackServerPack: back.modpackServerPack,
+        modpackHandFiles: back.modpackHandFiles,
         plugins,
         pluginsPending: false,
         onlineMode: back.onlineMode,

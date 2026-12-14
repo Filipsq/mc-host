@@ -3270,6 +3270,20 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .mcoin-bonus { font-size: 0.8rem; font-weight: 600; color: var(--accent-strong); }
 .mcoin-nick { display: flex; flex-direction: column; gap: 6px; }
 
+/* AI assistant chat (dashboard/servers/[id]/asystent) */
+.assistant-lines { display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow-y: auto; }
+.assistant-line { max-width: 85%; padding: 10px 14px; border-radius: 14px; background: var(--surface-2); white-space: pre-wrap; text-wrap: pretty; }
+.assistant-line p { margin: 0; }
+.assistant-line.user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); }
+.assistant-line.assistant { align-self: flex-start; }
+.assistant-steps { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; }
+.assistant-steps li { display: flex; align-items: center; gap: 6px; }
+.assistant-form { display: flex; gap: 8px; align-items: flex-end; }
+.assistant-form textarea { flex: 1; min-height: 48px; resize: none; }
+.assistant-form button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; }
+.assistant-examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.assistant-can { padding-left: 1.2em; list-style: disc; }
+
 /* "Resetuj serwer" (ResetServer.tsx): the alpha window with four type tiles, then a red button. */
 .reset-form { margin-top: 10px; }
 .reset-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

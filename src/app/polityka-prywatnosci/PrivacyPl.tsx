@@ -128,9 +128,11 @@ export default function PrivacyPl({ site }: { site: string }) {
           funkcji usuwa te dane.
         </li>
         <li>
-          <strong>Anthropic</strong> (USA) – model AI Claude, który w kreatorze AI dobiera ustawienia serwera. Dostaje
-          tylko opis wpisany do kreatora, bez adresu e-mail ani innych danych Konta. Przekazanie danych do USA odbywa
-          się na podstawie standardowych klauzul umownych.
+          <strong>Anthropic</strong> (USA) – model AI Claude, który w kreatorze AI dobiera ustawienia serwera, a w
+          płatnym Asystencie AI wykonuje prośby właściciela serwera. Kreator dostaje tylko wpisany opis. Asystent dostaje
+          treść rozmowy z nim oraz to, czego potrzebuje do pracy na serwerze: ustawienia, listę pluginów i modów, fragment
+          konsoli (w którym mogą być nicki graczy). Żaden z nich nie dostaje adresu e-mail ani innych danych Konta.
+          Przekazanie danych do USA odbywa się na podstawie standardowych klauzul umownych.
         </li>
         <li>
           <strong>OpenBot</strong> – asystent AI administratora, który odpowiada na proste pytania na czacie pomocy. Dostaje

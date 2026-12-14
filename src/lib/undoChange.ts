@@ -26,6 +26,8 @@ export type UndoChange = {
   modpackVersionId: string | null;
   modpackVersion: string | null;
   modpackLoader: string | null;
+  modpackServerPack: string | null;
+  modpackHandFiles: string[];
   plugins: string[];
   onlineMode: boolean;
   ownLogin: boolean;
@@ -46,6 +48,8 @@ type Snapshotted = Pick<
   | "modpackVersionId"
   | "modpackVersion"
   | "modpackLoader"
+  | "modpackServerPack"
+  | "modpackHandFiles"
   | "plugins"
   | "onlineMode"
   | "ownLogin"
@@ -66,6 +70,8 @@ export function undoSnapshot(server: Snapshotted, what: UndoChange["what"], leve
     modpackVersionId: server.modpackVersionId,
     modpackVersion: server.modpackVersion,
     modpackLoader: server.modpackLoader,
+    modpackServerPack: server.modpackServerPack,
+    modpackHandFiles: server.modpackHandFiles,
     plugins: server.plugins,
     onlineMode: server.onlineMode,
     ownLogin: server.ownLogin,
@@ -95,6 +101,8 @@ export function undoChange(server: Pick<Server, "undoChange">, now = new Date())
     modpackVersionId: str(u.modpackVersionId),
     modpackVersion: str(u.modpackVersion),
     modpackLoader: str(u.modpackLoader),
+    modpackServerPack: str(u.modpackServerPack),
+    modpackHandFiles: Array.isArray(u.modpackHandFiles) ? u.modpackHandFiles.filter((p): p is string => typeof p === "string") : [],
     plugins: Array.isArray(u.plugins) ? u.plugins.filter((p): p is string => typeof p === "string") : [],
     onlineMode: u.onlineMode !== false,
     ownLogin: u.ownLogin !== false,

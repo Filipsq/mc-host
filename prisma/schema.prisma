@@ -165,6 +165,20 @@ model Announcement {
 
 // One call to the AI (Claude), for the per-user and monthly limits and the
 // admin panel's usage figures.
+// The AI assistant's chat on a server (src/lib/assistant.ts): what the owner
+// asked and what it answered, with the steps it took.
+model AiMessage {
+  id        String   @id @default(cuid())
+  server    Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId  String
+  role      String // "user" or "assistant"
+  text      String
+  steps     String[] @default([])
+  createdAt DateTime @default(now())
+
+  @@index([serverId, createdAt])
+}
+
 model AiUsage {
   id           String   @id @default(cuid())
   userId       String?
@@ -174,6 +188,7 @@ model AiUsage {
   inputTokens  Int      @default(0)
   outputTokens Int      @default(0)
   costUsd      Float    @default(0) // estimated from the token counts and list prices
+  serverId     String? // the server the assistant worked on (kind "assistant")
   ok           Boolean  @default(true)
   createdAt    DateTime @default(now())
 
@@ -315,6 +330,11 @@ model Server {
   alphaMods            Boolean        @default(false)
   // Until when an admin is working on it (src/lib/adminWork.ts): its owner sees a "please wait" window meanwhile.
   adminWorkUntil       DateTime?
+  // The AI assistant (src/lib/assistant.ts): paid until when, and how much of its
+  // bought budget for Claude is left, in USD. Bought ASSISTANT_DAYS at a time.
+  aiUntil              DateTime?
+  aiCreditUsd          Float          @default(0)
+  aiMessages           AiMessage[]
   // Java only: players may go to the Nether, everyone joins in the server's game mode
   // (not the one they had), and hostile mobs spawn.
   allowNether          Boolean        @default(true)
@@ -384,6 +404,10 @@ model Server {
   modpackVersionId     String?
   modpackVersion       String? // the pack version's number, e.g. "1.6.1"
   modpackLoader        String? // fabric, forge, neoforge or quilt
+  // CurseForge: the file ID of the pack's official server pack, and the names of the
+  // mods the image may not download, which the agent takes from it (agent/serverpack.go).
+  modpackServerPack    String?
+  modpackHandFiles     String[]       @default([])
   // Modrinth project IDs of the plugins (Paper) or mods (mod loaders) the owner added (src/lib/plugins.ts);
   // on tModLoader, Steam Workshop IDs of its mods.
   plugins              String[]       @default([])
@@ -559,6 +583,8 @@ model Payment {
   xboxDays              Int           @default(0)
   // Days of an own domain bought for a free server (DOMAIN_DAYS in src/lib/addons.ts): nothing else changes, and days is 0.
   domainDays            Int           @default(0)
+  // Days of the AI assistant bought for a server (src/lib/assistant.ts): nothing else changes, and days is 0.
+  aiDays                Int           @default(0)
   // Bought with this user's creator code, so CREATOR_DISCOUNT percent cheaper (src/lib/creator.ts).
   creatorId             String?
   // Bought with a promo code (src/lib/halloween.ts) or the start offer ("start", src/lib/startOffer.ts), so cheaper.
