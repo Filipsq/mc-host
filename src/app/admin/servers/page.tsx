@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { Plan, Prisma, ServerStatus } from "@prisma/client";
 import { requireAdmin } from "@/lib/admin";
@@ -11,6 +10,7 @@ import { LIVE_SORT_KEYS, PagedServerTable, SERVER_SORT_KEYS, sortServers, type S
 import type { Messages } from "@/i18n/messages";
 import type { Formats } from "../format";
 import { nodes } from "@/lib/nodes";
+import AdminPagination from "../AdminPagination";
 
 const ALL = 5000;
 // Fiq 2026-12-13: the list loaded slowly with every server on one page. 50 a page by default;
@@ -159,34 +159,13 @@ export default async function AdminServers({ searchParams }: Props) {
         <LiveServerPage {...table} />
       </Suspense>
       {totalPages > 1 && (
-        <nav className="admin-pagination card flush" aria-label="Pagination">
-          <span className="muted small">
-            {format(t.pageInfo, { page: current, total: totalPages, count: totalCount })}
-          </span>
-          <div className="admin-pagination-buttons">
-            {current > 1 ? (
-              <Link href={pageLink(current - 1)} className="button secondary small">
-                ← {t.pagePrev}
-              </Link>
-            ) : (
-              <span className="button secondary small disabled" aria-disabled="true">
-                ← {t.pagePrev}
-              </span>
-            )}
-            <span className="small muted mono" style={{ margin: "0 6px" }}>
-              {current} / {totalPages}
-            </span>
-            {current < totalPages ? (
-              <Link href={pageLink(current + 1)} className="button secondary small">
-                {t.pageNext} →
-              </Link>
-            ) : (
-              <span className="button secondary small disabled" aria-disabled="true">
-                {t.pageNext} →
-              </span>
-            )}
-          </div>
-        </nav>
+        <AdminPagination
+          page={current}
+          totalPages={totalPages}
+          info={format(t.pageInfo, { page: current, total: totalPages, count: totalCount })}
+          link={pageLink}
+          t={t}
+        />
       )}
       {totalPages <= 1 && totalCount > 0 && (
         <p className="muted small">{format(t.totalServersCount, { count: totalCount })}</p>

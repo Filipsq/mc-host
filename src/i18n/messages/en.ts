@@ -2560,6 +2560,8 @@ const en: Messages = {
     pageNext: "Next",
     pageInfo: "Page {page} of {total} ({count} servers)",
     totalServersCount: "Total: {count} servers",
+    pageInfoUsers: "Page {page} of {total} ({count} users)",
+    totalUsersCount: "Total: {count} users",
     perPage: "{n} / page",
     perPageAll: "All on one page",
     liveLoading: "Waiting for the machines to report…",

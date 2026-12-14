@@ -2560,6 +2560,8 @@ const pl = {
     pageNext: "Następna",
     pageInfo: "Strona {page} z {total} ({count} serwerów)",
     totalServersCount: "Łącznie: {count} serwerów",
+    pageInfoUsers: "Strona {page} z {total} ({count} użytkowników)",
+    totalUsersCount: "Łącznie: {count} użytkowników",
     perPage: "{n} / str.",
     perPageAll: "Wszystkie na jednej stronie",
     liveLoading: "Czekam na stan serwerów z maszyn…",
