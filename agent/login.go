@@ -388,9 +388,11 @@ fi
 
 const loginScriptPath = "/tmp/mchost-login"
 
-// loginEntrypoint puts loginScript where PRE_START_SCRIPT points, then starts
-// the image as usual (CurseForge packs; a Modrinth pack's packScript runs it).
-var loginEntrypoint = []string{"/bin/bash", "-c", "cat >" + loginScriptPath + " <<'MCHOST'\n#!/bin/bash\n" + loginScript +
+// loginEntrypoint puts packRemoveScript and loginScript where PRE_START_SCRIPT
+// points, then starts the image as usual (CurseForge packs; a Modrinth pack's
+// packScript runs both). The image installs a CurseForge pack again on every
+// start, so a mod deleted in Pliki came back (MineMenu, 2026-12-13).
+var loginEntrypoint = []string{"/bin/bash", "-c", "cat >" + loginScriptPath + " <<'MCHOST'\n#!/bin/bash\n" + packRemoveScript + loginScript +
 	"exit 0\nMCHOST\nchmod 755 " + loginScriptPath + "\nexec /image/scripts/start\n"}
 
 // packLoginEnv tells loginScript which login mod a non-premium mod pack needs;

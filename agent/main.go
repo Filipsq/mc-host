@@ -233,6 +233,7 @@ type agent struct {
 	lastPlayed sync.Map // Terraria server id -> time.Time someone was last connected (see idle.go)
 	terrariaUp sync.Map // Terraria server id -> time.Time it was last seen still loading (see idle.go)
 	autostops  sync.Map // server id -> autostopExit, whether its last nonzero exit was going to sleep
+	readyLogs  sync.Map // server id -> readyCheck, whether this run's log has reached "Done (" (see ready.go)
 	repairs    sync.Map // server id -> *repairState, starts after crashes (see autorepair.go)
 
 	repairStart func(context.Context, string) error // tests: what auto-repair calls instead of startServer
@@ -377,6 +378,7 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("POST /servers/{id}/files/rename", a.filesRename)
 	mux.HandleFunc("POST /servers/{id}/files/unzip", a.filesUnzip)
 	mux.HandleFunc("POST /servers/{id}/files/zip", a.filesZip)
+	mux.HandleFunc("GET /servers/{id}/files/search", a.filesSearch)
 	mux.HandleFunc("GET /servers/{id}/bedrock-packs", a.bedrockPacksList)
 	mux.HandleFunc("POST /servers/{id}/bedrock-packs/import", a.bedrockPacksImport)
 	mux.HandleFunc("DELETE /servers/{id}/bedrock-packs/{uuid}", a.bedrockPackRemove)
@@ -1235,6 +1237,11 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 	}
 	if info.State.Health != nil {
 		resp["health"] = info.State.Health.Status // starting, healthy, unhealthy
+		// A big mod pack can lag so hard that the image's ping times out
+		// although the server is up; its log says so (ready.go).
+		if info.State.Status == "running" && info.State.Health.Status != "healthy" && a.loggedReady(r.Context(), id, info.State.StartedAt) {
+			resp["health"] = "healthy"
+		}
 	}
 	for k, v := range a.diskInfo(id) {
 		resp[k] = v
@@ -1290,7 +1297,12 @@ func (a *agent) stop(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("reason") == "suspended" {
 		a.setMarker(id, "suspended") // unpaid: gives its memory back until renewed
 	}
-	if a.handleDockerErr(w, a.docker.StopContainer(r.Context(), containerName(id), 60)) {
+	stop := func(ctx context.Context) error { return a.docker.StopContainer(ctx, containerName(id), 60) }
+	if r.URL.Query().Get("force") == "1" {
+		// "Wymuś zatrzymanie": the owner gave up waiting for a clean stop.
+		stop = func(ctx context.Context) error { return a.docker.KillContainer(ctx, containerName(id)) }
+	}
+	if a.handleDockerErr(w, stop(r.Context())) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -1463,8 +1475,9 @@ const gameNetwork = "mchost-games"
 // because $$2 is null"); it only fixes the FTB Quests screen anyway. Barista
 // (its jar is spelled "Barsita") loads its key bindings on a server too and
 // crashes it (Create+ 1.19.2: "Attempted to load class ...Keybindings for
-// invalid dist DEDICATED_SERVER").
-var packExcludes = []string{"missingmodschecker", "ftbquestsfreezefix", "barsita", "barista"}
+// invalid dist DEDICATED_SERVER"). MineMenu does the same with KeyMapping
+// (a CurseForge Forge 1.20.1 pack, 2026-12-13).
+var packExcludes = []string{"missingmodschecker", "ftbquestsfreezefix", "barsita", "barista", "minemenu"}
 
 // packIncludes are libraries some packs mark as player-only although their
 // server-side mods need them (Better MC: NoClassDefFoundError for

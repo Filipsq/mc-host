@@ -518,7 +518,9 @@ export async function moveServer(server: Server, to: string): Promise<Server | n
     try {
       await copyServer(server.id, from, nodeById(to));
     } catch (err) {
-      // Never created on the game host (paid for before its first start): nothing to copy.
+      // Neither a container nor files on the game host (paid for before its first
+      // start): nothing to copy. The agent answers 404 only then; a world without
+      // its container is exported too (agent/move.go).
       if (!(err instanceof AgentError && err.status === 404)) throw err;
       copied = false;
     }
@@ -531,8 +533,11 @@ export async function moveServer(server: Server, to: string): Promise<Server | n
     return moved;
   } catch (err) {
     console.error("move failed", server.id, from.id, "->", to, err);
-    // Whatever reached the other machine; the server goes on where it was.
-    await deleteServer(server.id, nodeById(to)).catch(() => {});
+    // Whatever reached the other machine; the server goes on where it was. Unless
+    // the other machine refused because it already had this server or older files
+    // of it (a world an earlier move failed to bring away): those are never deleted.
+    if (!(err instanceof AgentError && err.status === 409))
+      await deleteServer(server.id, nodeById(to)).catch(() => {});
     return null;
   } finally {
     moving.delete(server.id);

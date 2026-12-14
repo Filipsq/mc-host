@@ -317,6 +317,11 @@ export async function stopServer(id: string, reason?: "suspended") {
   await agentFetch(`/servers/${id}/stop${query}`, { method: "POST", timeoutMs: 90_000 });
 }
 
+/** Ends a server at once, without saving the world: for one stuck while starting or stopping. */
+export async function forceStopServer(id: string) {
+  await agentFetch(`/servers/${id}/stop?force=1`, { method: "POST", timeoutMs: 20_000 });
+}
+
 /** Deletes a server, with its world and backups, from its machine or from `node`. */
 export async function deleteServer(id: string, node?: GameNode) {
   await agentFetch(`/servers/${id}`, { method: "DELETE", timeoutMs: 90_000, node });
@@ -480,6 +485,14 @@ export type FileEntry = { name: string; type: "dir" | "file" | "link" | "other";
 /** A folder of the server's files ("." is the top). */
 export async function listFiles(id: string, path: string): Promise<{ path: string; entries: FileEntry[]; truncated: boolean }> {
   const res = await agentFetch(`/servers/${id}/files?path=${encodeURIComponent(path)}`, { timeoutMs: 10_000 });
+  return res.json();
+}
+
+export type FileHit = { path: string; type: FileEntry["type"]; size: number; modified: string };
+
+/** Files and folders anywhere on the server whose name has every word of `q`. */
+export async function searchFiles(id: string, q: string): Promise<{ hits: FileHit[]; truncated: boolean; partial?: boolean }> {
+  const res = await agentFetch(`/servers/${id}/files/search?q=${encodeURIComponent(q)}`, { timeoutMs: 15_000 });
   return res.json();
 }
 

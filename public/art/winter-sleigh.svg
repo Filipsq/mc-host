@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 40" shape-rendering="crispEdges">
+  <!-- Stars trailing the sleigh -->
+  <path fill="#ffe59a" d="M4 20h1v2h2v1H5v2H4v-2H2v-1h2zM13 8h1v1h1v1h-1v1h-1v-1h-1V9h1zM56 3h1v2h2v1h-2v2h-1V6h-2V5h2zM99 24h2v2h-2z"/>
+  <path fill="#eefaff" d="M7 32h2v2H7zM20 3h1v1h-1zM65 14h2v2h-2zM53 32h1v1h-1z"/>
+  <!-- Parcels -->
+  <path fill="#208b67" d="M14 16h10v10H14z"/>
+  <path fill="#71d45d" d="M13 15h12v3H13z"/>
+  <path fill="#f3a630" d="M22 18h8v8h-8z"/>
+  <path fill="#ffef9a" d="M18 15h2v10h-2zM15 13h3v2h-3zM20 13h3v2h-3zM25 18h2v8h-2z"/>
+  <!-- Santa -->
+  <path fill="#b01e32" d="M25 23v-5h3v-4h11v4h5v7H25z"/>
+  <path fill="#f33841" d="M27 21v-4h5v4zM36 17h8v-3h4v5h-3v2h-9zM22 10V7h3V5h4V3h8v2h2v4H28V8h-3v2z"/>
+  <path fill="#ff7666" d="M29 4h6v1h-6zM26 6h3v1h-3z"/>
+  <path fill="#c6def2" d="M27 9h14v3H27zM28 12h4v4h8v3h-2v2h-3v-1h-4v-2h-3z"/>
+  <path fill="#ffbb86" d="M32 11h8v5h-8z"/>
+  <path fill="#412739" d="M36 12h2v2h-2z"/>
+  <path fill="#f77d62" d="M39 14h3v2h-3z"/>
+  <path fill="#fff" d="M20 9h4v4h-4zM27 8h14v2H27zM30 13h2v2h5v1h4v2h-2v1h-5v-1h-2v-1h-2zM43 14h2v5h-2z"/>
+  <path fill="#284459" d="M45 13h3v-2h2v5h-5z"/>
+  <!-- Runners and reins -->
+  <path fill="none" stroke="#f4b545" stroke-width="1" d="M49 15q12 12 33-1M49 15q13 16 31 2"/>
+  <path fill="#efb044" d="M13 35h34v-2h3v-3h2v4h-2v2h-3v1H13zM21 31h3v4h-3zM38 31h3v4h-3z"/>
+  <path fill="#ad2339" d="M11 21h7v3h26v-3h6v5h-3v4h-4v2H20v-2h-3v-3h-3v-3h-3z"/>
+  <path fill="#f63c42" d="M16 24h30v4H19v-2h-3z"/>
+  <path fill="#ffe281" d="M10 20h8v2h3v1h22v-2h3v-2h5v3h-5v3H19v-1h-3v-2h-6zM27 28h10v1H27z"/>
+  <!-- Reindeer -->
+  <path fill="#905338" d="M69 17h12v-6h11v3h4v4h-9v5h-4v3H70v-2h-3v-5h2zM71 24h4v4h-3v2h-6v-2h4zM78 24h4v3h3v3h-4v-2h-3z"/>
+  <path fill="#d89151" d="M67 17h13v-3h3v-4h8v5h4v2h-9v4h-3v3H70v-2h-3zM68 21h4v5h-4v2h-6v-2h4v-2h2zM81 22h7v2h3v2h-5v-2h-5zM77 10h5v4h-3v-2h-2z"/>
+  <path fill="#ffdfaa" d="M65 15h3v2h2v2h-4v-2h-1zM84 17h4v4h-2v2h-3zM74 23h6v2h-6z"/>
+  <path fill="#f5ba70" d="M83 11V8h-3V6h-3V2h2v3h2V1h2v5h2v5zM87 10V5h2V2h2v4h3V3h2v5h-7v2z"/>
+  <path fill="#332332" d="M87 12h2v2h-2zM60 26h3v2h-3zM65 29h3v2h-3zM90 24h3v2h-3zM84 29h3v2h-3z"/>
+  <path fill="#fa4444" d="M94 13h4v4h-4zM79 16h2v2h2v3h-2v-2h-2z"/>
+  <path fill="#ffd349" d="M81 20h3v3h-3z"/>
+  <path fill="#fff" d="M96 13h1v1h-1z"/>
+</svg>

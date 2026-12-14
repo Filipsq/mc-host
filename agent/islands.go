@@ -112,6 +112,34 @@ const addonsScriptPath = "/tmp/mchost-addons"
 var islandsEntrypoint = []string{"/bin/bash", "-c", "cat >" + addonsScriptPath + " <<'MCHOST'\n" + addonsScript +
 	"MCHOST\nchmod 755 " + addonsScriptPath + "\nexec /image/scripts/start\n"}
 
+// packRemoveScript takes out the mods that stop a pack's server: the
+// player-side ones in packExcludes, and those Forge's last crash report named
+// (see packScript). Modrinth and CurseForge packs both run it; the pack's
+// version is MODRINTH_VERSION, CF_FILE_ID or the uploaded zip.
+var packRemoveScript = `shopt -s nocaseglob # jars are named any which way (Barsita-1.19.2-1.1.2.jar)
+for jar in mods/{` + strings.Join(packExcludes, ",") + `}*.jar; do
+  [ -f "$jar" ] && rm -f "$jar" && echo "[mchost] removed $jar (a player-side mod that stops servers)"
+done
+pack_version=${MODRINTH_VERSION:-${CF_FILE_ID:-$CF_MODPACK_ZIP}}
+list=.mchost-pack-removed
+if [ ! -f $list ]; then
+  echo "version $pack_version" >$list && touch -d @0 $list # crash reports from before count too
+elif [ "$(head -1 $list)" != "version $pack_version" ]; then
+  echo "version $pack_version" >$list
+fi
+if [ -d crash-reports ]; then
+  found=$(find crash-reports -name 'crash-*-fml.txt' -newer $list -exec awk '
+    /^-- / { f = "" }
+    /Mod File:/ { f = $0; sub(/.*Mod File:[ \t]*/, "", f); sub(/#.*/, "", f); sub(/.*\//, "", f) }
+    /Failure message:.* requires / { getline n; if (n ~ /is not installed/ && f != "") print f }
+    /invalid dist DEDICATED_SERVER/ { if (f != "") print f }' {} +)
+  [ -n "$found" ] && sort -u <(tail -n +2 $list) <(echo "$found") | { read -r v <$list; echo "$v"; cat; } >$list.new && mv $list.new $list
+fi
+tail -n +2 $list | while read -r jar; do
+  [ -f "mods/$jar" ] && rm -f "mods/$jar" && echo "[mchost] removed mods/$jar (it stopped the server from starting)"
+done
+`
+
 // packScript takes packExcludes out of a Modrinth pack's mods just before the
 // server starts. MODRINTH_EXCLUDE_FILES only covers the files the pack has the
 // image download; a pack can also carry a mod inside its own zip ("overrides"),
@@ -137,29 +165,7 @@ var islandsEntrypoint = []string{"/bin/bash", "-c", "cat >" + addonsScriptPath +
 // (pregen.go): big packs build new chunks slowly while people play.
 //
 // Last, loginScript adds the password login mod on a non-premium pack.
-var packScript = `#!/bin/bash
-shopt -s nocaseglob # jars are named any which way (Barsita-1.19.2-1.1.2.jar)
-for jar in mods/{` + strings.Join(packExcludes, ",") + `}*.jar; do
-  [ -f "$jar" ] && rm -f "$jar" && echo "[mchost] removed $jar (a player-side mod that stops servers)"
-done
-list=.mchost-pack-removed
-if [ ! -f $list ]; then
-  echo "version $MODRINTH_VERSION" >$list && touch -d @0 $list # crash reports from before count too
-elif [ "$(head -1 $list)" != "version $MODRINTH_VERSION" ]; then
-  echo "version $MODRINTH_VERSION" >$list
-fi
-if [ -d crash-reports ]; then
-  found=$(find crash-reports -name 'crash-*-fml.txt' -newer $list -exec awk '
-    /^-- / { f = "" }
-    /Mod File:/ { f = $0; sub(/.*Mod File:[ \t]*/, "", f); sub(/#.*/, "", f); sub(/.*\//, "", f) }
-    /Failure message:.* requires / { getline n; if (n ~ /is not installed/ && f != "") print f }
-    /invalid dist DEDICATED_SERVER/ { if (f != "") print f }' {} +)
-  [ -n "$found" ] && sort -u <(tail -n +2 $list) <(echo "$found") | { read -r v <$list; echo "$v"; cat; } >$list.new && mv $list.new $list
-fi
-tail -n +2 $list | while read -r jar; do
-  [ -f "mods/$jar" ] && rm -f "mods/$jar" && echo "[mchost] removed mods/$jar (it stopped the server from starting)"
-done
-if [ -d libraries/net/neoforged ]; then loader=neoforge; elif [ -d libraries/net/minecraftforge ]; then loader=forge; else loader=fabric; fi
+var packScript = "#!/bin/bash\n" + packRemoveScript + `if [ -d libraries/net/neoforged ]; then loader=neoforge; elif [ -d libraries/net/minecraftforge ]; then loader=forge; else loader=fabric; fi
 if [ -d mods ] && ! ls mods | grep -qi '^chunky' && command -v jq >/dev/null && command -v curl >/dev/null; then
   read -r url file < <(curl -fsS "https://api.modrinth.com/v2/project/chunky/version?loaders=%5B%22$loader%22%5D&game_versions=%5B%22$VERSION%22%5D" |
     jq -r '[.[0].files[] | select(.primary)][0] | .url + " " + .filename' 2>/dev/null)

@@ -31,11 +31,13 @@ import { countCreatorServer, sendCreatorRewardMail, withCreatorDiscount, type Cr
 import { fulfillGiftPurchase } from "./gifts";
 import { fulfillMcoinPurchase } from "./mcoins";
 import { isHalloweenCode, withHalloweenDiscount } from "./halloween";
+import { CHRISTMAS_CODE, CHRISTMAS_DISCOUNT, isChristmasCode } from "./christmas";
 import { BLACK_FRIDAY_CODE, blackFridayOn, withBlackFridayDiscount } from "./blackFriday";
 import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffer";
 import { RENEW_CODE_DISCOUNT, isRenewCodeFor, issueRenewCode, normalizeRenewCode, renewCodeDiscount } from "./renewCode";
 import { startQueued } from "./startQueue";
 import { xboxAllowed, xboxUntilAfter } from "./xbox";
+import { autoPaymentHelp } from "./paymentHelp";
 import type { Currency, Locale } from "@/i18n/config";
 
 // Paid plans are prepaid for 7 to 90 days (periods.ts) rather than auto-renewing
@@ -75,7 +77,7 @@ export async function startCheckout(opts: {
   domain?: { days: number; amount: number }; // an own domain for a free server (DOMAIN_DAYS in addons.ts); the same
   ai?: { days: number; amount: number }; // the AI assistant for any server (assistant.ts); the same
   creatorId?: string; // a creator code was entered (creator.ts): a new server's first payment costs less
-  promoCode?: string; // the Halloween code (halloween.ts): the same, without a creator
+  promoCode?: string; // seasonal code for a new server's first payment
   renewCode?: string; // the server's renewal code (renewCode.ts): a fifth off extending it, at most a month's worth
   adminTest?: boolean; // an admin's test server (Server.adminTest): bought for 0, applied at once, no Stripe
 }) {
@@ -100,7 +102,9 @@ export async function startCheckout(opts: {
   // a creator still gets the server counted.
   const sale = plain && blackFridayOn();
   const creatorId = plain ? opts.creatorId : undefined;
-  const promoCode = plain && !sale && !creatorId && opts.promoCode && isHalloweenCode(opts.promoCode) ? opts.promoCode : undefined;
+  const seasonal = plain && !sale && !creatorId ? opts.promoCode : undefined;
+  const promoCode = seasonal && isChristmasCode(seasonal) ? CHRISTMAS_CODE
+    : seasonal && isHalloweenCode(seasonal) ? seasonal : undefined;
   // Without a code, a first payment while the user's start offer runs (startOffer.ts) is cheaper too.
   const renewCode =
     plain && !sale && !creatorId && !promoCode && opts.renewCode && (await renewCodeFits(server.id, opts.renewCode)) ? normalizeRenewCode(opts.renewCode) : undefined;
@@ -112,7 +116,7 @@ export async function startCheckout(opts: {
       : creatorId
       ? withCreatorDiscount(full)
       : promoCode
-        ? withHalloweenDiscount(full)
+        ? (promoCode === CHRISTMAS_CODE ? Math.round(full * (100 - CHRISTMAS_DISCOUNT) / 100) : withHalloweenDiscount(full))
         : renewCode
           ? full - renewCodeDiscount(full, Math.round(priceFor(plan, 30, currency, addons) * 100))
           : startOffer
@@ -701,7 +705,7 @@ export async function removeLeftoverContainers(now = new Date()) {
 }
 
 export async function runBillingJob(now = new Date()) {
-  const result = { renewed: 0, xboxStopped: 0, adBoostsEnded: 0, domainsStopped: 0, suspended: 0, reminded: 0, warned: 0, deleted: 0, idleWarned: 0, idleDeleted: 0, comeback: 0, startOffers: 0, abandoned: 0, provisioned: 0, leftovers: 0, queueStarted: 0, botHandedOver: 0 };
+  const result = { renewed: 0, xboxStopped: 0, adBoostsEnded: 0, domainsStopped: 0, suspended: 0, reminded: 0, warned: 0, deleted: 0, idleWarned: 0, idleDeleted: 0, comeback: 0, startOffers: 0, abandoned: 0, provisioned: 0, leftovers: 0, queueStarted: 0, botHandedOver: 0, paymentHelp: 0 };
   const onHost: ServerStatus[] = ["RUNNING", "STOPPED", "PROVISIONING"];
 
   // Free servers waiting for room: start those that fit now.
@@ -713,6 +717,12 @@ export async function runBillingJob(now = new Date()) {
   // Help chat questions the support bot never answered (a restart lost its timer) go to the admins.
   result.botHandedOver = await handOverLate(now).catch((err) => {
     console.error("support bot hand-over failed", err);
+    return 0;
+  });
+
+  // Checkouts left unpaid for a while: ask the customer if they need help (paymentHelp.ts).
+  result.paymentHelp = await autoPaymentHelp(now).catch((err) => {
+    console.error("automatic payment help failed", err);
     return 0;
   });
 

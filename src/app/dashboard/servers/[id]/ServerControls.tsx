@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Play, RotateCw, Square } from "lucide-react";
+import { Loader2, Play, RotateCw, Square, Zap } from "lucide-react";
 import { restartServerAction, startServerAction, stopServerAction } from "../actions";
 import type { LiveState } from "@/lib/servers";
 import { SERVER_ACTION_EVENT } from "./LiveBadge";
 import type { Messages } from "@/i18n/messages";
 
 type Props = { id: string; live: LiveState; t: Messages["server"] };
+
+/** How long a stop or restart runs before "Wymuś zatrzymanie" shows up beside it. */
+const FORCE_AFTER_MS = 5_000;
 
 /** Start, or Restart and Stop, at the top of every page of the server's panel. */
 export default function ServerControls({ id, live, t }: Props) {
@@ -18,6 +21,30 @@ export default function ServerControls({ id, live, t }: Props) {
   // Which button was clicked: it says what is happening at once, before the server answers.
   const [doing, setDoing] = useState<"start" | "stop" | "restart" | null>(null);
   const running = live === "online" || live === "starting" || live === "restarting";
+  // A big modpack still loading can keep a clean stop waiting for a minute or more.
+  const [slow, setSlow] = useState(false);
+  const [forcing, setForcing] = useState(false);
+  const stopping = pending && (doing === "stop" || doing === "restart");
+  useEffect(() => {
+    if (!stopping) return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), FORCE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [stopping]);
+
+  async function forceStop() {
+    if (!window.confirm(t.forceStopConfirm)) return;
+    setForcing(true);
+    try {
+      // A plain request: the slow stop still holds the panel's server actions.
+      const res = await fetch(`/api/servers/${id}/force-stop`, { method: "POST" });
+      setError(res.ok ? null : t.forceStopFailed);
+    } catch {
+      setError(t.forceStopFailed);
+    } finally {
+      setForcing(false);
+    }
+    router.refresh();
+  }
 
   function run(kind: "start" | "stop" | "restart", action: (id: string) => Promise<{ error?: keyof Messages["server"]["errors"]; queued?: boolean } | void>) {
     setDoing(kind);
@@ -44,6 +71,11 @@ export default function ServerControls({ id, live, t }: Props) {
             <button className="stop" disabled={pending} onClick={() => run("stop", stopServerAction)}>
               {busy("stop") ? spinner : <Square size={16} aria-hidden />} {busy("stop") ? t.doing.stop : t.stop}
             </button>
+            {stopping && slow && (
+              <button className="danger-solid" disabled={forcing} onClick={forceStop}>
+                {forcing ? spinner : <Zap size={16} aria-hidden />} {t.forceStop}
+              </button>
+            )}
           </>
         ) : (
           <button

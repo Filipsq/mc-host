@@ -59,7 +59,7 @@ export function HeroGround() {
       </defs>
       <rect x="0" y="2" width={n} height="2" fill="url(#hg-dirt)" />
       {steps.map((h, i) => (
-        <rect key={i} x={i} y={2 - h} width="1.01" height={h} fill={i % 5 === 2 ? "#5bc236" : i % 3 === 1 ? "#3f8a26" : "#4a9e2b"} />
+        <rect key={i} className="grass" x={i} y={2 - h} width="1.01" height={h} fill={i % 5 === 2 ? "#5bc236" : i % 3 === 1 ? "#3f8a26" : "#4a9e2b"} />
       ))}
       <rect x="0" y="2" width={n} height="0.25" fill="#2a5a19" />
     </svg>

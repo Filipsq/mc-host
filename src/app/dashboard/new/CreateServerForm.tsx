@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState, type ComponentProps } from "react";
+import { startTransition, useActionState, useEffect, useState, type ComponentProps, type CSSProperties } from "react";
 import Link from "next/link";
 import type { Edition, Plan } from "@prisma/client";
 import { createServerAction } from "../servers/actions";
@@ -28,6 +28,7 @@ import PlanHelper from "./PlanHelper";
 import { LoaderFields, PackFields, pickedCurseforge, type CurseforgeOption } from "./ModFields";
 import { huntFound } from "@/components/Halloween";
 import { HUNT_PUMPKINS } from "@/lib/halloween";
+import { CHRISTMAS_CODE } from "@/lib/christmas";
 
 type Props = {
   title: string;
@@ -67,7 +68,7 @@ type Props = {
     freeStarters: number;
     discount: number;
     days: number;
-    // The Halloween code (halloween.ts), while the event lasts.
+    // Seasonal code, while the event lasts.
     promo?: { code: string; discount: number; hint: string; label: string };
   };
   // A gift code opened on the redeem page (gifts.ts): its plan is paid for with it.
@@ -125,9 +126,16 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
   const [addons, setAddons] = useState<AddonId[]>(addonList(v.addons?.split(",")));
   const [creatorCode, setCreatorCode] = useState(v.creatorCode ?? creator.code);
   const [freeStarter, setFreeStarter] = useState(v.freeStarter === "on" || (v.name === undefined && creator.freeStarters > 0));
-  // Found every pumpkin on the home page (HalloweenHunt): the code is filled in.
+  // Carry the reward through sign-up without replacing a code from a link.
   useEffect(() => {
     if (creatorCode || !creator.promo) return;
+    if (creator.promo.code === CHRISTMAS_CODE) {
+      try {
+        const saved = localStorage.getItem("christmas-2026");
+        if (saved === CHRISTMAS_CODE.toUpperCase()) setCreatorCode(saved);
+      } catch { /* Manual entry still works. */ }
+      return;
+    }
     if (huntFound().length >= HUNT_PUMPKINS) setCreatorCode(creator.promo.code.toUpperCase());
     // Only once, on opening the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -256,6 +264,12 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
       : p,
   );
   const planName = (id: Plan) => plans.find((p) => p.id === id)?.name ?? id;
+  // How many the free plan takes at once (Fiq 2026-12-14: people saw "1–2" and thought free was only for two).
+  const freeMax = planById("FREE").maxPlayers ?? 10;
+  const freeSteps = PLAYER_STEPS.filter((s) => s.max <= freeMax).length;
+  // A paid plan is suggested for these players, but the free one would run them too.
+  const freeFits =
+    freeOk && !mods && plan !== "FREE" && PLAYER_STEPS[step].max <= freeMax && (edition !== "JAVA" || gameById(game).ramGb <= planById("FREE").ramGb);
   // A ready game that's comfortable with more memory than the chosen plan has.
   const wanted = edition === "JAVA" && !modded ? gameById(game).ramGb : 0;
   const ramLow = wanted > planById(plan).ramGb;
@@ -392,14 +406,21 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
             </button>
           ))}
         </div>
+        {freeOk && (
+          <div className="players-free-band" style={{ "--free-steps": freeSteps } as CSSProperties}>
+            <span>{format(t.playersFreeBand, { n: freeMax })}</span>
+          </div>
+        )}
         <p className="players-result" aria-live="polite">
           {format(plan === "FREE" ? t.playersFree : t.playersPlan, {
             players: PLAYER_STEPS[step].label,
             plan: planName(plan),
             gb: planById(plan).ramGb,
+            n: freeMax,
             price: formatPrice(plans.find((p) => p.id === plan)?.monthly ?? 0, money.currency as Currency, money.locale),
           })}
         </p>
+        {freeFits && <p className="players-free-too">{format(t.playersFreeToo, { n: freeMax })}</p>}
         <p className="muted small">{t.playersHint}</p>
       </fieldset>
       <div className="card new-step">
@@ -535,7 +556,7 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
       {plan === "FREE" && freeOk && (
         <p className="free-picked">
           <strong>{t.freePicked}</strong>
-          <span className="muted small">{format(t.freePickedHint, { gb: planById("FREE").ramGb })}</span>
+          <span className="muted small">{format(t.freePickedHint, { gb: planById("FREE").ramGb, n: freeMax })}</span>
         </p>
       )}
       {!freeOk && freeNote && <p className="muted small">{format(t.freeUnavailable, { why: freeNote })}</p>}
@@ -550,7 +571,9 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
         formatMoney={money}
         onPlanChange={setPlan}
         onTotalChange={setTotal}
-        sale={gifted ? undefined : sale}
+        sale={gifted ? undefined : sale ?? (paying && promoTyped && creator.promo?.code === CHRISTMAS_CODE
+          ? { percent: creator.promo.discount, note: format(creator.promo.hint, { percent: creator.promo.discount }) }
+          : undefined)}
         // A gift pays for the plan alone; add-ons can be bought later in the panel.
         addons={gifted ? undefined : {
           // The own domain is for Java addresses only, console joining for Minecraft.
@@ -605,11 +628,13 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
             spellCheck={false}
             placeholder={c.codePlaceholder}
           />
-          <span className="muted small">
-            {promoTyped
-              ? format(creator.promo!.hint, { percent: creator.promo!.discount })
-              : format(creatorCode.trim() ? c.codeApplied : c.codeFieldHint, { percent: creator.discount })}
-          </span>
+          {!(promoTyped && creator.promo?.code === CHRISTMAS_CODE) && (
+            <span className="muted small">
+              {promoTyped
+                ? format(creator.promo!.hint, { percent: creator.promo!.discount })
+                : format(creatorCode.trim() ? c.codeApplied : c.codeFieldHint, { percent: creator.discount })}
+            </span>
+          )}
         </label>
       )}
       {paying && (
@@ -640,7 +665,7 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
         {/* A paid plan is ticked, but the free server is still one tap away. */}
         {plan !== "FREE" && freeOk && !gifted && !forUser && (
           <button type="submit" name="plan" value="FREE" formNoValidate disabled={pending} className="secondary free-alt">
-            {format(t.createFreeAlt, { gb: planById("FREE").ramGb })}
+            {format(t.createFreeAlt, { gb: planById("FREE").ramGb, n: freeMax })}
           </button>
         )}
       </div>

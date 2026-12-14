@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
-import { crossplayAddress, getLiveDetailsOnce, joinAddress } from "@/lib/servers";
+import { crossplayAddress, getLiveDetailsOnce, joinAddress, onHost } from "@/lib/servers";
 import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
 import { diskLimitMb, formatMb, hardDiskLimitMb } from "@/lib/disk";
 import { deletionDate, idleDeletionDate } from "@/lib/billing";
@@ -18,7 +18,8 @@ import { ISLAND_COMMAND, LOADER_NAMES, isModLoader, isServerKind, modpackPage } 
 import { canCrossplay, canRunNonPremium } from "@/lib/plugins";
 import { usesClassicPanel } from "@/lib/panelView";
 import { kindLabel, shownVersion } from "@/lib/serverType";
-import { latestVersionNumber } from "@/lib/addonVersions";
+import { latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
+import { LOADER_VERSIONS } from "@/lib/settings";
 import { Activity, ArrowUpCircle, Gift, Globe } from "lucide-react";
 import { activeLevel, canTrim } from "@/lib/worlds";
 import { isTerrariaKind, isWorldDifficulty, isWorldSize } from "@/lib/terraria";
@@ -32,6 +33,7 @@ import CopyButton from "@/components/CopyButton";
 import TestPaymentNotice from "@/components/TestPaymentNotice";
 import UndoNotice from "./undo/UndoNotice";
 import DroppedDialog from "./DroppedDialog";
+import ResetServer from "./ResetServer";
 import AdReward from "./AdReward";
 import { db } from "@/lib/db";
 import { AD_MANAGER_REWARDED_UNIT } from "@/lib/ads";
@@ -39,14 +41,14 @@ import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBonus, adBoostLevel } from "@/lib/a
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ payment?: string; settings?: string; type?: string; dropped?: string; prezent?: string; undo?: string; newWorld?: string }>;
+  searchParams: Promise<{ reset?: string; payment?: string; settings?: string; type?: string; dropped?: string; prezent?: string; undo?: string; newWorld?: string }>;
 };
 
 export default async function ServerPage({ params, searchParams }: Props) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
 
-  const [{ id }, { payment, settings, type: typeChanged, dropped, prezent, undo, newWorld }] = await Promise.all([params, searchParams]);
+  const [{ id }, { reset, payment, settings, type: typeChanged, dropped, prezent, undo, newWorld }] = await Promise.all([params, searchParams]);
   const access = await getServerAccess(id, session.user.id);
   if (!access) notFound();
   const { server } = access;
@@ -61,6 +63,11 @@ export default async function ServerPage({ params, searchParams }: Props) {
     usesClassicPanel(session.user.id),
   ]);
   const version = shownVersion(server.version, all.settings.latest, latest);
+  // "Resetuj serwer": the owner of a Java server that runs; the versions it can pick for Paper and each loader.
+  const resetVersions =
+    can("owner") && server.edition === "JAVA" && onHost(server)
+      ? { vanilla: await offeredVersions("vanilla"), ...LOADER_VERSIONS }
+      : null;
   const t = all.server;
   const b = all.billing;
   const tt = all.terraria;
@@ -142,6 +149,9 @@ export default async function ServerPage({ params, searchParams }: Props) {
       )}
       {typeChanged === "changed" && server.edition === "JAVA" && (
         <p className="notice success">{format(all.serverType.done, { type: kindLabel(server, all, latest), world: activeLevel(server) })}</p>
+      )}
+      {reset === "done" && server.edition === "JAVA" && (
+        <p className="notice success">{format(all.serverReset.done, { type: kindLabel(server, all, latest) })}</p>
       )}
       {undo && undo in all.undoChange.results && (
         <p className={undo === "done" ? "notice success" : "notice warn"}>{all.undoChange.results[undo as keyof typeof all.undoChange.results]}</p>
@@ -393,11 +403,23 @@ export default async function ServerPage({ params, searchParams }: Props) {
               </span>
             )}
           </span>
-          {can("settings") && (
-            <Link className="button secondary" href={`/dashboard/servers/${server.id}/settings`}>
-              {all.settings.edit}
-            </Link>
-          )}
+          <span className="row-actions">
+            {resetVersions && (
+              <ResetServer
+                key={server.updatedAt.getTime()} // a fresh, closed window after a reset
+                id={server.id}
+                current={{ kind: server.kind, version: server.version }}
+                versions={resetVersions}
+                backup={planById(server.plan).backupsKept > 0}
+                t={all.serverReset}
+              />
+            )}
+            {can("settings") && (
+              <Link className="button secondary" href={`/dashboard/servers/${server.id}/settings`}>
+                {all.settings.edit}
+              </Link>
+            )}
+          </span>
         </div>
       </div>
 

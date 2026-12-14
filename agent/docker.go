@@ -139,6 +139,21 @@ func (d *Docker) StopContainer(ctx context.Context, name string, timeoutSec int)
 	return d.call(ctx, http.MethodPost, "/containers/"+name+"/stop", url.Values{"t": {fmt.Sprint(timeoutSec)}}, nil, nil)
 }
 
+// KillContainer ends a server at once, without saving: for one stuck in a
+// long start or shutdown (e.g. a big modpack still loading). One already off
+// is fine. Docker counts a kill as a manual stop, so on-failure doesn't start it again.
+func (d *Docker) KillContainer(ctx context.Context, name string) error {
+	resp, err := d.do(ctx, http.MethodPost, "/containers/"+name+"/kill", nil, nil)
+	if err != nil {
+		if strings.Contains(err.Error(), ": 409 ") {
+			return nil // not running
+		}
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
 // RemoveContainer removes a container and the unnamed volumes its image asked
 // for (Terraria's images declare a few the servers don't use); the named
 // volume holding a server's world stays.

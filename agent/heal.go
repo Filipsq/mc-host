@@ -228,6 +228,18 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 			why += "killed first when the machine runs out of memory"
 		}
 	}
+	// Containers made by an older agent run its older scripts.
+	if ep, _ := c.Config["Entrypoint"].([]any); len(ep) == 3 {
+		if script, ok := ep[2].(string); ok {
+			if fresh := refreshScripts(script); fresh != script {
+				c.Config["Entrypoint"] = []any{ep[0], ep[1], fresh}
+				if why != "" {
+					why += ", "
+				}
+				why += "with the current start scripts"
+			}
+		}
+	}
 	if why == "" {
 		return
 	}

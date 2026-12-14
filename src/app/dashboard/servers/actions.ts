@@ -42,6 +42,7 @@ import { logRefusal } from "@/lib/refusals";
 import { isAdmin } from "@/lib/admin";
 import { FREE_STARTER_DAYS, checkCreatorCode, giveBackFreeStarter, takeFreeStarter } from "@/lib/creator";
 import { HALLOWEEN_CODE, isHalloweenCode } from "@/lib/halloween";
+import { CHRISTMAS_CODE, isChristmasCode } from "@/lib/christmas";
 import { redeemGift, usableGift } from "@/lib/gifts";
 import { GIFT_COOKIE } from "@/lib/giftCookie";
 import {
@@ -254,9 +255,9 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
   const paying = plan !== "FREE" && !adminTest && !byAdmin && !freeStarter && !giftCode;
   if (paying && form.get("startNow") !== "on") return { error: "consentRequired", values };
   // Someone's creator code: a tenth off this first payment, and the server counts for them.
-  // Or the Halloween code (halloween.ts), typed in the same field: a fifth off.
+  // Seasonal codes share the same field.
   const code = paying ? String(form.get("creatorCode") ?? "").trim() : "";
-  const promoCode = code && isHalloweenCode(code) ? HALLOWEEN_CODE : undefined;
+  const promoCode = isChristmasCode(code) ? CHRISTMAS_CODE : isHalloweenCode(code) ? HALLOWEEN_CODE : undefined;
   const creator = code && !promoCode ? await checkCreatorCode(code, user.id) : null;
   if (creator && "error" in creator) return { error: creator.error, values };
 
