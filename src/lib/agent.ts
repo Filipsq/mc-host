@@ -486,6 +486,14 @@ export async function listFiles(id: string, path: string): Promise<{ path: strin
   return res.json();
 }
 
+export type FileHit = { path: string; type: FileEntry["type"]; size: number; modified: string };
+
+/** Files and folders anywhere on the server whose name has every word of `q`. */
+export async function searchFiles(id: string, q: string): Promise<{ hits: FileHit[]; truncated: boolean; partial?: boolean }> {
+  const res = await agentFetch(`/servers/${id}/files/search?q=${encodeURIComponent(q)}`, { timeoutMs: 15_000 });
+  return res.json();
+}
+
 /** Opens a file for download; with max, a bigger file fails with 413. */
 export async function openFile(id: string, path: string, opts: { signal?: AbortSignal; max?: number; range?: [number, number] } = {}) {
   const max = opts.max ? `&max=${opts.max}` : "";
