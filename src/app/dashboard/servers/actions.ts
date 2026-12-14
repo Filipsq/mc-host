@@ -73,6 +73,8 @@ import { XBOX_DAYS, XBOX_PRICE, takesBedrockPlayers } from "@/lib/xbox";
 import { getPluginInfos, uninstallableProjects } from "@/lib/modrinth";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
 import { OTHER_GAME_MIN_PLAN, VALHEIM_PRESETS, isMinecraft, isOtherGame, valheimPasswordOk } from "@/lib/otherGames";
+import { aiEnabled } from "@/lib/ai";
+import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
 import { SERVER_PASSWORD, TERRARIA_KINDS, TMOD_MIN_PLAN, requiredArch, WORLD_DIFFICULTIES, WORLD_SEED, WORLD_SIZES } from "@/lib/terraria";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format, type Messages } from "@/i18n/messages";
@@ -632,6 +634,39 @@ export async function buyDomainAction(id: string, _: CheckoutState, form: FormDa
     });
   } catch (err) {
     console.error("own domain checkout failed", server.id, err);
+    return { error: "paymentsUnavailable" };
+  }
+  redirect(url);
+}
+
+/** Buys ASSISTANT_DAYS of the AI assistant, with its budget for Claude, for any Minecraft server (src/lib/assistant.ts). */
+export async function buyAssistantAction(id: string, _: CheckoutState, form: FormData): Promise<CheckoutState> {
+  const user = await requireUser();
+  const server = await getOwnedServer(id, user.id);
+  if (!server) redirect("/dashboard");
+  if (!aiEnabled() || !isMinecraft(server.edition)) redirect(`/dashboard/servers/${server.id}`);
+  const adminTest = await adminTestBuy(form, server, user.id);
+  if (!adminTest && form.get("startNow") !== "on") return { error: "consentRequired" };
+
+  const [{ locale, currency }, t] = await Promise.all([getPreferences(), getMessages()]);
+  let url: string;
+  try {
+    await db.user.updateMany({ where: { id: user.id }, data: { locale } });
+    url = await startCheckout({
+      user,
+      server,
+      plan: server.plan,
+      days: 0,
+      currency,
+      locale,
+      productName: format(t.assistant.productName, { days: ASSISTANT_DAYS, server: server.name }),
+      startConsent: true,
+      ai: { days: ASSISTANT_DAYS, amount: ASSISTANT_PRICE[currency] },
+      adminTest,
+      method: payMethod(form),
+    });
+  } catch (err) {
+    console.error("assistant checkout failed", server.id, err);
     return { error: "paymentsUnavailable" };
   }
   redirect(url);

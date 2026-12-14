@@ -44,8 +44,8 @@ const SERVER_FIELDS = {
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const time = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
-/** One server as text: what it is, its state right now and the owner's plugins or mods by name. */
-async function describeServer(s: ServerFacts) {
+/** One server as text (also for the AI assistant, src/lib/assistant.ts): what it is, its state right now and the owner's plugins or mods by name. */
+export async function describeServer(s: ServerFacts) {
   const [live, history] = await Promise.all([getLiveDetails(s).catch(() => null), serverHistory(s.id, 10).catch(() => [])]);
   const names = await getPluginInfos(s.plugins.filter(isProjectId));
   const plugins = s.plugins.map((p) => {
@@ -68,7 +68,7 @@ async function describeServer(s: ServerFacts) {
     .join("\n");
 }
 
-async function consoleBlock(s: Pick<Server, "id" | "name">) {
+export async function consoleBlock(s: Pick<Server, "id" | "name">) {
   const lines = await readLogTail(s.id).catch(() => null);
   if (!lines) return `Konsola „${s.name}”: nie udało się odczytać.`;
   const text = lines.slice(-CONSOLE_LINES).map((l) => l.replace(ANSI, "")).join("\n");

@@ -13,6 +13,7 @@ import { periodPrice, type PeriodDays } from "./periods";
 import { canSellMemory, heldMemoryMb } from "./capacity";
 import { diskLimitMb } from "./disk";
 import { addonList, domainPaidFor, domainUntilAfter, hasOwnDomain, monthlyWithAddons, type AddonId } from "./addons";
+import { aiUntilAfter, assistantCreditUsd } from "./assistant";
 import {
   FREE_IDLE_DAYS,
   FREE_IDLE_FROM,
@@ -72,13 +73,14 @@ export async function startCheckout(opts: {
   addonsOnly?: { amount: number }; // add-ons bought for the time left (addonCost); days is 0
   xbox?: { days: number; amount: number }; // console joining for a free server (xbox.ts); days is 0 and nothing else changes
   domain?: { days: number; amount: number }; // an own domain for a free server (DOMAIN_DAYS in addons.ts); the same
+  ai?: { days: number; amount: number }; // the AI assistant for any server (assistant.ts); the same
   creatorId?: string; // a creator code was entered (creator.ts): a new server's first payment costs less
   promoCode?: string; // the Halloween code (halloween.ts): the same, without a creator
   renewCode?: string; // the server's renewal code (renewCode.ts): a fifth off extending it, at most a month's worth
   adminTest?: boolean; // an admin's test server (Server.adminTest): bought for 0, applied at once, no Stripe
 }) {
-  const { user, server, plan, days, currency, locale, startConsent, upgrade, addonsOnly, xbox, domain } = opts;
-  const extra = xbox ?? domain; // days of one feature for a free server
+  const { user, server, plan, days, currency, locale, startConsent, upgrade, addonsOnly, xbox, domain, ai } = opts;
+  const extra = xbox ?? domain ?? ai; // days of one feature, nothing else changes
   const addons = addonList(opts.addons);
   const adminTest = !!opts.adminTest;
   // Cards go through Stripe; BLIK and bank transfers in złoty through CashBill
@@ -131,6 +133,7 @@ export async function startCheckout(opts: {
       addonsOnly: !!addonsOnly,
       xboxDays: xbox?.days ?? 0,
       domainDays: domain?.days ?? 0,
+      aiDays: ai?.days ?? 0,
       creatorId,
       promoCode: sale ? BLACK_FRIDAY_CODE : (promoCode ?? renewCode ?? startOffer),
       paysafecard,
@@ -203,6 +206,8 @@ export async function fulfillPayment(paymentId: string) {
   if (await fulfillXboxPayment(paymentId)) return;
   // An own domain for a free server: the same.
   if (await fulfillDomainPayment(paymentId)) return;
+  // The AI assistant: its days and budget.
+  if (await fulfillAssistantPayment(paymentId)) return;
   const now = new Date();
   let inviter: Inviter | null = null;
   let creator: CreatorReward | null = null;
@@ -307,6 +312,26 @@ async function fulfillDomainPayment(paymentId: string): Promise<boolean> {
   console.info("own domain paid", server.id, payment.domainDays, "days, until", updated.domainUntil?.toISOString());
   // A domain already set (bought more days in time) keeps working.
   if (updated.customDomain) await syncHostAliases().catch((err) => console.error("host aliases not sent", err));
+  return true;
+}
+
+/**
+ * A payment for the AI assistant: adds its days and one purchase's budget for
+ * Claude (assistant.ts). Safe to call more than once.
+ */
+async function fulfillAssistantPayment(paymentId: string): Promise<boolean> {
+  const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { aiDays: true, serverId: true } });
+  if (payment.aiDays <= 0) return false;
+  const now = new Date();
+  const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
+  if (claimed.count === 0) return true;
+  const server = payment.serverId ? await db.server.findUnique({ where: { id: payment.serverId } }) : null;
+  if (!server) return true; // deleted before the payment went through
+  const updated = await db.server.update({
+    where: { id: server.id },
+    data: { aiUntil: aiUntilAfter(server, payment.aiDays, now), aiCreditUsd: { increment: assistantCreditUsd() } },
+  });
+  console.info("assistant paid", server.id, payment.aiDays, "days, until", updated.aiUntil?.toISOString(), "budget", updated.aiCreditUsd.toFixed(3));
   return true;
 }
 

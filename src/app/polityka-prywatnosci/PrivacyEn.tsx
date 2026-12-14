@@ -128,9 +128,11 @@ export default function PrivacyEn({ site }: { site: string }) {
           the feature off deletes this data.
         </li>
         <li>
-          <strong>Anthropic</strong> (USA): the Claude AI model that picks server settings in the AI creator. It only
-          receives the description typed into the creator, not the email address or other Account data. Data is
-          transferred to the USA under standard contractual clauses.
+          <strong>Anthropic</strong> (USA): the Claude AI model that picks server settings in the AI creator and, in the
+          paid AI assistant, carries out the server owner&apos;s requests. The creator only receives the description typed
+          into it. The assistant receives the chat with it and what it needs to work on the server: settings, the list of
+          plugins and mods, part of the console (which may include players&apos; nicknames). Neither receives the email
+          address or other Account data. Data is transferred to the USA under standard contractual clauses.
         </li>
         <li>
           <strong>OpenBot</strong>: the admin’s AI assistant that answers simple questions in the help chat. It

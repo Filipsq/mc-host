@@ -20,6 +20,7 @@ import { latestVersionNumber } from "@/lib/addonVersions";
 import { EDITION_NAMES } from "@/lib/editions";
 import { isTerrariaKind } from "@/lib/terraria";
 import { isMinecraft } from "@/lib/otherGames";
+import { aiEnabled } from "@/lib/ai";
 import { takesBedrockPlayers } from "@/lib/xbox";
 import { takesBedrockAddons } from "@/lib/bedrockAddons";
 import EditionIcon from "@/components/EditionIcon";
@@ -95,6 +96,8 @@ export default async function ServerLayout({ children, params }: { children: Rea
     {
       title: p.manage,
       items: [
+        // The paid AI assistant (src/lib/assistant.ts): offered on every Minecraft server once the site has a key.
+        can("owner") && aiEnabled() && isMinecraft(server.edition) && { key: "assistant" as const, label: all.assistant.nav, path: "/asystent" },
         !unpaid && can("console") && { key: "console" as const, label: p.console, path: "/console" },
         live !== "awaitingPayment" && can("files") && { key: "files" as const, label: all.files.title, path: "/files" },
         can("settings") && { key: "settings" as const, label: all.settings.title, path: "/settings", also: ["/type"] },
