@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
@@ -6,7 +7,7 @@ import { getMessages, getPreferences } from "@/i18n/server";
 import { CHAT_RATE, MAX_LENGTH, readChat } from "@/lib/support";
 import SupportChat from "@/components/SupportChat";
 import CopyForClaude from "@/components/CopyForClaude";
-import ServerInfoCards, { SERVER_CARD_FIELDS } from "../../ServerInfoCards";
+import ServerInfoCards, { SERVER_CARD_FIELDS, ServerInfoCardsLoading } from "../../ServerInfoCards";
 import { formats } from "../../format";
 
 type Props = { params: Promise<{ userId: string }> };
@@ -44,7 +45,10 @@ export default async function AdminChat({ params }: Props) {
           <Link className="button secondary small" href={`/admin/users/${user.id}`}>{t.admin.profile}</Link>
         </div>
       </header>
-      <ServerInfoCards servers={user.servers} all={all} f={formats(locale)} />
+      {/* The cards ask the machines; the chat mustn't wait for them. */}
+      <Suspense fallback={<ServerInfoCardsLoading servers={user.servers} all={all} />}>
+        <ServerInfoCards servers={user.servers} all={all} f={formats(locale)} />
+      </Suspense>
       <SupportChat
         t={t}
         initial={state}

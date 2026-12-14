@@ -152,3 +152,28 @@ export default async function ServerInfoCards({ servers, all, f }: { servers: Ca
     </div>
   );
 }
+
+/**
+ * What shows while the cards ask the machines (up to a few seconds): the same closed cards without
+ * their state, so the chat below appears at once instead of waiting for them.
+ */
+export function ServerInfoCardsLoading({ servers, all }: { servers: CardServer[]; all: Messages }) {
+  if (servers.length === 0) return null;
+  return (
+    <div className="srv-cards" aria-busy="true">
+      {servers.map((s) => (
+        <details key={s.id} className="srv-card">
+          <summary>
+            <span className="srv-card-head">
+              <span className="srv-card-name">{s.name}</span>
+              <span className="badge unknown">…</span>
+            </span>
+            <span className="srv-card-sub muted small">
+              {typeText(s, all)} · {versionText(s, all)} · {all.plans[s.plan]} · {s.node}
+            </span>
+          </summary>
+        </details>
+      ))}
+    </div>
+  );
+}

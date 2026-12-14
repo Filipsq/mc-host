@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { compareSortValues, sortCollator, type SortDir, type SortValue } from "./sortOrder";
 
-/** What a cell sorts by: text, a number (dates as their time), or null for "nothing here", always last. */
-export type SortValue = string | number | null;
+export type { SortValue };
 
 export type SortColumn = {
   label: string;
@@ -17,18 +18,38 @@ export type SortColumn = {
 
 export type SortRow = { key: string; cells: ReactNode[]; values: SortValue[] };
 
-type Sort = { col: number; dir: "asc" | "desc" };
+type Sort = { col: number; dir: SortDir };
+
+/**
+ * Sorting done by the server, for tables split into pages: the rows arrive already in order,
+ * and each sortable header is a link that asks for the other order (null for a column that can't be sorted).
+ */
+export type ServerSort = { active: Sort | null; hrefs: (string | null)[] };
 
 /**
  * An admin table whose headers sort it when clicked (again to flip the order).
  * Rows arrive already rendered from the server; until a header is clicked they keep the server's order.
  * The chosen order is remembered for the browser tab under `id`, so it survives filtering and reloads.
  */
-export default function SortableTable({ id, columns, rows, locale }: { id: string; columns: SortColumn[]; rows: SortRow[]; locale: string }) {
-  const [sort, setSort] = useState<Sort | null>(null);
+export default function SortableTable({
+  id,
+  columns,
+  rows,
+  locale,
+  server,
+}: {
+  id: string;
+  columns: SortColumn[];
+  rows: SortRow[];
+  locale: string;
+  server?: ServerSort;
+}) {
+  const [clientSort, setSort] = useState<Sort | null>(null);
+  const sort = server ? server.active : clientSort;
   const storageKey = `admin-sort:${id}`;
 
   useEffect(() => {
+    if (server) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as Sort | null;
       if (saved && columns[saved.col]?.sortable) setSort(saved);
@@ -38,17 +59,10 @@ export default function SortableTable({ id, columns, rows, locale }: { id: strin
   }, [storageKey]);
 
   const sorted = useMemo(() => {
-    if (!sort) return rows;
-    const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
-    const sign = sort.dir === "asc" ? 1 : -1;
-    return [...rows].sort((a, b) => {
-      const x = a.values[sort.col];
-      const y = b.values[sort.col];
-      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-      const diff = typeof x === "number" && typeof y === "number" ? x - y : collator.compare(String(x), String(y));
-      return sign * diff;
-    });
-  }, [rows, sort, locale]);
+    if (!sort || server) return rows;
+    const collator = sortCollator(locale);
+    return [...rows].sort((a, b) => compareSortValues(a.values[sort.col], b.values[sort.col], sort.dir, collator));
+  }, [rows, sort, locale, server]);
 
   function choose(col: number) {
     const next: Sort =
@@ -71,7 +85,14 @@ export default function SortableTable({ id, columns, rows, locale }: { id: strin
                 aria-label={c.labelHidden ? c.label : undefined}
                 aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
               >
-                {c.sortable ? (
+                {server?.hrefs[i] ? (
+                  <Link href={server.hrefs[i]} className={`th-sort${active ? " active" : ""}`} scroll={false}>
+                    {c.label}
+                    <span className="arrow" aria-hidden>
+                      {active ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}
+                    </span>
+                  </Link>
+                ) : c.sortable && !server ? (
                   <button type="button" className={`th-sort${active ? " active" : ""}`} onClick={() => choose(i)}>
                     {c.label}
                     <span className="arrow" aria-hidden>
