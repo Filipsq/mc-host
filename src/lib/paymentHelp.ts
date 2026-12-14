@@ -12,10 +12,57 @@ import { defaultLocale, isLocale } from "@/i18n/config";
 // in the support chat and by email, whether they need help: maybe they were
 // looking for paysafecard or another way to pay, which the admin can sort out
 // with them in the chat. Each payment is asked about once (Payment.helpSentAt).
+// The billing job also asks on its own (autoPaymentHelp below), once a
+// checkout has waited AUTO_AFTER_MINUTES without being paid.
 
 export type HelpResult = "sent" | "already" | "notPending";
 
-export async function sendPaymentHelp(paymentId: string, adminId: string, now = new Date()): Promise<HelpResult> {
+/** Minutes an unfinished checkout waits before the automatic question. */
+export const AUTO_AFTER_MINUTES = 10;
+// Older checkouts are left alone, so the first run doesn't write about old ones.
+const AUTO_MAX_AGE_MS = 2 * 60 * 60_000;
+// One automatic question per customer in this long, however many checkouts they leave.
+const AUTO_USER_GAP_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * Asks, without an admin, the buyers whose checkout has been waiting at least
+ * AUTO_AFTER_MINUTES: the same message as the admin's button. Skipped when the
+ * customer has since paid, is still trying (a newer checkout), was asked in the
+ * last week, is an admin, or the payment is a card renewal or mcoins.
+ */
+export async function autoPaymentHelp(now = new Date()): Promise<number> {
+  const waiting = await db.payment.findMany({
+    where: {
+      status: "PENDING",
+      helpSentAt: null,
+      renewal: false,
+      amount: { gt: 0 },
+      mcoinOrder: { is: null },
+      user: { admin: false },
+      createdAt: { lt: new Date(now.getTime() - AUTO_AFTER_MINUTES * 60_000), gt: new Date(now.getTime() - AUTO_MAX_AGE_MS) },
+    },
+    select: { id: true, userId: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+  // The message is signed by the first admin (the owner), as if they had clicked it.
+  const admin = await db.user.findFirst({ where: { admin: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
+  let sent = 0;
+  const seen = new Set<string>();
+  for (const p of waiting) {
+    if (seen.has(p.userId)) continue;
+    seen.add(p.userId);
+    const [later, asked] = await Promise.all([
+      // Paid since, or started another checkout: no question about this one.
+      db.payment.count({ where: { userId: p.userId, id: { not: p.id }, createdAt: { gt: p.createdAt } } }),
+      db.payment.count({ where: { userId: p.userId, helpSentAt: { gt: new Date(now.getTime() - AUTO_USER_GAP_MS) } } }),
+    ]);
+    if (later > 0 || asked > 0) continue;
+    if ((await sendPaymentHelp(p.id, admin?.id ?? null, now)) === "sent") sent++;
+  }
+  return sent;
+}
+
+export async function sendPaymentHelp(paymentId: string, adminId: string | null, now = new Date()): Promise<HelpResult> {
   const payment = await db.payment.findUnique({
     where: { id: paymentId },
     include: { user: { select: { id: true, email: true, locale: true } }, server: { select: { name: true } } },

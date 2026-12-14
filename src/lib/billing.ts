@@ -36,6 +36,7 @@ import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffe
 import { RENEW_CODE_DISCOUNT, isRenewCodeFor, issueRenewCode, normalizeRenewCode, renewCodeDiscount } from "./renewCode";
 import { startQueued } from "./startQueue";
 import { xboxAllowed, xboxUntilAfter } from "./xbox";
+import { autoPaymentHelp } from "./paymentHelp";
 import type { Currency, Locale } from "@/i18n/config";
 
 // Paid plans are prepaid for 7 to 90 days (periods.ts) rather than auto-renewing
@@ -679,7 +680,7 @@ export async function removeLeftoverContainers(now = new Date()) {
 }
 
 export async function runBillingJob(now = new Date()) {
-  const result = { renewed: 0, xboxStopped: 0, adBoostsEnded: 0, domainsStopped: 0, suspended: 0, reminded: 0, warned: 0, deleted: 0, idleWarned: 0, idleDeleted: 0, comeback: 0, startOffers: 0, abandoned: 0, provisioned: 0, leftovers: 0, queueStarted: 0, botHandedOver: 0 };
+  const result = { renewed: 0, xboxStopped: 0, adBoostsEnded: 0, domainsStopped: 0, suspended: 0, reminded: 0, warned: 0, deleted: 0, idleWarned: 0, idleDeleted: 0, comeback: 0, startOffers: 0, abandoned: 0, provisioned: 0, leftovers: 0, queueStarted: 0, botHandedOver: 0, paymentHelp: 0 };
   const onHost: ServerStatus[] = ["RUNNING", "STOPPED", "PROVISIONING"];
 
   // Free servers waiting for room: start those that fit now.
@@ -691,6 +692,12 @@ export async function runBillingJob(now = new Date()) {
   // Help chat questions the support bot never answered (a restart lost its timer) go to the admins.
   result.botHandedOver = await handOverLate(now).catch((err) => {
     console.error("support bot hand-over failed", err);
+    return 0;
+  });
+
+  // Checkouts left unpaid for a while: ask the customer if they need help (paymentHelp.ts).
+  result.paymentHelp = await autoPaymentHelp(now).catch((err) => {
+    console.error("automatic payment help failed", err);
     return 0;
   });
 
