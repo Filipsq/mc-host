@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { heldMemoryMb, overbook, overbookOf } from "@/lib/capacity";
 import { nodeById, nodes } from "@/lib/nodes";
+import { scalingAdvice } from "@/lib/scaling";
 import { nbpRates, toPln } from "@/lib/exchange";
 import { saveMachineCostsAction } from "./actions";
 import { PAYMENT_PERIODS, daysUntil, monthlyNet, nextPaymentOn, warsawToday } from "@/lib/machinePayments";
@@ -410,9 +411,22 @@ async function Machines() {
         }
       : null;
   const soldHint = overbook() > 1 ? format(o.overbookShort, { factor: f.number(overbook()) }) : t.heldHint;
+  const advice = scalingAdvice(rows);
+  const sc = o.scaling;
 
   return (
-    <div className="table-scroll card flush">
+    <>
+      <div className={`notice ${advice.level === "ok" ? "success" : "warn"}`}>
+        <strong>{sc[advice.level]}</strong>
+        {advice.reasons.length > 0 && (
+          <ul className="small">
+            {advice.reasons.map((r, i) => (
+              <li key={i}>{format(sc.reasons[r.key], { value: r.value ?? 0, machine: r.machine ?? "" })}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="table-scroll card flush">
       <table className="admin-table compact machines">
         <thead>
           <tr>
@@ -482,7 +496,8 @@ async function Machines() {
           })}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 
