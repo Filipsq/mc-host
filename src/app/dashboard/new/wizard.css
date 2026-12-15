@@ -44,3 +44,26 @@ main.new-page { max-width: 970px; }
 .wizard-actions small { color:var(--muted); }
 .wizard-ai:empty { display:none; }
 #wizard-progress button:disabled { opacity:1; }
+
+.wizard-ai .ai-open-link {
+  flex-direction: column;
+  text-align: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 12px;
+}
+.wizard-ai .ai-open-link .button {
+  min-height: 48px;
+  padding-inline: 25px;
+  border: 1px solid #d8ccff;
+  color: #1d1539;
+  background: linear-gradient(115deg, #ae9bff, #ede6ff 46%, #b4a1ff);
+  box-shadow: 0 0 20px rgb(172 147 255 / 28%), inset 0 1px 0 #fff;
+}
+.wizard-ai .ai-open-link .button:hover {
+  box-shadow: 0 0 26px rgb(172 147 255 / 48%), inset 0 1px 0 #fff;
+}
+.wizard-ai .ai-open-link .button:focus-visible {
+  outline: 2px solid #ede6ff;
+  outline-offset: 4px;
+}
