@@ -633,3 +633,34 @@ func TestDirectMemoryScalesWithPlan(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupsToKeep(t *testing.T) {
+	gb := int64(1) << 30
+	list := []backupInfo{{Size: 24 * gb}, {Size: 24 * gb}, {Size: 24 * gb}, {Size: 8 * gb}, {Size: 2 * gb}}
+	for _, c := range []struct {
+		keep   int
+		budget int64
+		want   int
+	}{
+		{14, 0, 5},       // no budget: the plan's count
+		{2, 0, 2},        // fewer kept than made
+		{14, 80 * gb, 4}, // 24+24+24+8 fits, the next 2 GB doesn't
+		{14, 50 * gb, 2},
+		{14, 10 * gb, 1}, // the newest stays even over the budget
+		{0, 10 * gb, 0},
+	} {
+		if got := backupsToKeep(list, c.keep, c.budget); got != c.want {
+			t.Errorf("keep %d budget %d GB: got %d, want %d", c.keep, c.budget/gb, got, c.want)
+		}
+	}
+}
+
+func TestBackupFits(t *testing.T) {
+	gb := int64(1) << 30
+	if !backupFits(100*gb, 600*gb, 24*gb) {
+		t.Error("76 GB left of 600 is more than a tenth")
+	}
+	if backupFits(51*gb, 629*gb, 24*gb) {
+		t.Error("27 GB left of 629 is less than a tenth")
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -23,17 +24,24 @@ import (
 // time>.tar.gz. The plan sets how many are kept (the mchost.backups label),
 // and a scheduler makes one a day for every server that has run since its
 // last backup.
+//
+// Every backup is a full copy, so a big world can fill the machine's disk:
+// a server's backups together may take at most backupBudget times its plan's
+// disk space (the newest is always kept), and a backup that would leave less
+// than a tenth of the disk free for the worlds is not made.
 
 const (
 	backupImage      = "alpine:3.22"
 	backupTimeFormat = "20060102-150405"
 	backupEvery      = 24 * time.Hour
+	backupBudget     = 3
 )
 
 var (
 	backupFile        = regexp.MustCompile(`^\d{8}-\d{6}\.tar\.gz$`)
 	errNoBackups      = errors.New("backups are not included in this plan")
 	errBackupNotFound = errors.New("backup not found")
+	errBackupNoSpace  = errors.New("not enough free disk space for a backup")
 )
 
 type backupInfo struct {
@@ -103,6 +111,9 @@ func (a *agent) backup(ctx context.Context, id string) (backupInfo, error) {
 	if err := os.MkdirAll(a.backupPath(id), 0o755); err != nil {
 		return backupInfo{}, err
 	}
+	if err := a.makeBackupRoom(id, keep); err != nil {
+		return backupInfo{}, err
+	}
 	if info.State.Status == "running" {
 		resume := a.pauseSaving(ctx, name, info.Config.Labels["mchost.edition"])
 		defer resume()
@@ -170,7 +181,64 @@ func (a *agent) pauseSaving(ctx context.Context, name, edition string) (resume f
 	return later("rcon-cli", "save-on")
 }
 
-// pruneBackups deletes all but the newest keep backups, and any half-written
+// backupsToKeep is how many of list (newest first) stay: at most keep, and
+// only as many as fit in budget bytes (0: no budget), but always the newest.
+func backupsToKeep(list []backupInfo, keep int, budget int64) int {
+	n := min(keep, len(list))
+	if budget <= 0 {
+		return n
+	}
+	var sum int64
+	for i := range n {
+		sum += list[i].Size
+		if i > 0 && sum > budget {
+			return i
+		}
+	}
+	return n
+}
+
+// backupFits reports whether a backup of need bytes leaves a tenth of the
+// disk (and the file manager's reserve, already taken off free) for the worlds.
+func backupFits(free, total, need int64) bool {
+	return free-need >= total/10
+}
+
+// backupDisk is the free space (less the file manager's reserve) and size
+// of the disk the backups are on.
+func (a *agent) backupDisk() (free, total int64) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(a.backupDir, &st); err != nil {
+		return 0, 0
+	}
+	return int64(st.Bavail)*st.Bsize - a.diskReserve, int64(st.Blocks) * st.Bsize
+}
+
+// makeBackupRoom makes sure the disk has room for one more backup of the
+// server, about as big as its newest. When it doesn't, the server's own oldest
+// backups go first, down to the newest one; if that isn't enough, no backup.
+func (a *agent) makeBackupRoom(id string, keep int) error {
+	list, err := a.listBackups(id)
+	if err != nil {
+		return err
+	}
+	var need int64
+	if len(list) > 0 {
+		need = list[0].Size
+	}
+	if free, total := a.backupDisk(); total == 0 || backupFits(free, total, need) {
+		return nil
+	}
+	a.pruneBackups(id, max(1, keep-1))
+	if free, total := a.backupDisk(); !backupFits(free, total, need) {
+		log.Printf("backup %s: disk nearly full (%d MB free of %d MB), skipped", id, free>>20, total>>20)
+		return errBackupNoSpace
+	}
+	return nil
+}
+
+// pruneBackups deletes all but the newest keep backups, then the oldest of
+// those while together they're over the server's budget, and any half-written
 // ones (callers hold the server's lock, so none is in progress).
 func (a *agent) pruneBackups(id string, keep int) {
 	list, err := a.listBackups(id)
@@ -178,7 +246,7 @@ func (a *agent) pruneBackups(id string, keep int) {
 		log.Printf("prune backups %s: %v", id, err)
 		return
 	}
-	for i := keep; i < len(list); i++ {
+	for i := backupsToKeep(list, keep, backupBudget*a.diskLimit(id)); i < len(list); i++ {
 		if err := os.Remove(a.backupPath(id, list[i].Name)); err != nil {
 			log.Printf("prune backup %s/%s: %v", id, list[i].Name, err)
 		}
