@@ -18,8 +18,7 @@ import { ISLAND_COMMAND, LOADER_NAMES, isModLoader, isServerKind, modpackPage } 
 import { canCrossplay, canRunNonPremium } from "@/lib/plugins";
 import { usesClassicPanel } from "@/lib/panelView";
 import { kindLabel, shownVersion } from "@/lib/serverType";
-import { latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
-import { LOADER_VERSIONS } from "@/lib/settings";
+import { allLoaderVersions, latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
 import { Activity, ArrowUpCircle, Gift, Globe } from "lucide-react";
 import { activeLevel, canTrim } from "@/lib/worlds";
 import { isTerrariaKind, isWorldDifficulty, isWorldSize } from "@/lib/terraria";
@@ -66,7 +65,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
   // "Resetuj serwer": the owner of a Java server that runs; the versions it can pick for Paper and each loader.
   const resetVersions =
     can("owner") && server.edition === "JAVA" && onHost(server)
-      ? { vanilla: await offeredVersions("vanilla"), ...LOADER_VERSIONS }
+      ? { vanilla: await offeredVersions("vanilla"), ...(await allLoaderVersions()) }
       : null;
   const t = all.server;
   const b = all.billing;

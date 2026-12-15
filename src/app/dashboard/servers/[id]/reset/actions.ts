@@ -12,7 +12,6 @@ import { getServerFor } from "@/lib/access";
 import { applyToHost, onHost } from "@/lib/servers";
 import { planById } from "@/lib/plans";
 import { offeredVersions } from "@/lib/addonVersions";
-import { LOADER_VERSIONS } from "@/lib/settings";
 import { isModLoader } from "@/lib/modpacks";
 import { RESET_KINDS, resetRemovals } from "@/lib/serverReset";
 import { nextWorldName, randomSeed } from "@/lib/worlds";
@@ -42,7 +41,7 @@ export async function resetServerAction(id: string, _: ResetState, form: FormDat
   if (!parsed.success) return { error: "failed" };
   if (!onHost(server)) return { error: "notOnHost" };
   const { kind, version } = parsed.data;
-  const versions = isModLoader(kind) ? LOADER_VERSIONS[kind] : await offeredVersions("vanilla");
+  const versions = await offeredVersions(isModLoader(kind) ? kind : "vanilla");
   if (!versions.includes(version)) return { error: "version" };
 
   if (planById(server.plan).backupsKept > 0) {

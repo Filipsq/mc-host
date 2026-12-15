@@ -359,15 +359,21 @@ export async function projectsWithoutBuild(ids: string[], loaders: string[], gam
   return missing.filter((id) => id !== null);
 }
 
-/** The newest Minecraft release, as Modrinth lists it (kept for an hour); undefined if it doesn't answer. */
-export async function newestGameRelease(): Promise<string | undefined> {
+/** Every Minecraft release, as Modrinth lists it (kept for an hour); undefined if it doesn't answer. */
+export async function gameReleases(): Promise<string[] | undefined> {
   try {
     const tags = await get<{ version: string; version_type: string }[]>("/v2/tag/game_version", 3600);
-    return newest((tags ?? []).filter((t) => t.version_type === "release").map((t) => t.version));
+    return (tags ?? []).filter((t) => t.version_type === "release" && RELEASE.test(t.version)).map((t) => t.version);
   } catch (err) {
     console.error("modrinth version list failed", err);
     return undefined;
   }
+}
+
+/** The newest Minecraft release, as Modrinth lists it (kept for an hour); undefined if it doesn't answer. */
+export async function newestGameRelease(): Promise<string | undefined> {
+  const releases = await gameReleases();
+  return releases && newest(releases);
 }
 
 export type PackArt = { icon?: string; image?: string };

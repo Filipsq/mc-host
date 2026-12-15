@@ -10,7 +10,7 @@ import { plans } from "@/lib/plans";
 import { PLUGINS_MAX, isPickedMod, supportsPlugins } from "@/lib/plugins";
 import { onHost } from "@/lib/servers";
 import { kindLabel, typeOfKind, usesMods } from "@/lib/serverType";
-import { latestVersionNumber } from "@/lib/addonVersions";
+import { allLoaderVersions, latestVersionNumber } from "@/lib/addonVersions";
 import TypeForm from "./TypeForm";
 import UploadPack from "./UploadPack";
 
@@ -24,12 +24,14 @@ export default async function ServerTypePage({ params, searchParams }: Props) {
   const pickedMods = query.type === "mods" ? [...new Set((query.mods ?? "").split(","))].filter(isPickedMod).slice(0, PLUGINS_MAX) : [];
   const server = await getServerFor(id, session.user.id, "owner");
   if (!server || server.edition !== "JAVA") notFound();
-  const [t, { locale }, packArt, cfPacks, latest] = await Promise.all([
+  const [t, { locale }, packArt, cfPacks, latest, loaderVersions, modsLatest] = await Promise.all([
     getMessages(),
     getPreferences(),
     getPackArt(CURATED_PACKS.map((p) => p.slug)),
     curseforgeEnabled() ? curseforgePackOptions() : [],
     server.version === "LATEST" ? latestVersionNumber(server.kind) : undefined,
+    allLoaderVersions(),
+    latestVersionNumber("fabric"),
   ]);
 
   return (
@@ -60,6 +62,8 @@ export default async function ServerTypePage({ params, searchParams }: Props) {
           curseforge={curseforgeEnabled()}
           cfPacks={cfPacks}
           pickedMods={pickedMods}
+          loaderVersions={loaderVersions}
+          modsLatest={modsLatest}
           t={t.serverType}
           server={t.server}
         />

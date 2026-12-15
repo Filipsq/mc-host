@@ -3,7 +3,7 @@
 import type { Plan } from "@prisma/client";
 import { format, type Messages } from "@/i18n/messages";
 import { CURATED_PACKS, LOADER_NAMES, MOD_LOADERS, planForRam, type ModLoader } from "@/lib/modpacks";
-import { LOADER_VERSIONS, MOD_DEFAULT_VERSION } from "@/lib/settings";
+import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import PackSearch from "./PackSearch";
 
 // The mod pack and mod loader choices, shared by the new server form and the
@@ -116,13 +116,21 @@ type LoaderProps = {
   version: string;
   onLoader: (loader: ModLoader) => void;
   onVersion: (version: string) => void;
+  versions: Record<ModLoader, string[]>; // offeredLoaderVersions for each loader
+  latest?: string; // the release "Najnowsza" stands for now, when known
+  loaderPicked?: boolean; // the loader was picked on its own tile already: only the version is asked
 };
 
-export function LoaderFields({ t, loader, version, onLoader, onVersion }: LoaderProps) {
+/** The version to keep when switching to `loader`: the one picked if it has it, else the usual one for mods. */
+export const versionFor = (versions: Record<ModLoader, string[]>, loader: ModLoader, version: string) =>
+  versions[loader].includes(version) ? version : MOD_DEFAULT_VERSION;
+
+export function LoaderFields({ t, loader, version, onLoader, onVersion, versions, latest, loaderPicked }: LoaderProps) {
   return (
     <fieldset className="stack">
-      <legend>{t.loader}</legend>
-      {MOD_LOADERS.map((l) => (
+      <legend>{loaderPicked ? `${LOADER_NAMES[loader]}: ${t.modVersion}` : t.loader}</legend>
+      {loaderPicked && <input type="hidden" name="loader" value={loader} />}
+      {!loaderPicked && MOD_LOADERS.map((l) => (
         <label key={l} className="choice">
           <input
             type="radio"
@@ -131,7 +139,7 @@ export function LoaderFields({ t, loader, version, onLoader, onVersion }: Loader
             checked={loader === l}
             onChange={() => {
               onLoader(l);
-              if (!LOADER_VERSIONS[l].includes(version)) onVersion(MOD_DEFAULT_VERSION);
+              onVersion(versionFor(versions, l, version));
             }}
           />
           <span>
@@ -140,11 +148,11 @@ export function LoaderFields({ t, loader, version, onLoader, onVersion }: Loader
         </label>
       ))}
       <label>
-        {t.modVersion}
+        {!loaderPicked && t.modVersion}
         <select name="modVersion" value={version} onChange={(e) => onVersion(e.target.value)}>
-          {LOADER_VERSIONS[loader].map((ver) => (
+          {versions[loader].map((ver) => (
             <option key={ver} value={ver}>
-              {ver === "LATEST" ? t.latestVersion : ver}
+              {ver === "LATEST" ? (latest ? `${t.latestVersion} (${latest})` : t.latestVersion) : ver}
             </option>
           ))}
         </select>

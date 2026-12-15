@@ -709,6 +709,8 @@ const pl = {
     },
     modVersion: "Wersja Minecrafta",
     modVersionHint: "Najwięcej modów jest na 1.21.1.",
+    modsTile: "Mody {loader}",
+    paperVersionHint: "Najnowsza sama przechodzi na nowe wersje. Starszą wybierz, jeśli Twoje pluginy albo gracze jej potrzebują.",
     latestVersion: "Najnowsza",
     modsNote: "Mody dodasz po utworzeniu serwera, w zakładce Mody. Gracze potrzebują tego samego loadera i tej samej wersji Minecrafta.",
     modsInfo: "{loader}, Minecraft {version}. Gracze potrzebują {loader} w tej samej wersji i modów oznaczonych „też u graczy”. Najłatwiej zainstalować je przez Modrinth App.",

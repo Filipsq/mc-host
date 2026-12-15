@@ -10,7 +10,7 @@ import PayBadges from "@/components/PayBadges";
 import CashbillButton from "@/components/CashbillButton";
 import PaymentConsent from "@/components/PaymentConsent";
 import { format, type Messages } from "@/i18n/messages";
-import { CURATED_PACKS, MODPACK_MIN_PLAN, isModLoader, planAtLeast, planForRam, type ModLoader } from "@/lib/modpacks";
+import { CURATED_PACKS, LOADER_NAMES, MODPACK_MIN_PLAN, MOD_LOADERS, isModLoader, planAtLeast, planForRam, type ModLoader } from "@/lib/modpacks";
 import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import { gameById, gamePluginTitles, isGameId, offeredGames, type GameId } from "@/lib/games";
 import { formatPrice, planById } from "@/lib/plans";
@@ -25,7 +25,7 @@ import { playersPlan, type HelperPick } from "@/lib/planHelper";
 import { Lightbulb, Sparkles } from "lucide-react";
 import AiCreator from "./AiCreator";
 import PlanHelper from "./PlanHelper";
-import { LoaderFields, PackFields, pickedCurseforge, type CurseforgeOption } from "./ModFields";
+import { LoaderFields, PackFields, pickedCurseforge, versionFor, type CurseforgeOption } from "./ModFields";
 import { huntFound } from "@/components/Halloween";
 import { HUNT_PUMPKINS } from "@/lib/halloween";
 import { CHRISTMAS_CODE } from "@/lib/christmas";
@@ -41,6 +41,8 @@ type Props = {
   valheimPassword: string; // a password to start with; Valheim needs one
   initialEdition?: Edition; // Terraria, Valheim or Hytale, when picked on the home page
   settings: Messages["settings"];
+  // Minecraft versions offered: per Paper game kind and per mod loader, and the numbers behind "Najnowsza".
+  versions: { paper: Record<string, string[]>; loaders: Record<ModLoader, string[]>; paperLatest?: string; modsLatest?: string };
   billing: Messages["billing"];
   legal: Messages["legal"];
   plans: PlanOption[];
@@ -104,7 +106,7 @@ function slugify(name: string) {
   return toAddress(name).replace(/-+$/, "");
 }
 
-export default function CreateServerForm({ title, t, helper, paidAddons, terraria, gameShort, otherGames, valheimPassword, initialEdition, settings, billing, legal, plans, addonOptions, defaultPlan, domain, money, initialGame, sale, halloween, initialPack, initialPackLink, packIcons, cfPacks, cfPicked, curseforge, admin, forUser, cashbill, creator, gift, ai }: Props) {
+export default function CreateServerForm({ title, t, helper, paidAddons, terraria, gameShort, otherGames, valheimPassword, initialEdition, settings, versions, billing, legal, plans, addonOptions, defaultPlan, domain, money, initialGame, sale, halloween, initialPack, initialPackLink, packIcons, cfPacks, cfPicked, curseforge, admin, forUser, cashbill, creator, gift, ai }: Props) {
   const [state, action, pending] = useActionState(createServerAction, {});
   const [testing, setTesting] = useState(false);
   const v = state.values ?? {};
@@ -117,6 +119,8 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
   const [name, setName] = useState(v.name ?? "");
   const [loader, setLoader] = useState<ModLoader>(isModLoader(v.loader) ? v.loader : "fabric");
   const [modVersion, setModVersion] = useState(v.modVersion ?? MOD_DEFAULT_VERSION);
+  // A Paper game's version; "Najnowsza" unless the owner picks an older one.
+  const [paperVersion, setPaperVersion] = useState(v.version ?? "LATEST");
   const [terrariaKind, setTerrariaKind] = useState<TerrariaKind>(isTerrariaKind(v.terrariaKind) ? v.terrariaKind : "vanilla");
   // What the AI creator picked beyond the form's own fields; sent as hidden fields.
   const [aiSettings, setAiSettings] = useState<Pick<Suggestion, "gameMode" | "difficulty" | "pvp" | "motd" | "plugins"> | null>(null);
@@ -239,6 +243,8 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
   }
   const modded = edition === "JAVA" && game === "modpack";
   const mods = edition === "JAVA" && game === "mods";
+  // The versions the picked Paper game offers (none: the game mode or pack decides).
+  const paperChoices = edition === "JAVA" ? (versions.paper[gameById(game).kind] ?? []) : [];
   // Mods and packs too, on any version: the owner adds a login mod themselves.
   const nonPremiumOffered = mods || modded || canRunNonPremium({ edition: "JAVA", kind: gameById(game).kind });
   // Mod packs need a paid plan with enough memory for the pack, so smaller plans can't be picked for them.
@@ -508,7 +514,31 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
         <fieldset className="stack">
           <legend className="new-step-title">{t.game}</legend>
           <div className="game-tiles">
-            {offeredGames(halloween, initialGame).map((g) => (
+            {offeredGames(halloween, initialGame).map((g) =>
+              // Own mods get a tile per loader, so Fabric, Forge and NeoForge are seen at once.
+              g.id === "mods" ? (
+                MOD_LOADERS.map((l) => (
+                  <label key={l} className="game-tile">
+                    <input
+                      type="radio"
+                      name="game"
+                      value="mods"
+                      checked={game === "mods" && loader === l}
+                      onChange={() => {
+                        setGame("mods");
+                        setLoader(l);
+                        setModVersion(versionFor(versions.loaders, l, modVersion));
+                        applyPlayers(step, { game: "mods" });
+                      }}
+                    />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/art/games/mods.svg" alt="" width={56} height={56} />
+                    <strong>{format(t.modsTile, { loader: LOADER_NAMES[l] })}</strong>
+                    <span className="muted small game-tile-short">{t.loaderHints[l]}</span>
+                    <span className="ram-pill">{format(t.ramFrom, { gb: g.ramGb })}</span>
+                  </label>
+                ))
+              ) : (
               <label key={g.id} className="game-tile">
                 <input
                   type="radio"
@@ -526,9 +556,23 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
                 <span className="muted small game-tile-short">{gameShort[g.id]}</span>
                 <span className="ram-pill">{format(t.ramFrom, { gb: g.ramGb })}</span>
               </label>
-            ))}
+              ),
+            )}
           </div>
           <GameDetail t={t} game={game} />
+          {paperChoices.length > 1 && (
+            <label>
+              {t.modVersion}
+              <select name="version" value={paperChoices.includes(paperVersion) ? paperVersion : "LATEST"} onChange={(e) => setPaperVersion(e.target.value)}>
+                {paperChoices.map((ver) => (
+                  <option key={ver} value={ver}>
+                    {ver === "LATEST" ? (versions.paperLatest ? `${t.latestVersion} (${versions.paperLatest})` : t.latestVersion) : ver}
+                  </option>
+                ))}
+              </select>
+              <span className="muted small">{t.paperVersionHint}</span>
+            </label>
+          )}
         </fieldset>
       {modded && (
         <PackFields
@@ -547,7 +591,18 @@ export default function CreateServerForm({ title, t, helper, paidAddons, terrari
           initialLink={v.packLink ?? initialPackLink}
         />
       )}
-      {mods && <LoaderFields t={t} loader={loader} version={modVersion} onLoader={setLoader} onVersion={setModVersion} />}
+      {mods && (
+        <LoaderFields
+          t={t}
+          loader={loader}
+          version={modVersion}
+          onLoader={setLoader}
+          onVersion={setModVersion}
+          versions={versions.loaders}
+          latest={versions.modsLatest}
+          loaderPicked
+        />
+      )}
       {edition === "JAVA" && nonPremiumOffered && (
         <label className="check">
           <input type="checkbox" name="nonPremium" checked={nonPremium} onChange={(e) => setNonPremium(e.target.checked)} />
