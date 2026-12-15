@@ -101,7 +101,6 @@ export default async function NewServerPage({ searchParams }: Props) {
         cashbill={paysafecardEnabled(currency)}
         title={t.server.newTitle}
         t={t.server}
-        helper={t.helper}
         paidAddons={t.paidAddons}
         addonOptions={addonOptions(t, currency)}
         terraria={t.terraria}

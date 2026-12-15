@@ -26,6 +26,7 @@ type Props = {
   formatMoney: { locale: string; currency: string };
   onPlanChange?: (plan: Plan) => void;
   /** The total to pay as text (null on the free plan), for a pay button shown elsewhere. */
+  onDaysChange?: (days: PeriodDays) => void;
   onTotalChange?: (total: string | null) => void;
   /** Paid add-ons ticked on top of a paid plan; submitted as `addons`, and counted in the total. */
   addons?: {
@@ -41,7 +42,7 @@ type Props = {
 };
 
 /** Radio cards for plan + period, with a live total. Submits `plan` and `days`. */
-export default function PlanPicker({ plans, defaultPlan, defaultDays, plan: outside, periodLabels, labels, formatMoney, onPlanChange, onTotalChange, addons, sale }: Props) {
+export default function PlanPicker({ plans, defaultPlan, defaultDays, plan: outside, periodLabels, labels, formatMoney, onPlanChange, onDaysChange, onTotalChange, addons, sale }: Props) {
   const [plan, setPlan] = useState<Plan>(defaultPlan);
   const [days, setDays] = useState<PeriodDays>(defaultDays ?? DEFAULT_PERIOD);
   useEffect(() => {
@@ -103,7 +104,7 @@ export default function PlanPicker({ plans, defaultPlan, defaultDays, plan: outs
           <div className="row" style={{ justifyContent: "flex-start" }}>
             {PERIODS.map((p) => (
               <label key={p.days} className="choice">
-                <input type="radio" name="days" value={p.days} checked={days === p.days} onChange={() => setDays(p.days)} />
+                <input type="radio" name="days" value={p.days} checked={days === p.days} onChange={() => { setDays(p.days); onDaysChange?.(p.days); }} />
                 {format(periodLabels.days, { days: p.days })}
                 {p.discount > 0 && <span className="off">{format(periodLabels.off, { n: p.discount })}</span>}
               </label>
