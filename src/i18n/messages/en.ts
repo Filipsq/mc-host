@@ -710,6 +710,8 @@ const en: Messages = {
     },
     modVersion: "Minecraft version",
     modVersionHint: "Most mods are made for 1.21.1.",
+    modsTile: "{loader} mods",
+    paperVersionHint: "Latest moves to new versions by itself. Pick an older one if your plugins or players need it.",
     latestVersion: "Newest",
     modsNote: "You add mods once the server is made, on its Mods page. Players need the same loader and Minecraft version.",
     modsInfo: "{loader}, Minecraft {version}. Players need {loader} on the same version and the mods marked \"players too\". The Modrinth App installs them most easily.",

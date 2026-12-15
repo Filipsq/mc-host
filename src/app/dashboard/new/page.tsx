@@ -8,7 +8,7 @@ import { addonOptions, planOptions } from "@/lib/planOptions";
 import { getPackArt } from "@/lib/modrinth";
 import { curseforgeEnabled, curseforgePackOptions, resolveCurseforgePack } from "@/lib/curseforge";
 import { curseforgePackValue } from "./ModFields";
-import { CURATED_PACKS, planForRam } from "@/lib/modpacks";
+import { CURATED_PACKS, isModLoader, planForRam } from "@/lib/modpacks";
 import { OTHER_GAME_MIN_PLAN, newValheimPassword } from "@/lib/otherGames";
 import { isGameId } from "@/lib/games";
 import { DESCRIPTION_MAX, aiDailyLimit, aiEnabled } from "@/lib/ai";
@@ -21,6 +21,9 @@ import { HALLOWEEN_CODE, HALLOWEEN_DISCOUNT, halloweenOn } from "@/lib/halloween
 import { CHRISTMAS_CODE, CHRISTMAS_DISCOUNT, christmasOn } from "@/lib/christmas";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn } from "@/lib/blackFriday";
 import CreateServerForm from "./CreateServerForm";
+import { allLoaderVersions, latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
+import { GAMES } from "@/lib/games";
+import { versionsFor } from "@/lib/settings";
 import { paysafecardEnabled } from "@/lib/cashbill";
 
 // What a pack from a Modrinth link is guessed to need (Modrinth doesn't say): most big packs run on Standard.
@@ -75,6 +78,20 @@ export default async function NewServerPage({ searchParams }: Props) {
       : !forUser && (hasFree || freeStarters > 0)
         ? "STARTER"
         : "FREE";
+  // Versions each Paper game and each mod loader offers, with the numbers behind "Najnowsza".
+  const paperKinds = [...new Set(GAMES.map((g) => g.kind))].filter((k) => !isModLoader(k) && versionsFor(k).length > 0);
+  const [paperLists, loaderVersions, paperLatest, modsLatest] = await Promise.all([
+    Promise.all(paperKinds.map(offeredVersions)),
+    allLoaderVersions(),
+    latestVersionNumber("vanilla"),
+    latestVersionNumber("fabric"),
+  ]);
+  const versions = {
+    paper: Object.fromEntries(paperKinds.map((k, i) => [k, paperLists[i]])),
+    loaders: loaderVersions,
+    paperLatest,
+    modsLatest,
+  };
   const packIcons = Object.fromEntries(CURATED_PACKS.map((p) => [p.slug, packArt.get(p.slug)?.icon]));
 
   return (
@@ -93,6 +110,7 @@ export default async function NewServerPage({ searchParams }: Props) {
         valheimPassword={newValheimPassword()}
         initialEdition={game === "terraria" ? "TERRARIA" : game === "valheim" ? "VALHEIM" : game === "hytale" ? "HYTALE" : undefined}
         settings={t.settings}
+        versions={versions}
         billing={t.billing}
         legal={t.legal}
         plans={plans}

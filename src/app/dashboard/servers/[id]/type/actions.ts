@@ -12,8 +12,8 @@ import { applyToHost, onHost } from "@/lib/servers";
 import { planById } from "@/lib/plans";
 import { MOD_LOADERS, PACK_HAND_MODS_DIR, PACK_UPLOAD_DIR, parseCurseforgeLink, planAtLeast, planForRam } from "@/lib/modpacks";
 import { curseforgeEnabled, pinCurseforgeMods, readUploadedManifest, resolveUploadedPack, type UploadedPackError } from "@/lib/curseforge";
-import { fitAddonsToVersion, offeredVersions } from "@/lib/addonVersions";
-import { LOADER_VERSIONS, MOD_DEFAULT_VERSION } from "@/lib/settings";
+import { fitAddonsToVersion, offeredLoaderVersions, offeredVersions } from "@/lib/addonVersions";
+import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import { PLUGINS_MAX, canRunNonPremium, curseforgeEntry, isPickedMod, isProjectId, supportsPlugins } from "@/lib/plugins";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
 import { SERVER_TYPES, minPlanFor, usesMods } from "@/lib/serverType";
@@ -140,7 +140,7 @@ export async function changeTypeAction(id: string, _: TypeState, form: FormData)
     pack = resolved;
     version = pack.gameVersion;
   } else if (type === "mods") {
-    version = LOADER_VERSIONS[loader].find((v) => v === parsed.data.modVersion) ?? MOD_DEFAULT_VERSION;
+    version = (await offeredLoaderVersions(loader)).find((v) => v === parsed.data.modVersion) ?? MOD_DEFAULT_VERSION;
   } else if (type === "vanilla") {
     version = (await offeredVersions("vanilla")).includes(server.version) ? server.version : "LATEST";
   }

@@ -22,13 +22,15 @@ type Props = {
   curseforge: boolean; // whether CurseForge links work
   cfPacks: CurseforgeOption[]; // the most popular CurseForge packs
   pickedMods: string[]; // Modrinth mods picked on a plain server's Mods page, added when it switches to mods
+  loaderVersions: Record<ModLoader, string[]>; // versions each mod loader offers (offeredLoaderVersions)
+  modsLatest?: string; // the release "Najnowsza" stands for on a mod loader
   t: Messages["serverType"];
   server: Messages["server"];
   /** The "Install modpack" page: only the modpack picker, with its own button. */
   modpackOnly?: { submit: string; submitting: string };
 };
 
-export default function TypeForm({ id, current, plan, planNames, planRam, packIcons, locale, notes, curseforge, cfPacks, pickedMods, t, server, modpackOnly }: Props) {
+export default function TypeForm({ id, current, plan, planNames, planRam, packIcons, locale, notes, curseforge, cfPacks, pickedMods, loaderVersions, modsLatest, t, server, modpackOnly }: Props) {
   const [state, action, pending] = useActionState(changeTypeAction.bind(null, id), {});
   const v = state.values ?? {};
   // Starts on something other than what the server runs, since that's what the page is for.
@@ -83,7 +85,7 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
           })}
         </div>
       </fieldset>
-      {type === "mods" && <LoaderFields t={server} loader={loader} version={modVersion} onLoader={setLoader} onVersion={setModVersion} />}
+      {type === "mods" && <LoaderFields t={server} loader={loader} version={modVersion} onLoader={setLoader} onVersion={setModVersion} versions={loaderVersions} latest={modsLatest} />}
       {type === "modpack" && (
         <PackFields
           t={server}

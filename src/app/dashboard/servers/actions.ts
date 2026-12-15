@@ -48,7 +48,6 @@ import { GIFT_COOKIE } from "@/lib/giftCookie";
 import {
   DIFFICULTIES,
   GAME_MODES,
-  LOADER_VERSIONS,
   MOD_DEFAULT_VERSION,
   ICON_SIZE,
   MOTD_MAX,
@@ -65,7 +64,7 @@ import { activeLevel, nextWorldName, randomSeed } from "@/lib/worlds";
 import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBoostAfterWatch } from "@/lib/adReward";
 import { undoSnapshot } from "@/lib/undoChange";
 import { CURATED_PACKS, MODPACK_MIN_PLAN, MOD_LOADERS, forgeLoader, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
-import { fitAddonsToVersion, offeredVersions } from "@/lib/addonVersions";
+import { fitAddonsToVersion, offeredLoaderVersions, offeredVersions } from "@/lib/addonVersions";
 import { canChangeFiles } from "@/lib/files";
 import { GAME_IDS, gameById } from "@/lib/games";
 import { canHubLink, hubLinkKeys } from "@/lib/hubLink";
@@ -111,6 +110,8 @@ const createSchema = z.object({
   // For the "mods" game: which loader, on which Minecraft version.
   loader: z.enum(MOD_LOADERS).default("fabric"),
   modVersion: z.string().max(20).optional(),
+  // For Paper games: the Minecraft version picked (Najnowsza unless one is).
+  version: z.string().max(20).optional(),
   // Settings and extra plugins the AI creator picked; otherwise the defaults.
   gameMode: z.enum(GAME_MODES).optional(),
   difficulty: z.enum(DIFFICULTIES).optional(),
@@ -276,7 +277,12 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
   const kind = isOtherGame(edition) ? "vanilla" : terraria ? parsed.data.terrariaKind : game.id === "mods" ? parsed.data.loader : game.kind;
   const modVersion =
     game.id === "mods"
-      ? LOADER_VERSIONS[parsed.data.loader].find((v) => v === parsed.data.modVersion) ?? MOD_DEFAULT_VERSION
+      ? (await offeredLoaderVersions(parsed.data.loader)).find((v) => v === parsed.data.modVersion) ?? MOD_DEFAULT_VERSION
+      : null;
+  // A Paper game on the version picked, when it's one offered for it ("Najnowsza" stays the default).
+  const paperVersion =
+    edition === "JAVA" && game.id !== "mods" && parsed.data.version && parsed.data.version !== "LATEST"
+      ? ((await offeredVersions(kind)).find((v) => v === parsed.data.version) ?? null)
       : null;
   // tModLoader needs more memory than the free plan has, and an x86 machine (rankNodes below).
   const tmod = terraria && kind === "tmodloader";
@@ -335,11 +341,12 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
     ...(edition === "JAVA" && parsed.data.pvp && { pvp: parsed.data.pvp === "on" }),
     onlineMode: !(
       parsed.data.nonPremium === "on" &&
-      canRunNonPremium({ edition, kind, version: pack?.gameVersion ?? modVersion ?? "LATEST", modpackLoader: pack?.loader })
+      canRunNonPremium({ edition, kind, version: pack?.gameVersion ?? modVersion ?? paperVersion ?? "LATEST", modpackLoader: pack?.loader })
     ),
     crossplay: parsed.data.crossplay === "on" && canCrossplay({ edition, kind }),
     ...("version" in game && { version: game.version }),
     ...(modVersion && { version: modVersion }),
+    ...(paperVersion && { version: paperVersion }),
     ...(pack && { version: pack.gameVersion, ...packFields(pack) }),
     // Paid servers are only created on the game host once Stripe confirms payment (or the gift code pays).
     status: paying || giftCode ? "AWAITING_PAYMENT" : "PROVISIONING",

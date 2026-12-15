@@ -3,10 +3,10 @@ import type { Server } from "@prisma/client";
 import * as agent from "./agent";
 import { repinCurseforgeMods } from "./curseforge";
 import { canChangeFiles } from "./files";
-import { isModLoader } from "./modpacks";
-import { PAPER_INSTALL_LOADERS, getPluginInfos, newestGameRelease, projectsWithoutBuild } from "./modrinth";
+import { isModLoader, type ModLoader } from "./modpacks";
+import { PAPER_INSTALL_LOADERS, gameReleases, getPluginInfos, newestGameRelease, projectsWithoutBuild } from "./modrinth";
 import { addonType, isProjectId, sitePlugin, sitePluginFile } from "./plugins";
-import { isPreYearVersion, versionsFor } from "./settings";
+import { LOADER_VERSIONS, isPreYearVersion, versionsFor } from "./settings";
 import { apiTooNew, downloadSitePlugin, getSitePluginInfos, pluginApiVersion } from "./sitePlugins";
 
 // Plugins and mods follow the server's Minecraft version. The image installs
@@ -59,15 +59,90 @@ async function newestPaperVersion(): Promise<string | undefined> {
  * up; empty when Paper doesn't answer within 3 seconds.
  */
 export async function olderYearVersions(): Promise<string[]> {
-  const known = yearCache;
+  return (await yearVersions("paper", paperVersions)).slice(1);
+}
+
+/**
+ * The year-based versions (26.1 onwards) a source has, newest first, each
+ * family by its last fix: ["26.3", "26.2", "26.1.2"]. Kept for an hour (a
+ * miss for 10 minutes); empty when the source doesn't answer within 3 seconds.
+ */
+async function yearVersions(key: string, load: () => Promise<string[] | undefined>): Promise<string[]> {
+  const known = yearCache.get(key);
   if (known && known.until > Date.now()) return known.versions;
-  const all = await Promise.race([paperVersions(), new Promise<undefined>((resolve) => setTimeout(resolve, 3000))]);
+  const all = await Promise.race([load(), new Promise<undefined>((resolve) => setTimeout(resolve, 3000))]);
   const newest = new Map<string, string>(); // family ("26.2") -> its last fix
-  for (const v of all ?? []) if (!isPreYearVersion(v)) newest.set(v.split(".").slice(0, 2).join("."), v);
-  const families = [...newest.keys()].sort(compareVersions);
-  const versions = families.slice(0, -1).reverse().map((f) => newest.get(f)!);
-  yearCache = { versions, until: Date.now() + (all ? 3_600_000 : 600_000) };
+  for (const v of [...(all ?? [])].filter((v) => RELEASE.test(v) && !isPreYearVersion(v)).sort(compareVersions))
+    newest.set(v.split(".").slice(0, 2).join("."), v);
+  const versions = [...newest.keys()].sort(compareVersions).reverse().map((f) => newest.get(f)!);
+  yearCache.set(key, { versions, until: Date.now() + (all ? 3_600_000 : 600_000) });
   return versions;
+}
+const yearCache = new Map<string, { versions: string[]; until: number }>();
+
+/** A JSON answer from a loader's own site (kept for an hour); undefined when it fails. */
+async function loaderJson<T>(url: string): Promise<T | undefined> {
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "Filipsq/mc-host (mchosting.pl)" },
+      signal: AbortSignal.timeout(10_000),
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+    return (await res.json()) as T;
+  } catch (err) {
+    console.error("loader version list failed", err);
+    return undefined;
+  }
+}
+
+/** NeoForge "26.1.0.5-beta" is for Minecraft 26.1 and "26.1.2.3" for 26.1.2; the older "21.1.77" style (1.21.1) is left out. */
+export function neoforgeGameVersion(v: string): string | undefined {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.\d+/.exec(v);
+  if (!m || Number(m[1]) < 26) return undefined;
+  return m[3] === "0" ? `${m[1]}.${m[2]}` : `${m[1]}.${m[2]}.${m[3]}`;
+}
+
+/** Minecraft versions each loader has builds for, from its own list (Fabric runs every release, so Modrinth's list of releases). */
+const LOADER_SOURCES: Record<ModLoader, () => Promise<string[] | undefined>> = {
+  fabric: gameReleases,
+  forge: async () => {
+    // { promos: { "1.21.1-latest": "52.0.40", "26.1-recommended": ... } }
+    const data = await loaderJson<{ promos?: Record<string, string> }>(
+      "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json",
+    );
+    return data?.promos && Object.keys(data.promos).map((k) => k.replace(/-(latest|recommended)$/, ""));
+  },
+  neoforge: async () => {
+    const data = await loaderJson<{ versions?: string[] }>(
+      "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge",
+    );
+    return data?.versions?.map(neoforgeGameVersion).filter((v) => v !== undefined);
+  },
+};
+
+/**
+ * Versions a mod loader server may pick: the fixed list, with the 26.x
+ * versions the loader really has builds for on top (Fabric's newest one is
+ * "Najnowsza" already, so it comes after that).
+ */
+export async function offeredLoaderVersions(loader: ModLoader): Promise<string[]> {
+  const base = LOADER_VERSIONS[loader];
+  const year = await yearVersions(loader, LOADER_SOURCES[loader]);
+  const latest = base.includes("LATEST");
+  const extra = (latest ? year.slice(1) : year).filter((v) => !base.includes(v));
+  const at = latest ? base.indexOf("LATEST") + 1 : 0;
+  return [...base.slice(0, at), ...extra, ...base.slice(at)];
+}
+
+/** offeredLoaderVersions for every loader, for forms that let the owner switch loader. */
+export async function allLoaderVersions(): Promise<Record<ModLoader, string[]>> {
+  const [fabric, forge, neoforge] = await Promise.all([
+    offeredLoaderVersions("fabric"),
+    offeredLoaderVersions("forge"),
+    offeredLoaderVersions("neoforge"),
+  ]);
+  return { fabric, forge, neoforge };
 }
 /**
  * The versions a new world can start on: the version that first saves a world
@@ -77,13 +152,12 @@ export async function olderYearVersions(): Promise<string[]> {
 export const newWorldVersions = async (s: Pick<Server, "edition" | "kind">) =>
   s.edition === "JAVA" && !isModLoader(s.kind) ? offeredVersions(s.kind) : [];
 
-let yearCache: { versions: string[]; until: number } | undefined;
-
 /**
  * Versions the owner may pick for a server of this kind: versionsFor, with the
  * older 26.x versions after "Najnowsza" wherever Najnowsza is offered.
  */
 export async function offeredVersions(kind: string): Promise<string[]> {
+  if (isModLoader(kind)) return offeredLoaderVersions(kind);
   const base = versionsFor(kind);
   if (!base.includes("LATEST")) return base;
   const older = (await olderYearVersions()).filter((v) => !base.includes(v));

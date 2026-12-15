@@ -11,6 +11,7 @@ import { supportsPlugins } from "@/lib/plugins";
 import { onHost } from "@/lib/servers";
 import { kindLabel, typeOfKind, usesMods } from "@/lib/serverType";
 import { latestVersionNumber } from "@/lib/addonVersions";
+import { LOADER_VERSIONS } from "@/lib/settings";
 import TypeForm from "../type/TypeForm";
 import UploadPack from "../type/UploadPack";
 
@@ -59,6 +60,7 @@ export default async function ModpackPage({ params }: Props) {
           curseforge={curseforgeEnabled()}
           cfPacks={cfPacks}
           pickedMods={[]}
+          loaderVersions={LOADER_VERSIONS} // not asked here: only the pack is picked
           t={t.serverType}
           server={t.server}
           modpackOnly={{ submit: t.modpackPage.submit, submitting: t.modpackPage.submitting }}
