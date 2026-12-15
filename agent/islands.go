@@ -138,7 +138,7 @@ fi
 tail -n +2 $list | while read -r jar; do
   [ -f "mods/$jar" ] && rm -f "mods/$jar" && echo "[mchost] removed mods/$jar (it stopped the server from starting)"
 done
-`
+` + ownerFilesScript
 
 // packScript takes packExcludes out of a Modrinth pack's mods just before the
 // server starts. MODRINTH_EXCLUDE_FILES only covers the files the pack has the

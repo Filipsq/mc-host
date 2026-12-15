@@ -387,6 +387,7 @@ func (a *agent) filesWrite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
+		s.keepOwnerEdit(name) // ownerfiles.go
 		return map[string]int64{"size": n}, nil
 	})
 }
@@ -443,7 +444,11 @@ func (a *agent) filesDelete(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.root.Lstat(name); err != nil {
 			return nil, err
 		}
-		return nil, s.root.RemoveAll(name)
+		if err := s.root.RemoveAll(name); err != nil {
+			return nil, err
+		}
+		s.noteOwnerDelete(name) // ownerfiles.go
+		return nil, nil
 	})
 }
 
