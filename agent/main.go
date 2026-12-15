@@ -1582,6 +1582,8 @@ func (a *agent) handleDockerErr(w http.ResponseWriter, err error) bool {
 		writeError(w, http.StatusConflict, "busy")
 	case errors.Is(err, errNoBackups):
 		writeError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, errBackupNoSpace):
+		writeError(w, http.StatusInsufficientStorage, "backupNoSpace")
 	case errors.Is(err, errBackupNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	default:
