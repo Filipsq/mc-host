@@ -49,10 +49,11 @@ const freeRamReservePct = 10
 var meminfoPath = "/proc/meminfo"
 
 type containerSummary struct {
-	ID     string            `json:"Id"`
-	State  string            `json:"State"`
-	Status string            `json:"Status"` // e.g. "Exited (0) 2 hours ago"
-	Labels map[string]string `json:"Labels"`
+	ID      string            `json:"Id"`
+	State   string            `json:"State"`
+	Status  string            `json:"Status"`  // e.g. "Exited (0) 2 hours ago"
+	Created int64             `json:"Created"` // Unix seconds
+	Labels  map[string]string `json:"Labels"`
 }
 
 // memoryCap is how much plan memory servers may hold together; 0 means no limit.
