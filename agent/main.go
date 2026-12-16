@@ -1386,13 +1386,11 @@ func (a *agent) remove(w http.ResponseWriter, r *http.Request) {
 // containersList names every server container on this machine, with its
 // state and when it was made, so the site can spot ones it no longer knows.
 func (a *agent) containersList(w http.ResponseWriter, r *http.Request) {
-	var list []struct {
-		State   string            `json:"State"`
-		Created int64             `json:"Created"`
-		Labels  map[string]string `json:"Labels"`
-	}
-	query := url.Values{"all": {"1"}, "filters": {`{"label":["mchost.server"]}`}}
-	if a.handleDockerErr(w, a.docker.call(r.Context(), http.MethodGet, "/containers/json", query, nil, &list)) {
+	// The shared list (servercache.go): on a machine with hundreds of
+	// containers Docker took longer to answer than the site waited (n8,
+	// 2026-12-16), so leftover containers were never cleaned up there.
+	list, err := a.listServers(r.Context())
+	if a.handleDockerErr(w, err) {
 		return
 	}
 	type entry struct {

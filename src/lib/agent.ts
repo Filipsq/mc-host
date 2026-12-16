@@ -330,7 +330,8 @@ export async function deleteServer(id: string, node?: GameNode) {
 
 /** Every server container on a machine, with its state and when it was made. */
 export async function listContainers(node: GameNode): Promise<{ id: string; state: string; created: number }[]> {
-  const res = await agentFetch("/containers", { node });
+  // A machine with hundreds of containers answers slowly (n8, 2026-12-16: 19 s).
+  const res = await agentFetch("/containers", { node, timeoutMs: 90_000 });
   return ((await res.json()) as { containers: { id: string; state: string; created: number }[] }).containers;
 }
 
