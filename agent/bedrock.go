@@ -11,7 +11,6 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,6 +58,7 @@ const udpStartHold = 2 * time.Minute
 
 type udpWaker struct {
 	wake func(ctx context.Context, id string) error
+	busy func(id string) bool // a start of the server is on its way: its port is left for Docker
 	guid uint64
 
 	mu    sync.Mutex
@@ -101,6 +101,7 @@ func (u *udpWaker) release(id string) {
 func (u *udpWaker) sync(down map[string]udpTarget) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	starting := func(id string) bool { return u.busy != nil && u.busy(id) }
 	for id, s := range u.socks {
 		if t, ok := down[id]; !ok || t.port != s.port {
 			s.close()
@@ -114,7 +115,7 @@ func (u *udpWaker) sync(down map[string]udpTarget) {
 		}
 	}
 	for id, t := range down {
-		if _, held := u.hold[id]; held {
+		if _, held := u.hold[id]; held || (starting(id) && u.socks[id] == nil) {
 			continue
 		}
 		if s := u.socks[id]; s != nil {
@@ -284,20 +285,25 @@ func (a *agent) watchBedrockPorts(ctx context.Context) {
 }
 
 // downBedrockServers lists the stopped servers Bedrock players join on UDP.
+// Which port a container publishes never changes, so each container is
+// inspected for it once; after that only those with a port are, for why
+// they're down (n8 had hundreds of stopped Java servers on 2026-12-16, and
+// inspecting each every 5 s kept Docker busy).
 func (a *agent) downBedrockServers(ctx context.Context) (map[string]udpTarget, error) {
-	var list []struct {
-		State  string            `json:"State"`
-		Labels map[string]string `json:"Labels"`
-	}
-	query := url.Values{"all": {"1"}, "filters": {`{"label":["mchost.server"]}`}}
-	if err := a.docker.call(ctx, http.MethodGet, "/containers/json", query, nil, &list); err != nil {
+	list, err := a.listServers(ctx)
+	if err != nil {
 		return nil, err
 	}
 	down := map[string]udpTarget{}
+	seen := map[string]bool{}
 	for _, c := range list {
+		seen[c.ID] = true
 		edition := c.Labels["mchost.edition"]
 		if c.State == "running" || c.State == "restarting" || (edition != "BEDROCK" && edition != "JAVA") {
 			continue
+		}
+		if port, known := a.udpPorts.Load(c.ID); known && port.(int) == 0 {
+			continue // a Java server without crossplay
 		}
 		id := c.Labels["mchost.server"]
 		info, err := a.docker.InspectContainer(ctx, containerName(id))
@@ -305,8 +311,9 @@ func (a *agent) downBedrockServers(ctx context.Context) (map[string]udpTarget, e
 			continue
 		}
 		port := info.udpPort()
+		a.udpPorts.Store(c.ID, port)
 		if port == 0 {
-			continue // a Java server without crossplay
+			continue
 		}
 		name := info.Config.Labels["mchost.name"]
 		if name == "" {
@@ -314,6 +321,12 @@ func (a *agent) downBedrockServers(ctx context.Context) (map[string]udpTarget, e
 		}
 		down[id] = udpTarget{port: port, reason: a.stopReason(id, info), name: name}
 	}
+	a.udpPorts.Range(func(k, _ any) bool {
+		if !seen[k.(string)] {
+			a.udpPorts.Delete(k) // the container is gone
+		}
+		return true
+	})
 	return down, nil
 }
 

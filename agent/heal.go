@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"regexp"
@@ -145,12 +146,7 @@ var (
 // which stays.
 func (a *agent) healEnv(ctx context.Context, id string) {
 	name := containerName(id)
-	var c struct {
-		Config          map[string]any
-		HostConfig      map[string]any
-		NetworkSettings struct{ Networks map[string]any }
-		State           struct{ Running bool }
-	}
+	var c rawContainer
 	if err := a.docker.call(ctx, http.MethodGet, "/containers/"+name+"/json", nil, nil, &c); err != nil || c.State.Running || c.Config == nil {
 		return
 	}
@@ -243,13 +239,35 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 	if why == "" {
 		return
 	}
+	c.Config["Env"] = fixed
+	if err := a.remake(ctx, id, &c); err != nil {
+		log.Printf("heal %s: %v", id, err)
+		return
+	}
+	log.Printf("heal %s: rebuilt (%s)", id, why)
+}
+
+// rawContainer is a container's inspect answer, kept whole so it can be made again.
+type rawContainer struct {
+	Config          map[string]any
+	HostConfig      map[string]any
+	NetworkSettings struct{ Networks map[string]any }
+	State           struct{ Running bool }
+}
+
+// remake replaces the server's container with one made from c, keeping its
+// world (the volume stays). Docker no longer restarts it by itself (startqueue.go).
+func (a *agent) remake(ctx context.Context, id string, c *rawContainer) error {
+	name := containerName(id)
 	spec := map[string]any{}
 	for k, v := range c.Config {
 		if k != "Hostname" { // the old container's ID; Docker gives the new one its own
 			spec[k] = v
 		}
 	}
-	spec["Env"] = fixed
+	if c.HostConfig != nil {
+		c.HostConfig["RestartPolicy"] = restartPolicyNo
+	}
 	spec["HostConfig"] = c.HostConfig
 	if len(c.NetworkSettings.Networks) > 0 {
 		endpoints := map[string]any{}
@@ -266,14 +284,30 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 		spec["NetworkingConfig"] = map[string]any{"EndpointsConfig": endpoints}
 	}
 	if err := a.docker.RemoveContainer(ctx, name); err != nil {
-		log.Printf("heal %s: %v", id, err)
-		return
+		return err
 	}
 	if err := a.docker.CreateContainer(ctx, name, spec); err != nil {
-		log.Printf("heal %s: rebuilding the container failed: %v", id, err)
-		return
+		return fmt.Errorf("making the container again failed: %w", err)
 	}
-	log.Printf("heal %s: rebuilt (%s)", id, why)
+	a.forgetServerList()
+	return nil
+}
+
+// recreateContainer makes the server's container again from its own settings.
+func (a *agent) recreateContainer(ctx context.Context, id, why string) error {
+	var c rawContainer
+	if err := a.docker.call(ctx, http.MethodGet, "/containers/"+containerName(id)+"/json", nil, nil, &c); err != nil {
+		return err
+	}
+	if c.Config == nil {
+		return errNotFound
+	}
+	if err := a.remake(ctx, id, &c); err != nil {
+		log.Printf("remake %s: %v", id, err)
+		return err
+	}
+	log.Printf("remade %s (%s)", containerName(id), why)
+	return nil
 }
 
 // healedEnv is a container's env with what older agents set wrong put right,

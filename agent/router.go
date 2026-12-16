@@ -4,12 +4,9 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
-	"net/http"
-	"net/url"
 	"regexp"
 	"time"
 )
@@ -187,13 +184,17 @@ func (a *agent) lookupByHost(ctx context.Context, host string) (*routeTarget, er
 	if !validHost.MatchString(host) {
 		return nil, nil
 	}
-	filters := fmt.Sprintf(`{"label":["mchost.host=%s"]}`, host)
-	var list []struct {
-		ID     string            `json:"Id"`
-		Labels map[string]string `json:"Labels"`
-	}
-	if err := a.docker.call(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}, "filters": {filters}}, nil, &list); err != nil {
+	// The shared list (servercache.go): every ping asking Docker for it kept
+	// a machine with hundreds of servers busy (n8, 2026-12-16).
+	all, err := a.listServers(ctx)
+	if err != nil {
 		return nil, err
+	}
+	var list []containerSummary
+	for _, c := range all {
+		if c.Labels["mchost.host"] == host {
+			list = append(list, c)
+		}
 	}
 	if len(list) == 0 {
 		return nil, nil

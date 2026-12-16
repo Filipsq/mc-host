@@ -159,7 +159,8 @@ export type AgentState = {
   restartCount: number;
   startedAt: string;
   health?: "starting" | "healthy" | "unhealthy";
-  stopReason?: "sleeping" | "stopped" | "crashed" | "disk" | "repairing";
+  // queued: a start is waiting its turn on a busy machine (agent/startqueue.go)
+  stopReason?: "sleeping" | "stopped" | "crashed" | "disk" | "repairing" | "queued";
   alphaOnly?: string[]; // crashed: mods with only alpha builds the start stopped on (agent/heal.go)
   missingLibs?: { mod: string; lib: string }[]; // crashed: mods whose library the server couldn't get (agent/moddeps.go)
   diskMb?: number; // what its files take, as last measured

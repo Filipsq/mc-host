@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log"
 	"net"
-	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,9 +21,8 @@ import (
 // aside the owner's jars that stopped the start); a lost network gets waited
 // out. Nothing here touches a world.
 //
-// Docker already restarts a crashed container once (RestartPolicy on-failure,
-// one retry) with the same settings, which only helps a one-off. The agent
-// steps in after that, when the container is "exited":
+// Docker restarts nothing by itself (RestartPolicy "no", startqueue.go). The
+// agent steps in when the container is "exited":
 //   - a fixable cause: started again at once, each cause once an hour;
 //   - no network (the image couldn't reach Modrinth, Paper's or Mojang's
 //     servers by name): started again once the machine resolves names again,
@@ -37,8 +34,10 @@ import (
 //     the start installs the loader anew (loaderfix.go);
 //   - a whitelist name with no Minecraft account ("Could not resolve user
 //     from Playerdb"): started again with that name by its offline ID;
-//   - anything else (a world saved by a newer Minecraft, an unknown crash):
-//     left as it is, and the console says what happened.
+//   - an unknown crash: started again once an hour (Docker's restart policy
+//     did this before; now nothing starts without the agent, startqueue.go);
+//   - a world saved by a newer Minecraft, or killed for lack of memory with
+//     no room now: left as it is, and the console says what happened.
 //
 // At most repairMax starts per server in repairWindow, so a crash that keeps
 // coming back stays "Awaria" instead of loading the machine.
@@ -101,39 +100,81 @@ func (a *agent) watchCrashes(ctx context.Context) {
 	}
 }
 
+// repairCrashed looks at the stopped servers. Only a stop it hasn't looked at
+// yet costs a call to Docker: one that exited cleanly (a Java server falling
+// asleep) is told apart by the list alone, and one already left as it is stays
+// left until the container runs again (n8 had hundreds of stopped servers on
+// 2026-12-16, and inspecting each every 20 s kept Docker busy).
 func (a *agent) repairCrashed(ctx context.Context, now time.Time) {
 	if a.docker == nil {
 		return
 	}
-	var list []containerSummary
-	query := url.Values{"all": {"1"}, "filters": {`{"label":["mchost.server"],"status":["exited"]}`}}
-	if err := a.docker.call(ctx, http.MethodGet, "/containers/json", query, nil, &list); err != nil {
+	list, err := a.listServers(ctx)
+	if err != nil {
 		return
 	}
 	for _, c := range list {
-		if id := c.Labels["mchost.server"]; validID.MatchString(id) {
-			a.repairServer(ctx, id, now)
+		id := c.Labels["mchost.server"]
+		if c.State != "exited" || !validID.MatchString(id) {
+			a.repairSeen.Delete(id)
+			continue
+		}
+		if code, ok := exitCodeFromStatus(c.Status); ok && code == 0 {
+			continue
+		}
+		if _, seen := a.repairSeen.Load(id); seen || a.starts.busy(id) {
+			continue
+		}
+		if a.repairServer(ctx, id, now) {
+			a.repairSeen.Store(id, true)
 		}
 	}
+}
+
+// forgetRepairSeen makes auto-repair look at the server's next stop: it was just started.
+func (a *agent) forgetRepairSeen(id string) { a.repairSeen.Delete(id) }
+
+// exitCodeFromStatus reads the exit code from Docker's "Exited (137) 5 minutes ago".
+func exitCodeFromStatus(status string) (int, bool) {
+	rest, ok := strings.CutPrefix(status, "Exited (")
+	if !ok {
+		return 0, false
+	}
+	num, _, ok := strings.Cut(rest, ")")
+	if !ok {
+		return 0, false
+	}
+	code, err := strconv.Atoi(num)
+	return code, err == nil
 }
 
 // crashCause sorts what stopped a start into what auto-repair does about it.
 const (
 	causeNone    = ""
 	causeNetwork = "network"
+	// causeUnknown is a crash with no cause the agent knows: started again
+	// once an hour, as Docker's own restart policy did before the agent took
+	// over all starts (startqueue.go).
+	causeUnknown = "a crash"
 )
 
-func (a *agent) repairServer(ctx context.Context, id string, now time.Time) {
+// repairServer handles one stopped server, and tells whether this stop needs
+// nothing more (left as it is, or started again): the next look is after the
+// server runs again.
+func (a *agent) repairServer(ctx context.Context, id string, now time.Time) bool {
 	if a.hasMarker(id, "stopped") || a.hasMarker(id, "suspended") || a.hasMarker(id, "disk") || a.hasMarker(id, "sleeping") {
-		return
+		return true // markers go when the server starts, and the next stop is looked at then
 	}
 	info, err := a.docker.InspectContainer(ctx, containerName(id))
-	if err != nil || info.State.Status != "exited" || info.State.ExitCode == 0 {
-		return
+	if err != nil {
+		return false
+	}
+	if info.State.Status != "exited" || info.State.ExitCode == 0 {
+		return true
 	}
 	finished, err := time.Parse(time.RFC3339Nano, info.State.FinishedAt)
 	if err != nil {
-		return
+		return true
 	}
 	r := a.repairFor(id)
 	r.mu.Lock()
@@ -144,8 +185,11 @@ func (a *agent) repairServer(ctx context.Context, id string, now time.Time) {
 		cause := causeNone
 		if now.Sub(finished) <= networkFresh && a.stopReason(id, info) == "crashed" {
 			cause = a.crashCause(ctx, id, info)
-			if cause == causeNone && info.State.OOMKilled && a.roomFor(info) {
-				cause = "out of memory" // killed when memory ran out (its own or the machine's): started again while there's room
+			if cause == causeUnknown && info.State.OOMKilled {
+				cause = causeNone
+				if a.roomFor(info) {
+					cause = "out of memory" // killed when memory ran out (its own or the machine's): started again while there's room
+				}
 			}
 			if cause != causeNetwork && now.Sub(finished) > repairFresh {
 				cause = causeNone
@@ -173,8 +217,9 @@ func (a *agent) repairServer(ctx context.Context, id string, now time.Time) {
 		r.mu.Lock()
 	}
 	if r.done || now.Before(r.waitTill) {
+		done := r.done
 		r.mu.Unlock()
-		return
+		return done
 	}
 	waitNet := r.network
 	r.mu.Unlock()
@@ -183,14 +228,22 @@ func (a *agent) repairServer(ctx context.Context, id string, now time.Time) {
 			r.mu.Lock()
 			r.done = true
 			r.mu.Unlock()
+			return true
 		}
-		return
+		return false
 	}
 	r.mu.Lock()
 	r.tries = append(r.tries, now)
 	r.done = true // this crash is handled; the next one has its own FinishedAt
 	r.mu.Unlock()
-	start := a.startWithNext
+	// Through the start queue, without holding up the other repairs: a start
+	// that waits its turn counts as made.
+	start := func(_ context.Context, id string) error {
+		if err := a.requestStart(id, startAnswerWait); !errors.Is(err, errQueued) {
+			return err
+		}
+		return nil
+	}
 	if a.repairStart != nil {
 		start = a.repairStart
 	}
@@ -201,12 +254,13 @@ func (a *agent) repairServer(ctx context.Context, id string, now time.Time) {
 			r.tries = r.tries[:len(r.tries)-1]
 			r.done, r.waitTill = false, now.Add(time.Minute)
 			r.mu.Unlock()
-			return
+			return false
 		}
 		log.Printf("auto-repair %s: start: %v", id, err)
-		return
+		return true
 	}
 	log.Printf("auto-repair %s: started again", id)
+	return true
 }
 
 // networkUp tells whether the machine resolves the names a start downloads from.
@@ -288,7 +342,7 @@ func crashCauseFrom(lines []string, env []string) string {
 		// A whitelist name with no Minecraft account (healEnv lists it by its offline ID).
 		return "whitelist " + strings.Join(unknownPlayers(lines), ",")
 	}
-	return causeNone
+	return causeUnknown
 }
 
 // roomFor tells whether the machine has the server's plan memory free now, so

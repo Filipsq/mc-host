@@ -239,6 +239,14 @@ type agent struct {
 	repairStart func(context.Context, string) error // tests: what auto-repair calls instead of startServer
 
 	udp *udpWaker // answers Bedrock players while their server is stopped (see bedrock.go)
+
+	starts     *startQueue     // at most this many servers start at once (startqueue.go); nil: no limit
+	serverList serverList      // the server containers, asked of Docker once for everyone (servercache.go)
+	restoreMu  sync.Mutex      //
+	restoring  map[string]bool // paid servers being brought back after a restart (startqueue.go)
+	repairSeen sync.Map        // container ID -> true: a stop auto-repair has looked at and left (autorepair.go)
+	udpPorts   sync.Map        // container ID -> the Bedrock port it publishes, 0 for none (bedrock.go)
+	boundPorts sync.Map        // container ID -> the host ports it publishes (ports.go)
 }
 
 func main() {
@@ -270,6 +278,10 @@ func main() {
 	if err != nil || reserveMb < 0 {
 		log.Fatal("MIN_FREE_DISK_MB must be a number of megabytes")
 	}
+	maxStarting, err := strconv.Atoi(envOr("MAX_STARTING", strconv.Itoa(defaultMaxStarting)))
+	if err != nil || maxStarting < 1 {
+		log.Fatal("MAX_STARTING must be a number of servers, at least 1")
+	}
 	uploadMb, err := strconv.ParseInt(envOr("UPLOAD_MAX_MB", "1024"), 10, 64)
 	if err != nil || uploadMb < 1 {
 		log.Fatal("UPLOAD_MAX_MB must be a positive number of megabytes")
@@ -290,6 +302,8 @@ func main() {
 		unzipMax:    4 * uploadMb << 20,
 		cfKey:       os.Getenv("CF_API_KEY"),
 		netOn:       os.Getenv("GAME_NETWORK") == "on",
+		starts:      newStartQueue(maxStarting),
+		restoring:   map[string]bool{},
 	}
 	for _, dir := range []string{a.stateDir, a.backupDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -313,6 +327,13 @@ func main() {
 		}
 	}()
 	a.udp = newUDPWaker(a.wake)
+	a.udp.busy = a.startWaiting
+	go func() {
+		ctx := context.Background()
+		a.disableRestartPolicies(ctx)
+		a.restoreAfterRestart(ctx)
+	}()
+	go a.watchAwake(context.Background())
 	go a.limitFreeCPU(context.Background())
 	go a.watchIdle(context.Background())
 	go a.watchBackups(context.Background())
@@ -854,6 +875,7 @@ func (a *agent) run(ctx context.Context, req createRequest, start bool) error {
 	if err := a.docker.CreateContainer(ctx, name, spec); err != nil {
 		return err
 	}
+	a.forgetServerList() // the router finds a new address at once
 	if addon := req.loginAddon(); addon != "" {
 		a.prepareLogin(ctx, req.ID, addon)
 	}
@@ -1183,10 +1205,11 @@ func serverSpec(req createRequest, image string, env []string, labels map[string
 			"OomScoreAdj": oomScoreAdj(req.Autostop),
 			// Keep only the newest console output: it holds players' IP addresses and would otherwise fill the disk.
 			"LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "10m", "max-file": "3"}},
-			// Restarts once after a crash; a clean exit (e.g. going to sleep) stays down.
-			// More tries only repeat a broken start (a mod pack re-checks hundreds of
-			// files each time) and load the whole machine; the owner sees "Awaria".
-			"RestartPolicy": map[string]any{"Name": "on-failure", "MaximumRetryCount": 1},
+			// Docker starts nothing by itself: after a crash auto-repair decides
+			// (autorepair.go), and after Docker restarts the agent brings servers
+			// back a few at a time (startqueue.go). Docker's own restarts started
+			// ~39 servers at once on n8 on 2026-12-16 and the machine ran out of memory.
+			"RestartPolicy": restartPolicyNo,
 			"PortBindings":  bindings,
 			"Mounts":        []map[string]any{{"Type": "volume", "Source": containerName(req.ID), "Target": "/data"}},
 			// Players' plugins and mods run inside: nothing in there may gain
@@ -1219,6 +1242,9 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 	}
 	if info.State.Status != "running" && info.State.Status != "restarting" {
 		reason := a.stopReason(id, info)
+		if a.startWaiting(id) {
+			reason = "queued" // the panel shows it as starting
+		}
 		resp["stopReason"] = reason
 		// The start stopped on a mod with only alpha builds: the panel asks the
 		// owner whether to allow them (alphaMods), and names the mods.
@@ -1277,14 +1303,28 @@ func (a *agent) start(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if a.handleDockerErr(w, a.startWithNext(r.Context(), id)) {
-		return
+	// The start runs on its own: a slow one (a busy machine, a queue of
+	// starts) answers "queued" in time for the panel and carries on.
+	switch err := a.requestStart(id, startAnswerWait); {
+	case errors.Is(err, errQueued):
+		writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true, "queued": true})
+	case a.handleDockerErr(w, err):
+	default:
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// wake starts a sleeping server for a player (router.go, bedrock.go). The
+// start carries on after ctx ends; a queued one counts as woken.
 func (a *agent) wake(ctx context.Context, id string) error {
-	return a.startWithNext(ctx, id)
+	wait := startAnswerWait
+	if deadline, ok := ctx.Deadline(); ok {
+		wait = min(wait, time.Until(deadline)-time.Second)
+	}
+	if err := a.requestStart(id, max(wait, time.Second)); !errors.Is(err, errQueued) {
+		return err
+	}
+	return nil
 }
 
 func (a *agent) stop(w http.ResponseWriter, r *http.Request) {
@@ -1294,6 +1334,7 @@ func (a *agent) stop(w http.ResponseWriter, r *http.Request) {
 	}
 	// Mark first so the router won't wake a server its owner turned off.
 	a.setMarker(id, "stopped")
+	defer a.forgetServerList()
 	if r.URL.Query().Get("reason") == "suspended" {
 		a.setMarker(id, "suspended") // unpaid: gives its memory back until renewed
 	}

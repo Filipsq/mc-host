@@ -34,16 +34,26 @@ func (a *agent) usedPorts(ctx context.Context) []int {
 		}
 		if err := a.docker.call(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}}, nil, &list); err == nil {
 			for _, c := range list {
-				info, err := a.docker.InspectContainer(ctx, c.ID)
-				if err != nil {
-					continue
-				}
-				for _, binds := range info.HostConfig.PortBindings {
-					for _, b := range binds {
-						if p, err := strconv.Atoi(b.HostPort); err == nil {
-							used[p] = true
+				// A container's ports never change: each is inspected once (n8 held 588 on 2026-12-16).
+				ports, ok := a.boundPorts.Load(c.ID)
+				if !ok {
+					info, err := a.docker.InspectContainer(ctx, c.ID)
+					if err != nil {
+						continue
+					}
+					var bound []int
+					for _, binds := range info.HostConfig.PortBindings {
+						for _, b := range binds {
+							if p, err := strconv.Atoi(b.HostPort); err == nil {
+								bound = append(bound, p)
+							}
 						}
 					}
+					a.boundPorts.Store(c.ID, bound)
+					ports = bound
+				}
+				for _, p := range ports.([]int) {
+					used[p] = true
 				}
 			}
 		}
