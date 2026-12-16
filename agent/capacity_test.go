@@ -71,6 +71,7 @@ func TestStartFreeServerOverbooked(t *testing.T) {
 	}
 	// Alone on the machine it only keeps 10% of it (781 MB of 7812) spare.
 	list[0]["State"] = "exited"
+	a.forgetServerList() // the agent shares one list of servers for a few seconds
 	available(freeStartMb + 781)
 	if err := a.startServer(ctx, "free1234"); err != nil {
 		t.Fatalf("overbooked, alone on the machine: %v", err)

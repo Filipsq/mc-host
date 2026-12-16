@@ -4,11 +4,11 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"net/http"
-	"net/url"
+	"log"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The machine has room for MEMORY_LIMIT_MB of plan memory. Paid servers hold
@@ -49,7 +49,9 @@ const freeRamReservePct = 10
 var meminfoPath = "/proc/meminfo"
 
 type containerSummary struct {
+	ID     string            `json:"Id"`
 	State  string            `json:"State"`
+	Status string            `json:"Status"` // e.g. "Exited (0) 2 hours ago"
 	Labels map[string]string `json:"Labels"`
 }
 
@@ -58,50 +60,45 @@ func (a *agent) memoryCap() int {
 	return int(float64(a.memoryLimit) * max(a.overbook, 1))
 }
 
+// Paid servers start even when the machine is short of memory (their owners
+// paid for it, and the kernel kills free servers first when it runs out), but
+// not into a machine with almost none left: a start waits up to paidMemoryWait
+// for paidMemoryFloorMb (or 5% of the machine) to be free, then goes ahead.
+const (
+	paidMemoryFloorMb = 1536
+	paidMemoryPct     = 5
+	paidMemoryWait    = 2 * time.Minute
+	memoryPollEvery   = 5 * time.Second
+)
+
 // startServer starts a server's container, refusing a free one with errFull
-// when the machine has no memory left for it.
+// when the machine has no memory left for it. At most maxStarting servers
+// start at once (startqueue.go); this waits for its turn.
 func (a *agent) startServer(ctx context.Context, id string) error {
-	// One start at a time, so two free servers can't both take the last slot.
-	a.startMu.Lock()
-	defer a.startMu.Unlock()
 	if _, busy := a.trimming.Load(id); busy {
 		return errTrimming // its world is being cut down (trim.go)
 	}
-	if a.memoryLimit > 0 {
-		info, err := a.docker.InspectContainer(ctx, containerName(id))
-		if err != nil {
-			return err
+	// A free server the machine can't fit is refused at once, not after waiting its turn.
+	if err := a.checkMemory(ctx, id); err != nil {
+		return err
+	}
+	if err := a.starts.acquire(ctx); err != nil {
+		return err
+	}
+	started := false
+	defer func() {
+		if !started {
+			a.starts.release()
 		}
-		if info.Config.Labels["mchost.autostop"] == "true" && info.State.Status != "running" {
-			var list []containerSummary
-			query := url.Values{"all": {"1"}, "filters": {`{"label":["mchost.server"]}`}}
-			if err := a.docker.call(ctx, http.MethodGet, "/containers/json", query, nil, &list); err != nil {
-				return err
-			}
-			need, _ := strconv.Atoi(info.Config.Labels["mchost.memory"])
-			inUse := a.memoryInUse(list, id)
-			if a.overbook <= 1 && inUse+need > a.memoryCap() {
-				return errFull
-			}
-			if a.overbook > 1 {
-				// Overbooked, what counts is the memory really free: a free server
-				// starts while the machine stays under 90% used. The margin is for
-				// servers already running to grow into; with none, a small
-				// machine can still run one free server.
-				margin := 0
-				if inUse > 0 {
-					margin = freeMemoryMarginMb
-				}
-				startNeed := min(need, freeStartMb)
-				if a.freeMemory > 0 {
-					startNeed = min(need, initialHeapMb)
-					margin = min(margin, smallMachineMarginMb)
-				}
-				if total, free, ok := readMeminfo(); ok && free < int64(startNeed)+max(int64(margin), total*freeRamReservePct/100) {
-					return errFull
-				}
-			}
-		}
+	}()
+	if err := a.waitPaidMemory(ctx, id); err != nil {
+		return err
+	}
+	// One start at a time past this point, so two free servers can't both take the last slot.
+	a.startMu.Lock()
+	defer a.startMu.Unlock()
+	if err := a.checkMemory(ctx, id); err != nil {
+		return err
 	}
 	if a.overDisk(ctx, id) {
 		a.setMarker(id, "disk")
@@ -111,6 +108,7 @@ func (a *agent) startServer(ctx context.Context, id string) error {
 	a.fixBrokenLoader(ctx, id) // before healEnv, which may rebuild the container and lose its log
 	a.healEnv(ctx, id)
 	a.fixPaperConfig(ctx, id)
+	a.fixEula(ctx, id)
 	a.syncHardcore(ctx, id)
 	a.limitPaperEntities(ctx, id)
 	a.fixBrokenMods(ctx, id)
@@ -120,10 +118,125 @@ func (a *agent) startServer(ctx context.Context, id string) error {
 	a.fixHubLink(ctx, id)
 	a.fixLogin(ctx, id)
 	a.refreshMinigames(ctx, id)
+	if err := a.startContainer(ctx, id); err != nil {
+		return err
+	}
+	a.forgetServerList()
+	a.forgetRepairSeen(id)
+	if a.starts != nil {
+		started = true
+		go a.holdUntilUp(id)
+	}
+	return nil
+}
+
+// checkMemory refuses a stopped free server with errFull when the machine
+// can't take it now.
+func (a *agent) checkMemory(ctx context.Context, id string) error {
+	if a.memoryLimit <= 0 {
+		return nil
+	}
+	info, err := a.docker.InspectContainer(ctx, containerName(id))
+	if err != nil {
+		return err
+	}
+	if info.Config.Labels["mchost.autostop"] != "true" || info.State.Status == "running" {
+		return nil
+	}
+	list, err := a.listServers(ctx)
+	if err != nil {
+		return err
+	}
+	need, _ := strconv.Atoi(info.Config.Labels["mchost.memory"])
+	inUse := a.memoryInUse(list, id)
+	if a.overbook <= 1 && inUse+need > a.memoryCap() {
+		return errFull
+	}
+	// What counts is also the memory really free: a free server starts while
+	// the machine stays under 90% used. The margin is for servers already
+	// running to grow into; with none, a small machine can still run one free
+	// server. Without overbooking too: plans held on paper aren't the memory
+	// Java really uses (n8 ran out on 2026-12-16).
+	margin := 0
+	if inUse > 0 {
+		margin = freeMemoryMarginMb
+	}
+	startNeed := min(need, freeStartMb)
+	if a.freeMemory > 0 {
+		startNeed = min(need, initialHeapMb)
+		margin = min(margin, smallMachineMarginMb)
+	}
+	if total, free, ok := readMeminfo(); ok && free < int64(startNeed)+max(int64(margin), total*freeRamReservePct/100) {
+		return errFull
+	}
+	return nil
+}
+
+// waitPaidMemory holds a paid server's start while the machine has almost no
+// memory left, for up to paidMemoryWait (servers starting before it settle,
+// free ones fall asleep), then lets it go ahead.
+func (a *agent) waitPaidMemory(ctx context.Context, id string) error {
+	if a.starts == nil { // tests, and agents run without the start queue
+		return nil
+	}
+	deadline := time.Now().Add(paidMemoryWait)
+	for {
+		total, avail, ok := readMeminfo()
+		if !ok || avail >= max(paidMemoryFloorMb, total*paidMemoryPct/100) || time.Now().After(deadline) {
+			if ok && time.Now().After(deadline) {
+				log.Printf("start %s: only %d MB of memory free, starting anyway (paid)", containerName(id), avail)
+			}
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(memoryPollEvery):
+		}
+	}
+}
+
+// startContainer starts the container and puts right what stops it starting:
+//   - the port is held by the agent's own Bedrock waker (it took the port back
+//     while a slow start was still on its way, n8 2026-12-16): the waker lets
+//     go and the start is tried again;
+//   - the container never ran ("created": e.g. Docker's own start failed on
+//     its port earlier): it's made again from its own settings (the world is
+//     in its volume and stays) and started once more.
+func (a *agent) startContainer(ctx context.Context, id string) error {
+	name := containerName(id)
 	if a.udp != nil {
 		a.udp.release(id) // Docker publishes the Bedrock port itself
 	}
-	return a.docker.StartContainer(ctx, containerName(id))
+	err := a.docker.StartContainer(ctx, name)
+	if err == nil || errors.Is(err, errNotFound) {
+		return err
+	}
+	if portInUse(err) && a.udp != nil {
+		log.Printf("start %s: port in use, the waker lets it go and the start is tried again", name)
+		a.udp.release(id)
+		time.Sleep(time.Second)
+		if err = a.docker.StartContainer(ctx, name); err == nil {
+			return nil
+		}
+	}
+	info, ierr := a.docker.InspectContainer(ctx, name)
+	if ierr != nil || info.State.Status != "created" || portInUse(err) {
+		return err // a port something else holds: the panel moves the server to a free one
+	}
+	log.Printf("start %s: %v; making the container again", name, err)
+	if rerr := a.recreateContainer(ctx, id, "it was stuck before its first start"); rerr != nil {
+		return err
+	}
+	if a.udp != nil {
+		a.udp.release(id)
+	}
+	return a.docker.StartContainer(ctx, name)
+}
+
+// portInUse tells whether Docker refused a start because a host port is taken.
+func portInUse(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), "port is already allocated"))
 }
 
 // memoryInUse adds up the plan memory held by every server except skip.

@@ -98,9 +98,8 @@ func (a *agent) watchMetrics(ctx context.Context) {
 }
 
 func (a *agent) sampleAll(ctx context.Context) error {
-	var list []containerSummary
-	query := url.Values{"all": {"1"}, "filters": {`{"label":["mchost.server"]}`}}
-	if err := a.docker.call(ctx, http.MethodGet, "/containers/json", query, nil, &list); err != nil {
+	list, err := a.listServers(ctx)
+	if err != nil {
 		return err
 	}
 	exists := map[string]bool{}

@@ -22,14 +22,14 @@ func TestCrashCauseFrom(t *testing.T) {
 	}{
 		{"no DNS", "[mc-image-helper] ERROR : java.net.UnknownHostException: fill.papermc.io: Temporary failure in name resolution", paper, causeNetwork},
 		{"missing mod", "\t - Mod 'Immersive Aircraft' (immersive_aircraft) 1.2.2 requires any version of 'Balm' (balm), which is missing!", fabric, "missing mods balm"},
-		{"missing mod on Paper", "requires any version of balm, which is missing!", paper, causeNone},
+		{"missing mod on Paper", "requires any version of balm, which is missing!", paper, causeUnknown},
 		{"alpha only, left for the owner", "NoApplicableVersionsException(projectRef=wJ32u9Oq, versions=[Version(versionType=alpha)], versionType=VersionTypePref(versionType=beta))", fabric, causeNone}, // the owner decides
 		{"broken mod", lifestealCrash, fabric, "broken mods"},
 		{"mixins for Java 25", "Error encountered reading mixin config easyauth.mixins.json: java.lang.IllegalArgumentException: The requested compatibility level JAVA_25 could not be set.", fabric, "broken mods"},
 		{"Forge lost its libraries", forgeNoBootstrap, []string{"TYPE=FORGE", "VERSION=1.20.1"}, "broken loader install"},
 		{"newer world", "java.lang.IllegalStateException: Server attempted to load chunk saved with newer version of minecraft! 4671 > 4440", paper, causeNone},
-		{"unknown", "java.lang.OutOfMemoryError: Java heap space", paper, causeNone},
-		{"crash after a good start", "[mc-image-helper] UnknownHostException: api.modrinth.com\n[12:00:00 INFO]: Done (3.2s)!", paper, causeNone},
+		{"unknown", "java.lang.OutOfMemoryError: Java heap space", paper, causeUnknown},
+		{"crash after a good start", "[mc-image-helper] UnknownHostException: api.modrinth.com\n[12:00:00 INFO]: Done (3.2s)!", paper, causeUnknown},
 	} {
 		if got := crashCauseFrom(splitLines(tc.log), tc.env); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)

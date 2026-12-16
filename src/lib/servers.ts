@@ -97,8 +97,9 @@ export function liveStateFrom(server: Pick<Server, "status">, s: KnownState | "m
   if (s.state === "restarting") return "restarting";
   if (s.state === "running") return s.health === "healthy" ? "online" : "starting";
   if (s.stopReason === "disk") return "diskFull";
-  // Crashed on something the agent fixes, and about to be started again by it.
-  if (s.stopReason === "repairing") return "starting";
+  // Crashed on something the agent fixes, and about to be started again by it;
+  // or a start waiting its turn (the machine starts a few servers at a time).
+  if (s.stopReason === "repairing" || s.stopReason === "queued") return "starting";
   if (server.status === "STOPPED") return "offline";
   if (s.stopReason === "sleeping") return "sleeping";
   if (s.stopReason === "crashed") return "crashed";
@@ -158,7 +159,13 @@ export async function freePortOn(node: string, busy: ReadonlySet<number> = new S
  */
 export async function setNode(server: Server, to: string): Promise<Server | null> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const clash = server.port !== null && (await db.server.count({ where: { node: to, port: server.port, NOT: { id: server.id } } })) > 0;
+    // Taken by another server there, or held on that machine by something the
+    // database doesn't know (a container left behind by a server that moved off):
+    // on n8 two Bedrock servers ended up on port 30525 and one couldn't start.
+    const clash =
+      server.port !== null &&
+      ((await db.server.count({ where: { node: to, port: server.port, NOT: { id: server.id } } })) > 0 ||
+        (server.node !== to && (await usedPorts(nodeById(to))).has(server.port)));
     const port = clash ? await freePortOn(to) : server.port;
     if (port === null) return null;
     try {
