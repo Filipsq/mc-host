@@ -4,11 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/node"
 
-if [ "$#" -lt 1 ] || ! mapfile -t f < <(echo "$1" | base64 -d) || [ "${#f[@]}" -ne 6 ]; then
+if [ "$#" -lt 1 ] || ! mapfile -t f < <(echo "$1" | base64 -d) || [ "${#f[@]}" -lt 6 ]; then
   echo "Run ./add-node.sh on the main machine instead (see deploy/README.md)." >&2
   exit 1
 fi
-NODE_ID=${f[0]} NODE_WG=${f[1]} NODE_KEY=${f[2]} MAIN_PUB=${f[3]} MAIN_IP=${f[4]} AGENT_TOKEN=${f[5]}
+NODE_ID=${f[0]} NODE_WG=${f[1]} NODE_KEY=${f[2]} MAIN_PUB=${f[3]} MAIN_IP=${f[4]} AGENT_TOKEN=${f[5]} CF_KEY=${f[6]:-}
 
 export DEBIAN_FRONTEND=noninteractive
 if ! command -v docker >/dev/null; then
@@ -77,6 +77,11 @@ if [ "$total_mb" -lt 6144 ]; then
 fi
 # Written every time, from what the main machine sent.
 sed -i '/^NODE_ID=/d; /^AGENT_TOKEN=/d; /^AGENT_ADDR=/d' .env
+if [ -n "$CF_KEY" ]; then
+  # The main machine's CurseForge key, in single quotes (it contains $).
+  sed -i '/^CF_API_KEY=/d' .env
+  printf "CF_API_KEY='%s'\n" "$CF_KEY" >> .env
+fi
 cat >> .env <<ENV
 NODE_ID=$NODE_ID
 AGENT_TOKEN=$AGENT_TOKEN

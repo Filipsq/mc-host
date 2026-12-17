@@ -226,3 +226,16 @@ func TestHealEnvMakesFreeServersFirstToGoOnLowMemory(t *testing.T) {
 		}
 	}
 }
+
+func TestNeedsCFKey(t *testing.T) {
+	for e, want := range map[string]bool{
+		"TYPE=AUTO_CURSEFORGE":   true,
+		"CURSEFORGE_FILES=12,34": true,
+		"CURSEFORGE_FILES=":      false,
+		"TYPE=MODRINTH":          false,
+	} {
+		if got := needsCFKey(e); got != want {
+			t.Errorf("%s: %v", e, got)
+		}
+	}
+}

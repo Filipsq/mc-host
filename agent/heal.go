@@ -177,6 +177,15 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 			}
 		}
 	}
+	// Built while this machine had no CurseForge key (or an old one): the
+	// image can't install a CurseForge pack or mod ("API key is not set").
+	if key := "CF_API_KEY=" + a.cfKey; a.cfKey != "" && slices.ContainsFunc(fixed, needsCFKey) && !slices.Contains(fixed, key) {
+		fixed = append(slices.DeleteFunc(fixed, func(e string) bool { return strings.HasPrefix(e, "CF_API_KEY=") }), key)
+		if why != "" {
+			why += ", "
+		}
+		why += "with this machine's CurseForge key"
+	}
 	if missing := a.missingFabricMods(ctx, id, fixed); len(missing) > 0 {
 		fixed = addProjects(fixed, missing)
 		if why != "" {
@@ -508,4 +517,10 @@ func addProjects(env []string, projects []string) []string {
 		out = append(out, "MODRINTH_PROJECTS="+strings.Join(projects, "?,")+"?")
 	}
 	return out
+}
+
+// needsCFKey tells an env entry that makes the image fetch from CurseForge:
+// a CurseForge pack, or CurseForge mods on a mod loader.
+func needsCFKey(e string) bool {
+	return e == "TYPE=AUTO_CURSEFORGE" || (strings.HasPrefix(e, "CURSEFORGE_FILES=") && e != "CURSEFORGE_FILES=")
 }

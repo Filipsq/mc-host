@@ -72,7 +72,16 @@ sed -i '/^NODE_TARGET=/d' "$STATE"
 echo "NODE_TARGET=$TARGET" >> "$STATE"
 
 MAIN_IP=$(curl -fsS4 https://api.ipify.org)
-BUNDLE=$(printf '%s\n' "$NODE_ID" "$NODE_WG" "$NODE_KEY" "$MAIN_PUB" "$MAIN_IP" "$AGENT_TOKEN" | base64 -w0)
+# The CurseForge key too: without it a node can't install CurseForge packs
+# ("API key is not set"), and it used to be copied there by hand.
+CF_KEY=$(python3 -c '
+import sys
+for l in open(".env").read().splitlines():
+    if l.startswith("CF_API_KEY="):
+        print(l[len("CF_API_KEY="):].strip().strip("\x27\x22"))
+        break
+')
+BUNDLE=$(printf '%s\n' "$NODE_ID" "$NODE_WG" "$NODE_KEY" "$MAIN_PUB" "$MAIN_IP" "$AGENT_TOKEN" "$CF_KEY" | base64 -w0)
 
 echo "Copying the agent to $TARGET (you may be asked for its password)..."
 SSH=(ssh -o StrictHostKeyChecking=accept-new -o ControlMaster=auto -o "ControlPath=/tmp/mchost-node-%r@%h" -o ControlPersist=120)
