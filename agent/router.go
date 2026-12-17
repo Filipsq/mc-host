@@ -24,12 +24,16 @@ type routeTarget struct {
 	Running bool
 	Reason  string // why it isn't running: sleeping, stopped, crashed, disk
 	Peer    string // set instead when the server is on another machine: that machine's router
+	Queued  bool   // not running yet, but a start is waiting for its turn or under way
 }
 
 type router struct {
 	lookup func(ctx context.Context, host string) (*routeTarget, error)
 	wake   func(ctx context.Context, id string) error
 	dial   func(addr string) (net.Conn, error)
+	// progress tells which start step (0-4) a starting server is on, for the
+	// server list; nil shows a plain "starting".
+	progress func(ctx context.Context, id string) int
 }
 
 // Shown to players in the server list and when they're turned away.
@@ -103,7 +107,7 @@ func (rt *router) handle(conn net.Conn) {
 		backend, err := rt.dial(target.Addr)
 		if err != nil {
 			// The container is up but Minecraft isn't listening yet.
-			rt.answer(conn, r, hs, "Starting", msgStarting, msgWaking)
+			rt.answer(conn, r, hs, "Starting", rt.startingMOTD(ctx, hs, target.ID, false), msgWaking)
 			return
 		}
 		defer backend.Close()
@@ -112,6 +116,9 @@ func (rt *router) handle(conn net.Conn) {
 			return
 		}
 		pipe(conn, r, backend)
+	case target.Queued:
+		// Woken (or started in the panel) and waiting for its turn: a join changes nothing.
+		rt.answer(conn, r, hs, "Starting", rt.startingMOTD(ctx, hs, target.ID, true), msgWaking)
 	case target.Reason == "sleeping":
 		if hs.NextState != 1 {
 			kick := msgWaking
@@ -135,6 +142,18 @@ func (rt *router) handle(conn net.Conn) {
 	default:
 		rt.answer(conn, r, hs, "Offline", msgOffline, msgOfflineKick)
 	}
+}
+
+// startingMOTD is the server-list text for a starting server: which start
+// step it is on when that is known. Only pings need it, so joins skip the log.
+func (rt *router) startingMOTD(ctx context.Context, hs handshake, id string, queued bool) string {
+	if hs.NextState != 1 || rt.progress == nil {
+		return msgStarting
+	}
+	if queued {
+		return startProgressMOTD(0, true)
+	}
+	return startProgressMOTD(rt.progress(ctx, id), false)
 }
 
 // answer replies as the server would: a server-list status for pings, or a
@@ -215,6 +234,7 @@ func (a *agent) lookupByHost(ctx context.Context, host string) (*routeTarget, er
 	}
 	if !t.Running {
 		t.Reason = a.stopReason(id, info)
+		t.Queued = a.starts.busy(id)
 	}
 	return t, nil
 }

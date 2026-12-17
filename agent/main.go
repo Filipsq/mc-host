@@ -240,13 +240,14 @@ type agent struct {
 
 	udp *udpWaker // answers Bedrock players while their server is stopped (see bedrock.go)
 
-	starts     *startQueue     // at most this many servers start at once (startqueue.go); nil: no limit
-	serverList serverList      // the server containers, asked of Docker once for everyone (servercache.go)
-	restoreMu  sync.Mutex      //
-	restoring  map[string]bool // paid servers being brought back after a restart (startqueue.go)
-	repairSeen sync.Map        // container ID -> true: a stop auto-repair has looked at and left (autorepair.go)
-	udpPorts   sync.Map        // container ID -> the Bedrock port it publishes, 0 for none (bedrock.go)
-	boundPorts sync.Map        // container ID -> the host ports it publishes (ports.go)
+	progress   startProgressCache // last start step read per server, for the server list (startprogress.go)
+	starts     *startQueue        // at most this many servers start at once (startqueue.go); nil: no limit
+	serverList serverList         // the server containers, asked of Docker once for everyone (servercache.go)
+	restoreMu  sync.Mutex         //
+	restoring  map[string]bool    // paid servers being brought back after a restart (startqueue.go)
+	repairSeen sync.Map           // container ID -> true: a stop auto-repair has looked at and left (autorepair.go)
+	udpPorts   sync.Map           // container ID -> the Bedrock port it publishes, 0 for none (bedrock.go)
+	boundPorts sync.Map           // container ID -> the host ports it publishes (ports.go)
 }
 
 func main() {
@@ -348,7 +349,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("game listener: %v", err)
 	}
-	rt := &router{lookup: a.lookupRoute, wake: a.wake, dial: dialTCP}
+	rt := &router{lookup: a.lookupRoute, wake: a.wake, dial: dialTCP, progress: a.startProgress}
 	go func() { log.Fatal(rt.serve(ln)) }()
 	log.Printf("routing Java players on %s", gameAddr)
 

@@ -10,6 +10,7 @@ type T = { title: string; steps: string[]; dontRestart: string; lastLine: string
  * Paper/Fabric/Forge/NeoForge). The step a line matches is the step we are in;
  * we only ever move forward within one start.
  */
+// Mirrored for the Minecraft server list in agent/startprogress.go: change both together.
 const STEP_LINES: RegExp[][] = [
   // 0: getting the server files, plugins and mods
   [/\[init\]/, /\[mc-image-helper\]/i, /download/i, /resolving/i, /installing/i],
