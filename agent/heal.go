@@ -186,6 +186,18 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 		}
 		why += "with this machine's CurseForge key"
 	}
+	// Built with an option Java 8 doesn't know, which stops it before it starts.
+	if image, _ := c.Config["Image"].(string); image == "itzg/minecraft-server:java8" {
+		for i, e := range fixed {
+			if strings.HasPrefix(e, "JVM_XX_OPTS=") && strings.Contains(e, periodicGC) {
+				fixed[i] = strings.Replace(e, periodicGC, "", 1)
+				if why != "" {
+					why += ", "
+				}
+				why += "without a JVM option Java 8 doesn't know"
+			}
+		}
+	}
 	if missing := a.missingFabricMods(ctx, id, fixed); len(missing) > 0 {
 		fixed = addProjects(fixed, missing)
 		if why != "" {

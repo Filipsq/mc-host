@@ -664,3 +664,12 @@ func TestBackupFits(t *testing.T) {
 		t.Error("27 GB left of 629 is less than a tenth")
 	}
 }
+
+func TestJVMOptsJava8(t *testing.T) {
+	if got := jvmOpts("itzg/minecraft-server:java8", 512); got != "JVM_XX_OPTS=-XX:MaxDirectMemorySize=512m" {
+		t.Errorf("java8: %s", got)
+	}
+	if got := jvmOpts("itzg/minecraft-server:java21", 512); got != "JVM_XX_OPTS=-XX:G1PeriodicGCInterval=300000 -XX:MaxDirectMemorySize=512m" {
+		t.Errorf("java21: %s", got)
+	}
+}

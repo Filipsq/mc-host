@@ -68,6 +68,20 @@ func imageFor(edition, version, kind string) string {
 	return images["JAVA"]
 }
 
+// periodicGC has an idle server give memory back to the machine. Java 8 (old
+// Forge packs like RLCraft) doesn't know the option and won't start at all
+// ("Unrecognized VM option 'G1PeriodicGCInterval=300000'", 2026-12-17).
+const periodicGC = "-XX:G1PeriodicGCInterval=300000 "
+
+// jvmOpts are the extra JVM options for a Java server on image.
+func jvmOpts(image string, directMb int) string {
+	opts := fmt.Sprintf("-XX:MaxDirectMemorySize=%dm", directMb)
+	if image != "itzg/minecraft-server:java8" {
+		opts = periodicGC + opts
+	}
+	return "JVM_XX_OPTS=" + opts
+}
+
 // What a Java server runs: plain Paper, a BentoBox game mode, classic Skyblock (skymap.go), Halloween
 // Survival (halloween.go), Minigames (minigames.go), a Modrinth mod pack, or a mod loader with the mods its owner picked.
 var (
@@ -1100,7 +1114,7 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 		// need, up to the plan; an idle one gives memory back to the machine.
 		// Aikar's garbage collector flags avoid the pauses that stall chunk loading.
 		env = append(env, fmt.Sprintf("INIT_MEMORY=%dM", min(req.MemoryMb, initialHeapMb)), fmt.Sprintf("MAX_MEMORY=%dM", req.MemoryMb),
-			"JVM_XX_OPTS=-XX:G1PeriodicGCInterval=300000 -XX:MaxDirectMemorySize="+fmt.Sprint(directMemoryMb(req))+"m", "USE_AIKAR_FLAGS=true", "ENABLE_RCON=true", noWatchdog,
+			jvmOpts(image, directMemoryMb(req)), "USE_AIKAR_FLAGS=true", "ENABLE_RCON=true", noWatchdog,
 			"MOTD="+motd, "MODE="+req.GameMode, fmt.Sprintf("PVP=%v", pvp), fmt.Sprintf("ENABLE_WHITELIST=%v", req.Whitelist))
 		if req.Whitelist {
 			players := whitelistEntries(&req)
