@@ -129,6 +129,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
         versions={versions}
         latestLabel={shownVersion("LATEST", t.settings.latest, latest)}
         versionNote={versionNote}
+        modLoader={isModLoader(server.kind)}
         versionHint={isModLoader(server.kind) ? `${t.settings.versionHint} ${t.settings.versionMods}` : undefined}
         playerLimit={serverPlayerLimit(server, planById(server.plan))}
         viewDistance={{ max: viewDistanceMax(server.plan), def: viewDistanceDefault(server.plan) }}

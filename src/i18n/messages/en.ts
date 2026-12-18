@@ -943,6 +943,7 @@ const en: Messages = {
     version: "Minecraft version",
     latest: "Latest",
     versionHint: "Players need the same game version. We back up the world before changing versions (on paid plans).",
+    modsVersionConfirm: "You are changing the version to {version}. Mods update to it by themselves (ones without it leave the list), and the server starts a new world. The old world stays under Worlds, and you can undo the change for 7 days. Continue?",
     downgradeConfirm:
       "An older version can't open a world a newer one saved. If that's this world, the server gets a new world and the current one stays on the Worlds tab. Change the version to {version}?",
     versionMods: "Mods without a version for the chosen Minecraft are skipped.",

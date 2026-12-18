@@ -995,7 +995,9 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
   // so the server gets a fresh world for it. The old one stays under Worlds, and
   // "Cofnij zmianę" puts both the version and the world back.
   let newWorld: string | null = null;
-  if (onHost(server) && version !== server.version && (await worldTooNew(server, activeLevel(server), version))) {
+  // On Fabric, Forge and NeoForge the mods change with the version (other builds, some dropped),
+  // and a world their old builds made rarely survives that, so it starts fresh too.
+  if (onHost(server) && version !== server.version && (isModLoader(server.kind) || (await worldTooNew(server, activeLevel(server), version)))) {
     const { entries } = await agent.listFiles(server.id, ".").catch(() => ({ entries: [] as { name: string }[] }));
     newWorld = nextWorldName([...entries.map((e) => e.name), activeLevel(server)]);
   }

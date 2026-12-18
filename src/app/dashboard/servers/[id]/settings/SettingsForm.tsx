@@ -24,6 +24,7 @@ type Props = {
   nonPremium?: { offered: boolean; on: boolean; ownLogin?: boolean; loginHint: string };
   crossplay?: { offered: boolean; on: boolean; host: string; port: number }; // the same, with where Bedrock players join
   hubLink?: { offered: boolean; on: boolean }; // Java only: /hub to the network's hub (src/lib/hubLink.ts)
+  modLoader?: boolean; // Fabric/Forge/NeoForge: a version change updates the mods and starts a new world
   alphaMods?: boolean; // mod loaders only: mods with only alpha builds may install
   initial: {
     version: string;
@@ -47,7 +48,7 @@ type Props = {
   t: Messages["settings"];
 };
 
-export default function SettingsForm({ serverId, edition, name, versions, latestLabel, versionNote, versionHint, playerLimit, viewDistance, nonPremium, crossplay, hubLink, alphaMods, initial, t }: Props) {
+export default function SettingsForm({ serverId, edition, name, versions, latestLabel, versionNote, versionHint, playerLimit, viewDistance, nonPremium, crossplay, hubLink, modLoader, alphaMods, initial, t }: Props) {
   const [state, action, pending] = useActionState(saveSettingsAction.bind(null, serverId), {});
   const [version, setVersion] = useState(initial.version);
   const [whitelist, setWhitelist] = useState(initial.whitelist);
@@ -67,7 +68,9 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
       onSubmit={(e) => {
         // Submitted by hand rather than through `action`, which would reset every field after an error.
         e.preventDefault();
-        if (isDowngrade(initial.version, version) && !confirm(t.downgradeConfirm.replace("{version}", label(version)))) {
+        if (modLoader && version !== initial.version) {
+          if (!confirm(t.modsVersionConfirm.replace("{version}", label(version)))) return;
+        } else if (isDowngrade(initial.version, version) && !confirm(t.downgradeConfirm.replace("{version}", label(version)))) {
           return;
         }
         const data = new FormData(e.currentTarget);
