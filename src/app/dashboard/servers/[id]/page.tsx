@@ -19,7 +19,7 @@ import { canCrossplay, canRunNonPremium } from "@/lib/plugins";
 import { usesClassicPanel } from "@/lib/panelView";
 import { kindLabel, shownVersion } from "@/lib/serverType";
 import { allLoaderVersions, latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
-import { Activity, ArrowUpCircle, Gift, Globe } from "lucide-react";
+import { Activity, ArrowUpCircle, Gift, Globe, Monitor, Smartphone } from "lucide-react";
 import { activeLevel, canTrim } from "@/lib/worlds";
 import { isTerrariaKind, isWorldDifficulty, isWorldSize } from "@/lib/terraria";
 import { isOtherGame, isValheimPreset } from "@/lib/otherGames";
@@ -227,45 +227,51 @@ export default async function ServerPage({ params, searchParams }: Props) {
 
       {server.edition === "JAVA" && live === "starting" && can("console") && <StartSteps id={server.id} t={t.startSteps} />}
       <div className="card stack">
-        <div className="address-card">
-          <div>
-            <p className="address-label">{bedrock ? t.javaAddress : t.address}</p>
-            {server.edition === "JAVA" ? (
-              <span className="address-value">{breakable(host)}</span>
-            ) : (
-              <span className="address-value">
-                {breakable(host)} <span className="muted">· {t.port}</span> {port}
+        <div className="join-box">
+          <div className="address-card">
+            <div className="join-main">
+              <p className="address-label">
+                {bedrock && <Monitor size={15} aria-hidden />} {bedrock ? t.javaAddress : t.address}
+              </p>
+              <span className="join-line">
+                <span className="address-value join-host">{breakable(host)}</span>
+                {server.edition !== "JAVA" && port && (
+                  <span className="join-port">
+                    {t.port} <strong>{port}</strong>
+                  </span>
+                )}
               </span>
-            )}
+            </div>
+            <span className="row">
+              {/* "Zmień adres" outside Settings, leading with the own domain (Fiq, 2026-11-16). */}
+              {server.edition === "JAVA" && can("owner") && (
+                <Link className="button secondary small" href={`/dashboard/servers/${server.id}/address`}>
+                  {all.paidAddons.address.button}
+                </Link>
+              )}
+              <CopyButton text={server.edition === "VALHEIM" || server.edition === "HYTALE" ? `${host}:${port}` : host} label={t.copy} copiedLabel={t.copied} />
+            </span>
           </div>
-          <span className="row">
-            {/* "Zmień adres" outside Settings, leading with the own domain (Fiq, 2026-11-16). */}
-            {server.edition === "JAVA" && can("owner") && (
-              <Link className="button secondary small" href={`/dashboard/servers/${server.id}/address`}>
-                {all.paidAddons.address.button}
-              </Link>
-            )}
-            <CopyButton text={server.edition === "VALHEIM" || server.edition === "HYTALE" ? `${host}:${port}` : host} label={t.copy} copiedLabel={t.copied} />
-          </span>
+          {server.edition === "BEDROCK" && <p className="join-note">{t.bedrockJoin}</p>}
+          {((server.edition === "JAVA" && can("owner") && !hasOwnDomain(server)) ||
+            ((server.edition === "JAVA" || server.edition === "BEDROCK") && live !== "awaitingPayment")) && (
+            <p className="join-links small">
+              {(server.edition === "JAVA" || server.edition === "BEDROCK") && live !== "awaitingPayment" && (
+                <Link
+                  className="row-inline"
+                  href={`/narzedzia/status-serwera?${new URLSearchParams({ adres: port ? `${host}:${port}` : host, edycja: server.edition === "JAVA" ? "java" : "bedrock" })}`}
+                >
+                  <Activity size={14} aria-hidden /> {t.checkFromOutside}
+                </Link>
+              )}
+              {server.edition === "JAVA" && can("owner") && !hasOwnDomain(server) && (
+                <Link href={`/dashboard/servers/${server.id}/address`} className="row-inline">
+                  <Globe size={14} aria-hidden /> {format(all.paidAddons.address.teaser, { price: formatPrice(ADDON_SPECS.domain.price[currency], currency, locale) })}
+                </Link>
+              )}
+            </p>
+          )}
         </div>
-        {server.edition === "JAVA" && can("owner") && !hasOwnDomain(server) && (
-          <p className="small">
-            <Link href={`/dashboard/servers/${server.id}/address`} className="row-inline">
-              <Globe size={14} aria-hidden /> {format(all.paidAddons.address.teaser, { price: formatPrice(ADDON_SPECS.domain.price[currency], currency, locale) })}
-            </Link>
-          </p>
-        )}
-        {server.edition === "BEDROCK" && <p className="muted small">{t.bedrockJoin}</p>}
-        {(server.edition === "JAVA" || server.edition === "BEDROCK") && live !== "awaitingPayment" && (
-          <p className="small">
-            <Link
-              className="row-inline"
-              href={`/narzedzia/status-serwera?${new URLSearchParams({ adres: port ? `${host}:${port}` : host, edycja: server.edition === "JAVA" ? "java" : "bedrock" })}`}
-            >
-              <Activity size={14} aria-hidden /> {t.checkFromOutside}
-            </Link>
-          </p>
-        )}
         {server.edition === "VALHEIM" && (
           <p className="muted small">
             {format(og.valheim.join, { address: `${host}:${port}` })}
@@ -294,20 +300,27 @@ export default async function ServerPage({ params, searchParams }: Props) {
         {terrariaKind === "tmodloader" && <p className="muted small">{tt.tmodJoin}</p>}
         {terraria && live === "starting" && <p className="muted small">{terrariaKind === "tmodloader" ? tt.tmodFirstStart : tt.firstStart}</p>}
         {bedrock && (
-          <>
+          <div className="join-box">
             <div className="address-card">
-              <div>
-                <p className="address-label">{t.crossplayAddress}</p>
-                <span className="address-value">
-                  {breakable(bedrock.host)} <span className="muted">· {t.port}</span> {bedrock.port}
+              <div className="join-main">
+                <p className="address-label">
+                  <Smartphone size={15} aria-hidden /> {t.crossplayAddress}
+                </p>
+                <span className="join-line">
+                  <span className="address-value join-host">{breakable(bedrock.host)}</span>
+                  <span className="join-port">
+                    {t.port} <strong>{bedrock.port}</strong>
+                  </span>
                 </span>
               </div>
-              <CopyButton text={bedrock.host} label={t.copy} copiedLabel={t.copied} />
+              <span className="row">
+                <CopyButton text={bedrock.host} label={t.copyAddress} copiedLabel={t.copied} />
+                <CopyButton text={String(bedrock.port)} label={t.copyPort} copiedLabel={t.copied} />
+              </span>
             </div>
-            <p className="muted small">
-              {t.crossplayJoin} {!planById(server.plan).alwaysOn && t.crossplaySleeping}
-            </p>
-          </>
+            <p className="join-note">{t.crossplayJoin}</p>
+            {!planById(server.plan).alwaysOn && <p className="join-note muted">{t.crossplaySleeping}</p>}
+          </div>
         )}
         {can("owner") && takesBedrockPlayers(server) && !server.xbox && (
           <p className="muted small">
