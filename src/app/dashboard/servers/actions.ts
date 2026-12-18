@@ -21,6 +21,7 @@ import {
   getOwnedServer,
   isValidSubdomain,
   onHost,
+  roomyFirst,
   startElsewhere,
   startOnFreePort,
   syncHostAliases,
@@ -300,7 +301,9 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
   const extraMb = !byAdmin && (await isAdmin(user.id)) ? 0 : memoryMb;
   // The machine it goes on: the one with the most room (paid plans need room to sell).
   // Bedrock and tModLoader need an x86 machine.
-  const candidates = await rankNodes(memoryMb, plan === "FREE" ? 0 : extraMb, undefined, requiredArch({ edition, kind }));
+  let candidates = await rankNodes(memoryMb, plan === "FREE" ? 0 : extraMb, undefined, requiredArch({ edition, kind }));
+  // A free server goes where it can really start now, not only where the fewest plans are sold.
+  if (plan === "FREE") candidates = await roomyFirst(candidates);
   const node = candidates[0];
   if (!node) {
     await logRefusal("createSoldOut", { plan, userId: user.id });

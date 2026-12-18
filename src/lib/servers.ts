@@ -489,6 +489,18 @@ function hasRoomToStart(host: { memoryTotalMb: number; memoryAvailableMb: number
 }
 
 /**
+ * Puts first the machines that really have the memory and disk to start a free
+ * server now, keeping the given order otherwise. Placement by plans sold alone
+ * kept sending new free servers to n8 while it had 3 GB left (2026-12-18), where
+ * they couldn't wake. Machines that don't answer, or are full, stay as a last resort.
+ */
+export async function roomyFirst(ranked: string[]): Promise<string[]> {
+  const hosts = await Promise.all(ranked.map((n) => getHost(nodeById(n))));
+  const roomy = ranked.filter((_, i) => hosts[i] && hasRoomToStart(hosts[i]!));
+  return [...roomy, ...ranked.filter((n) => !roomy.includes(n))];
+}
+
+/**
  * When a free server's machine has no memory awake for it, moves it to the
  * machine best placed for free servers and starts it there. Returns the moved
  * server, or null if there's no other machine or the copy failed.
