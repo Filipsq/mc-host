@@ -87,8 +87,13 @@ export async function uploadPackAction(id: string, path: string, link: string): 
       loader: pack.loader,
       ramGb: pack.ramGb,
     };
-    const dropped = await switchType(server, "modpack", pack.gameVersion, choice, []);
-    if (!dropped) return { error: "failed" };
+    // A newer zip of the same pack on the same Minecraft: an update that keeps the world.
+    if (server.kind === "modpack" && server.modpack === pack.slug && server.version === pack.gameVersion) {
+      if (!(await updatePackKeepingWorld(server, choice))) return { error: "failed" };
+    } else {
+      const dropped = await switchType(server, "modpack", pack.gameVersion, choice, []);
+      if (!dropped) return { error: "failed" };
+    }
   } catch (err) {
     console.error("uploaded pack failed", server.id, err);
     return { error: "failed" };
@@ -232,7 +237,26 @@ async function switchType(server: OwnedServer, kind: string, version: string, pa
   }
 }
 
-export type PackUpdateState = { error?: "upToDate" | "otherGame" | "notOnHost" | "cantUpdate" | "failed"; version?: string; game?: string };
+export type PackUpdateState = { error?: "upToDate" | "otherGame" | "notOnHost" | "cantUpdate" | "needsZip" | "failed"; version?: string; game?: string };
+
+/** Puts a server on another version of its pack, keeping the world; paid plans get a backup first. */
+async function updatePackKeepingWorld(server: OwnedServer, pack: PackChoice): Promise<boolean> {
+  try {
+    if (planById(server.plan).backupsKept > 0) {
+      await agent.createBackup(server.id).catch((err) => console.error("pre-pack-update backup failed", server.id, err));
+    }
+    const updated = await db.server.update({
+      where: { id: server.id },
+      data: { ...packFields(pack), undoChange: undoSnapshot(server, "type", activeLevel(server)) },
+    });
+    await applyToHost(updated);
+    await logServerEvent(server, "type", change(`${server.modpackTitle ?? server.modpack} ${server.modpackVersion ?? ""}`, `${pack.title} ${pack.versionNumber}`));
+    return true;
+  } catch (err) {
+    console.error("pack update failed", server.id, err);
+    return false;
+  }
+}
 
 /**
  * Moves a mod pack server to the pack's newest version and keeps everything
@@ -246,27 +270,15 @@ export async function updatePackAction(id: string, _: PackUpdateState): Promise<
   if (!session?.user?.id) redirect("/login");
   const server = await getServerFor(id, session.user.id, "owner");
   if (!server || server.kind !== "modpack" || !server.modpack) return { error: "cantUpdate" };
-  if (server.modpackSource === "curseforge-zip") return { error: "cantUpdate" };
   if (!onHost(server)) return { error: "notOnHost" };
-  const form = server.modpackSource === "curseforge" ? { pack: `curseforge:${server.modpack}` } : { packLink: server.modpack };
+  const form = server.modpackSource?.startsWith("curseforge") ? { pack: `curseforge:${server.modpack}` } : { packLink: server.modpack };
   const pack = await resolvePackChoice(form);
-  if (typeof pack === "string") return { error: "failed" };
+  // A pack from an uploaded zip is linked to CurseForge by its slug: when the newest version can be
+  // downloaded the server switches to that, otherwise the owner uploads the newer zip below.
+  if (typeof pack === "string") return server.modpackSource === "curseforge-zip" && pack === "modpackBlocked" ? { error: "needsZip", version: server.modpackVersion ?? undefined } : { error: "failed" };
   if (pack.versionId === server.modpackVersionId) return { error: "upToDate", version: server.modpackVersion ?? undefined };
   if (pack.gameVersion !== server.version) return { error: "otherGame", version: pack.versionNumber, game: pack.gameVersion };
-  try {
-    if (planById(server.plan).backupsKept > 0) {
-      await agent.createBackup(server.id).catch((err) => console.error("pre-pack-update backup failed", server.id, err));
-    }
-    const updated = await db.server.update({
-      where: { id: server.id },
-      data: { ...packFields(pack), undoChange: undoSnapshot(server, "type", activeLevel(server)) },
-    });
-    await applyToHost(updated);
-    await logServerEvent(server, "type", change(`${server.modpackTitle ?? server.modpack} ${server.modpackVersion ?? ""}`, `${pack.title} ${pack.versionNumber}`));
-  } catch (err) {
-    console.error("pack update failed", server.id, err);
-    return { error: "failed" };
-  }
+  if (!(await updatePackKeepingWorld(server, pack))) return { error: "failed" };
   revalidatePath(`/dashboard/servers/${id}`, "layout");
   redirect(`/dashboard/servers/${id}?type=changed`);
 }
