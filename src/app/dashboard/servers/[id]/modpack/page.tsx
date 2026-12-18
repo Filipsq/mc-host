@@ -14,6 +14,7 @@ import { latestVersionNumber } from "@/lib/addonVersions";
 import { LOADER_VERSIONS } from "@/lib/settings";
 import TypeForm from "../type/TypeForm";
 import UploadPack from "../type/UploadPack";
+import UpdatePack from "./UpdatePack";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -42,6 +43,9 @@ export default async function ModpackPage({ params }: Props) {
         </p>
         <p className="muted">{t.modpackPage.intro}</p>
       </header>
+      {onHost(server) && server.kind === "modpack" && server.modpack && server.modpackSource !== "curseforge-zip" && (
+        <UpdatePack id={server.id} title={server.modpackTitle ?? server.modpack} version={server.modpackVersion ?? ""} t={t.modpackPage.update} />
+      )}
       {onHost(server) ? (
         <TypeForm
           id={server.id}

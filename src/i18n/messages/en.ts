@@ -1203,6 +1203,19 @@ const en: Messages = {
     },
   },
   modpackPage: {
+    update: {
+      title: "Update the pack",
+      intro: "You have {title} {version}. The server downloads the pack's newest version and keeps the world and the plugins and mods you added yourself. Paid plans get a backup first, and you can undo the change for 7 days. Players need to update the pack too.",
+      submit: "Update to the newest version",
+      updating: "Updating the pack...",
+      errors: {
+        upToDate: "You already have the newest version ({version}).",
+        otherGame: "The pack's newest version ({version}) is for another Minecraft ({game}). The world could break, so change it below with \"Upload modpack\" (the server starts a new world).",
+        notOnHost: "The server isn't on a machine right now. Try again in a moment.",
+        cantUpdate: "This pack can't be updated automatically. Upload the new version below.",
+        failed: "Couldn't update the pack. Try again.",
+      },
+    },
     nav: "Install modpack",
     navChange: "Change modpack",
     title: "Install a modpack",

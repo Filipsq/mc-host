@@ -1202,6 +1202,19 @@ const pl = {
     },
   },
   modpackPage: {
+    update: {
+      title: "Zaktualizuj paczkę",
+      intro: "Masz {title} {version}. Serwer pobierze najnowszą wersję paczki i zostawi świat, pluginy i mody, które dodałeś sam. W planach płatnych najpierw robimy kopię zapasową, a przez 7 dni możesz cofnąć zmianę. Gracze też muszą zaktualizować paczkę u siebie.",
+      submit: "Zaktualizuj do najnowszej wersji",
+      updating: "Aktualizujemy paczkę...",
+      errors: {
+        upToDate: "Masz już najnowszą wersję ({version}).",
+        otherGame: "Najnowsza wersja paczki ({version}) jest na innego Minecrafta ({game}). Świat mógłby się popsuć, więc zmień ją niżej przez „Wgraj modpack” (serwer zacznie od nowego świata).",
+        notOnHost: "Serwer nie jest teraz na maszynie. Spróbuj za chwilę.",
+        cantUpdate: "Tej paczki nie da się zaktualizować automatycznie. Wgraj nową wersję niżej.",
+        failed: "Nie udało się zaktualizować paczki. Spróbuj ponownie.",
+      },
+    },
     nav: "Wgraj modpack",
     navChange: "Zmień modpack",
     title: "Wgraj modpack",
