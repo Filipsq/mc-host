@@ -624,3 +624,55 @@ func TestPackRemoveScriptCurseForge(t *testing.T) {
 		t.Errorf("list: %q", b)
 	}
 }
+
+// A mod Forge refused for a missing requirement stays when another mod in the
+// pack requires it: taking it out only moves the crash (RAD3, 2026-12-18).
+func TestPackRemoveScriptKeepsRequiredMod(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"mods", "crash-reports"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jar := func(name, toml string) {
+		f, err := os.Create(filepath.Join(dir, "mods", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		z := zip.NewWriter(f)
+		w, _ := z.Create("META-INF/mods.toml")
+		w.Write([]byte(toml))
+		z.Close()
+		f.Close()
+	}
+	jar("l2hostility-2.5.19.jar", "modLoader=\"javafml\"\n[[mods]]\nmodId=\"l2hostility\"\n[[dependencies.l2hostility]]\n  modId=\"l2tabs\"\n  mandatory=true\n")
+	jar("apotheotic_hostility-1.0.3.jar", "[[mods]]\nmodId = \"apotheotic_hostility\"\n[[dependencies.apotheotic_hostility]]\nmodId = \"l2hostility\"\nmandatory = true\n")
+	jar("lonely-1.0.jar", "[[mods]]\nmodId=\"lonely\"\n[[dependencies.lonely]]\nmodId=\"missinglib\"\nmandatory=true\n")
+	jar("extra-1.0.jar", "[[mods]]\nmodId=\"extra\"\n[[dependencies.extra]]\nmodId=\"lonely\"\nmandatory=false\n")
+	report := "-- MOD l2hostility --\nDetails:\n\tMod File: /data/mods/l2hostility-2.5.19.jar\n\tFailure message: Mod l2hostility requires l2tabs 0.3.0 or above\n\t\tCurrently, l2tabs is not installed\n" +
+		"-- MOD lonely --\nDetails:\n\tMod File: /data/mods/lonely-1.0.jar\n\tFailure message: Mod lonely requires missinglib 1.0 or above\n\t\tCurrently, missinglib is not installed\n"
+	if err := os.WriteFile(filepath.Join(dir, "crash-reports", "crash-2026-12-18_20.07.37-fml.txt"), []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", "-c", "#!/bin/bash\n"+packRemoveScript)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "CF_FILE_ID=10376676")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	names, _ := filepath.Glob(filepath.Join(dir, "mods", "*"))
+	for i, n := range names {
+		names[i] = filepath.Base(n)
+	}
+	// Lonely goes: only an optional dependency of Extra.
+	if got := strings.Join(names, ","); got != "apotheotic_hostility-1.0.3.jar,extra-1.0.jar,l2hostility-2.5.19.jar" {
+		t.Fatalf("mods left: %s\n%s", got, out)
+	}
+	if !strings.Contains(string(out), "kept mods/l2hostility-2.5.19.jar: apotheotic_hostility-1.0.3.jar need it") {
+		t.Errorf("no note:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".mchost-mod-index")); err == nil {
+		t.Error("index left behind")
+	}
+}
