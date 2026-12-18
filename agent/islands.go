@@ -135,9 +135,40 @@ if [ -d crash-reports ]; then
     /invalid dist DEDICATED_SERVER/ { if (f != "") print f }' {} +)
   [ -n "$found" ] && sort -u <(tail -n +2 $list) <(echo "$found") | { read -r v <$list; echo "$v"; cat; } >$list.new && mv $list.new $list
 fi
+# A listed mod that another mod staying in the pack requires is kept: taking it out
+# only moves the crash onto those mods (RAD3 on PinkPanthersSMP, 2026-12-18: L2
+# Hostility went, then Apotheotic Hostility and KubeJS scripts failed without it).
+# Forge's own message then says what that mod is missing. Forge jars only (mods.toml).
+if [ "$(tail -n +2 $list | head -1)" ] && command -v unzip >/dev/null; then
+  for j in mods/*.jar; do
+    [ -f "$j" ] || continue
+    unzip -p "$j" META-INF/mods.toml 2>/dev/null | awk -v jar="${j#mods/}" '
+      function flush() { if (sec == "dep" && id != "" && !opt) print "dep " jar " " id; id = ""; opt = 0 }
+      function value(line) { sub(/^[^"]*"/, "", line); sub(/".*/, "", line); return line }
+      /^[ \t]*\[\[mods\]\]/ { flush(); sec = "mods"; next }
+      /^[ \t]*\[\[dependencies/ { flush(); sec = "dep"; next }
+      /^[ \t]*\[/ { flush(); sec = ""; next }
+      sec == "mods" && /^[ \t]*modId[ \t]*=/ { print "own " jar " " value($0) }
+      sec == "dep" && /^[ \t]*modId[ \t]*=/ { id = value($0) }
+      sec == "dep" && /mandatory[ \t]*=[ \t]*false|type[ \t]*=[ \t]*"(optional|incompatible|discouraged)"/ { opt = 1 }
+      END { flush() }'
+  done >.mchost-mod-index
+fi
 tail -n +2 $list | while read -r jar; do
-  [ -f "mods/$jar" ] && rm -f "mods/$jar" && echo "[mchost] removed mods/$jar (it stopped the server from starting)"
+  [ -f "mods/$jar" ] || continue
+  if [ -f .mchost-mod-index ]; then
+    by=$(awk -v jar="$jar" 'FNR == NR { gone[$0] = 1; next }
+      $1 == "own" && $2 == jar { own[$3] = 1 }
+      $1 == "dep" && $2 != jar && !($2 in gone) { need[$3] = need[$3] " " $2 }
+      END { for (m in own) if (m in need) { print m ":" need[m]; exit } }' $list .mchost-mod-index)
+    if [ -n "$by" ]; then
+      echo "[mchost] kept mods/$jar: ${by#*: } need it (${by%%:*}); see what it is missing below"
+      continue
+    fi
+  fi
+  rm -f "mods/$jar" && echo "[mchost] removed mods/$jar (it stopped the server from starting)"
 done
+rm -f .mchost-mod-index
 ` + ownerFilesScript
 
 // packScript takes packExcludes out of a Modrinth pack's mods just before the
