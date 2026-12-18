@@ -942,6 +942,7 @@ const pl = {
     version: "Wersja Minecrafta",
     latest: "Najnowsza",
     versionHint: "Gracze potrzebują tej samej wersji gry. Przed zmianą wersji robimy kopię zapasową świata (w planach płatnych).",
+    modsVersionConfirm: "Zmieniasz wersję na {version}. Mody zaktualizują się same do tej wersji (te, które jej nie mają, zostaną usunięte z listy), a serwer zacznie od nowego świata. Stary świat zostanie w zakładce Światy, a przez 7 dni możesz cofnąć zmianę. Kontynuować?",
     downgradeConfirm:
       "Starsza wersja nie otworzy świata zapisanego w nowszej. Jeśli tak jest z tym światem, serwer dostanie nowy świat, a obecny zostanie w zakładce Światy. Zmienić wersję na {version}?",
     versionMods: "Mody bez wersji dla wybranego Minecrafta serwer pominie.",
