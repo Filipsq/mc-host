@@ -43,8 +43,14 @@ export default async function ModpackPage({ params }: Props) {
         </p>
         <p className="muted">{t.modpackPage.intro}</p>
       </header>
-      {onHost(server) && server.kind === "modpack" && server.modpack && server.modpackSource !== "curseforge-zip" && (
-        <UpdatePack id={server.id} title={server.modpackTitle ?? server.modpack} version={server.modpackVersion ?? ""} t={t.modpackPage.update} />
+      {onHost(server) && server.kind === "modpack" && server.modpack && (
+        <UpdatePack
+          id={server.id}
+          title={server.modpackTitle ?? server.modpack}
+          version={server.modpackVersion ?? ""}
+          link={server.modpackSource?.startsWith("curseforge") ? `https://www.curseforge.com/minecraft/modpacks/${server.modpack}/files` : undefined}
+          t={t.modpackPage.update}
+        />
       )}
       {onHost(server) ? (
         <TypeForm
@@ -72,7 +78,7 @@ export default async function ModpackPage({ params }: Props) {
       ) : (
         <p className="notice">{t.serverType.errors.notOnHost}</p>
       )}
-      {onHost(server) && curseforgeEnabled() && <UploadPack id={server.id} t={t.serverType} server={t.server} />}
+      {onHost(server) && curseforgeEnabled() && <UploadPack id={server.id} t={t.serverType} server={t.server} currentPack={server.kind === "modpack" && server.modpackSource?.startsWith("curseforge") ? (server.modpack ?? undefined) : undefined} />}
       <p className="muted small">
         <Link href={`/dashboard/servers/${server.id}/type`}>{t.modpackPage.otherTypes}</Link>
       </p>

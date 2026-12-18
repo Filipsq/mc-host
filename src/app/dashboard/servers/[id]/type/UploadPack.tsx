@@ -8,14 +8,14 @@ import { uploadPackAction, type UploadPackState } from "./actions";
 // The agent's per-file upload limit (UPLOAD_MAX_MB).
 const MAX_FILE_MB = 1024;
 
-type Props = { id: string; t: Messages["serverType"]; server: Messages["server"] };
+type Props = { id: string; t: Messages["serverType"]; server: Messages["server"]; currentPack?: string };
 
 /**
  * A CurseForge pack whose authors allow downloads only on CurseForge: the owner
  * downloads its ZIP there and uploads it through the file manager's upload; the
  * server then checks it against the link and switches the server to it.
  */
-export default function UploadPack({ id, t, server }: Props) {
+export default function UploadPack({ id, t, server, currentPack }: Props) {
   const u = t.uploadPack;
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState("");
@@ -49,7 +49,9 @@ export default function UploadPack({ id, t, server }: Props) {
     e.preventDefault();
     if (!file || progress) return;
     if (file.size > MAX_FILE_MB << 20) return setState({ tooBig: true });
-    if (!confirm(u.confirm)) return;
+    // A newer zip of the pack the server already runs keeps the world (uploadPackAction).
+    const samePack = !!currentPack && link.includes(`/modpacks/${currentPack}`);
+    if (!confirm(samePack ? u.confirmUpdate : u.confirm)) return;
     setState({});
     const random = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const path = `${PACK_UPLOAD_DIR}/upload-${random}.zip`;
