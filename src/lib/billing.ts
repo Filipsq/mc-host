@@ -36,7 +36,7 @@ import { BLACK_FRIDAY_CODE, blackFridayOn, withBlackFridayDiscount } from "./bla
 import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffer";
 import { RENEW_CODE_DISCOUNT, isRenewCodeFor, issueRenewCode, normalizeRenewCode, renewCodeDiscount } from "./renewCode";
 import { startQueued } from "./startQueue";
-import { xboxAllowed, xboxUntilAfter } from "./xbox";
+import { xboxAllowed, xboxPaid, xboxUntilAfter } from "./xbox";
 import { autoPaymentHelp } from "./paymentHelp";
 import type { Currency, Locale } from "@/i18n/config";
 
@@ -367,13 +367,14 @@ async function stopExpiredDomains(now: Date) {
 }
 
 /**
- * Free servers whose bought console joining has run out: it's turned off and
- * the broadcaster, with its sign-in, is removed (paid plans have it included).
+ * Servers whose bought console joining has run out: it's turned off and the
+ * broadcaster, with its sign-in, is removed, unless a paid plan has the add-on.
  */
 async function stopExpiredXbox(now: Date) {
-  const over = await db.server.findMany({ where: { plan: "FREE", xbox: true, xboxUntil: { lt: now } }, include: OWNER });
+  const over = await db.server.findMany({ where: { xbox: true, xboxUntil: { lt: now } }, include: OWNER });
   let stopped = 0;
   for (const s of over) {
+    if (xboxPaid(s, now)) continue;
     const { count } = await db.server.updateMany({ where: { id: s.id, xbox: true, xboxUntil: { lt: now } }, data: { xbox: false } });
     if (count === 0) continue;
     await agent.disableXbox(s.id).catch((err) => console.error("xbox not stopped", s.id, err));

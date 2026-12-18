@@ -30,9 +30,13 @@ type XboxServer = Pick<Server, "edition" | "kind" | "crossplay" | "plan" | "xbox
 /** Whether a free server's bought days are still running. */
 export const xboxPaidFor = (server: Pick<Server, "xboxUntil">, now = new Date()) => !!server.xboxUntil && server.xboxUntil > now;
 
-/** Whether the server paid for console joining: the add-on on a paid plan, or bought days on a free one. */
+/**
+ * Whether the server paid for console joining: the add-on on a paid plan, or bought days.
+ * Days bought on the free plan still count after moving to a paid one (piterjoz17's
+ * "od a do z", 2026-12-18: console bought while free, gone after buying Starter).
+ */
 export function xboxPaid(server: Pick<Server, "plan" | "addons" | "xboxUntil">, now = new Date()) {
-  return server.plan === "FREE" ? xboxPaidFor(server, now) : serverAddons(server).includes("xbox");
+  return xboxPaidFor(server, now) || serverAddons(server).includes("xbox");
 }
 
 /** Whether the server may run the console sign-in. */

@@ -58,6 +58,9 @@ export default async function XboxPage({ params }: { params: Promise<{ id: strin
             adminTest={server.adminTest && (await isAdmin(session.user.id))}
           />
         </section>
+      ) : paidFor ? (
+        // Days bought while the server was free still run on a paid plan.
+        <p className="notice success">{format(t.paidUntil, { date: server.xboxUntil!.toLocaleDateString(locale) })}</p>
       ) : !allowed ? (
         <section className="card stack">
           <p>{format(t.paidAddon, { price: formatPrice(XBOX_ADDON_PRICE[currency], currency, locale) })}</p>
