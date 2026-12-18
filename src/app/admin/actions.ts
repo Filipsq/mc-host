@@ -4,10 +4,13 @@ import { logServerEvent } from "@/lib/serverEvents";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
-import { REMOVABLE_PAYMENTS, TEST_PAYMENTS, adminChangePlan, giftDays } from "@/lib/billing";
+import { REMOVABLE_PAYMENTS, TEST_PAYMENTS, adminChangePlan, giftDays, syncDiskLimits } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { ANNOUNCEMENT_MAX, sayOnAllServers, setAnnouncement } from "@/lib/announcement";
-import { applyToHost, destroyServer, moveServer, onHost } from "@/lib/servers";
+import { applyToHost, destroyServer, moveServer, onHost, syncHostAliases } from "@/lib/servers";
+import { ADDONS, addonFits, addonList } from "@/lib/addons";
+import { xboxAllowed } from "@/lib/xbox";
+import * as agent from "@/lib/agent";
 import { nodes } from "@/lib/nodes";
 import { requiredArch } from "@/lib/terraria";
 import { stripeTestMode } from "@/lib/stripe";
@@ -107,6 +110,39 @@ export async function playerSlotsAction(id: string, _: SlotsState, form: FormDat
       console.error("admin: slots not applied", id, err);
       return { error: "failed" };
     }
+  }
+  return { saved: true };
+}
+
+export type AddonsState = { error?: "free" | "failed"; saved?: boolean };
+
+/**
+ * Turns a paid server's add-ons on or off without a payment (Fiq asked 2026-12-18:
+ * a customer paid for one that didn't show). Renewals then charge for those on.
+ */
+export async function adminAddonsAction(id: string, _: AddonsState, form: FormData): Promise<AddonsState> {
+  await requireAdmin();
+  const before = await db.server.findUnique({ where: { id } });
+  if (!before) return { error: "failed" };
+  if (before.plan === "FREE") return { error: "free" };
+  const addons = addonList(ADDONS.filter((a) => form.get(a) === "on" && addonFits(a, before.edition)));
+  const server = await db.server.update({ where: { id }, data: { addons } });
+  console.info("admin set add-ons", id, addons);
+  await logServerEvent(server, "addons", addons.join(", ") || "brak");
+  revalidatePath(`/admin/servers/${id}`);
+  try {
+    await syncDiskLimits();
+    await syncHostAliases();
+    // Without console joining any more: the broadcaster goes, as after a renewal without it.
+    if (server.xbox && !xboxAllowed(server)) {
+      await db.server.update({ where: { id }, data: { xbox: false } });
+      await agent.disableXbox(id).catch((err) => console.error("xbox not stopped", id, err));
+    }
+    // More backups kept is the container's setting, so it's rebuilt.
+    if (before.addons.includes("backups") !== addons.includes("backups") && onHost(server)) await applyToHost(server);
+  } catch (err) {
+    console.error("admin: add-ons not applied", id, err);
+    return { error: "failed" };
   }
   return { saved: true };
 }

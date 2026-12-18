@@ -2344,6 +2344,7 @@ const pl = {
         suspended: "Zawieszony (koniec opłaty)",
         giftDays: "Dodane dni",
         planChange: "Plan zmieniony przez admina",
+        addons: "Dodatki zmienione przez admina",
         slots: "Sloty graczy",
         minigamesOn: "Minigry włączone",
         minigamesOff: "Minigry wyłączone",
@@ -2745,6 +2746,16 @@ const pl = {
       confirmRemove: "Skrypty z tym kluczem przestaną działać. Usunąć?",
       showOnce: "Skopiuj klucz teraz, później nie będzie go widać:",
       failed: "Nie udało się. Spróbuj jeszcze raz.",
+    },
+    addons: {
+      title: "Dodatki",
+      hint: "Włącza albo wyłącza dodatki bez płatności, np. gdy klient zapłacił, a dodatek się nie włączył. Przy przedłużeniu planu włączone dodatki doliczają się do ceny jak kupione.",
+      submit: "Zapisz dodatki",
+      done: "Zapisano.",
+      errors: {
+        free: "Darmowy serwer nie ma dodatków. Najpierw zmień plan.",
+        failed: "Zapisano, ale maszyna nie przyjęła zmiany. Zrestartuj serwer.",
+      },
     },
     slots: {
       title: "Sloty graczy",

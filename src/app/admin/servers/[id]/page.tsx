@@ -10,9 +10,10 @@ import { getMessages, getPreferences } from "@/i18n/server";
 import { formats } from "../../format";
 import { EDITION_NAMES } from "@/lib/editions";
 import PaymentTable from "../../PaymentTable";
-import { DeleteButton, DeployKeyForm, GiftForm, MoveForm, PlanChangeForm, SlotsForm } from "./AdminServerActions";
+import { AddonsForm, DeleteButton, DeployKeyForm, GiftForm, MoveForm, PlanChangeForm, SlotsForm } from "./AdminServerActions";
 import { nodes } from "@/lib/nodes";
 import { plans } from "@/lib/plans";
+import { ADDONS, addonFits } from "@/lib/addons";
 import CopyForClaude from "@/components/CopyForClaude";
 import { HistoryList } from "../../ServerInfoCards";
 import { serverHistory } from "@/lib/serverEvents";
@@ -125,6 +126,18 @@ export default async function AdminServer({ params }: Props) {
             t={t.planChange}
           />
         </section>
+        {server.plan !== "FREE" && (
+          <section className="card stack">
+            <h3>{t.addons.title}</h3>
+            <p className="muted small">{t.addons.hint}</p>
+            <AddonsForm
+              id={server.id}
+              addons={ADDONS.filter((a) => addonFits(a, server.edition)).map((a) => ({ id: a, on: server.addons.includes(a) }))}
+              names={all.paidAddons.names}
+              t={t.addons}
+            />
+          </section>
+        )}
         {(server.edition === "JAVA" || server.edition === "BEDROCK") && (
           <section className="card stack">
             <h3>{t.slots.title}</h3>
