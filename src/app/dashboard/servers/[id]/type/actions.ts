@@ -231,3 +231,42 @@ async function switchType(server: OwnedServer, kind: string, version: string, pa
     return null;
   }
 }
+
+export type PackUpdateState = { error?: "upToDate" | "otherGame" | "notOnHost" | "cantUpdate" | "failed"; version?: string; game?: string };
+
+/**
+ * Moves a mod pack server to the pack's newest version and keeps everything
+ * else: the world, plugins and mods the owner added (the image swaps only the
+ * pack's own files). A version for another Minecraft is refused here: its
+ * world would need the full "Zmień modpack". Paid plans get a backup first,
+ * and "Cofnij zmianę" goes back to the previous version.
+ */
+export async function updatePackAction(id: string, _: PackUpdateState): Promise<PackUpdateState> {
+  const session = await getSession();
+  if (!session?.user?.id) redirect("/login");
+  const server = await getServerFor(id, session.user.id, "owner");
+  if (!server || server.kind !== "modpack" || !server.modpack) return { error: "cantUpdate" };
+  if (server.modpackSource === "curseforge-zip") return { error: "cantUpdate" };
+  if (!onHost(server)) return { error: "notOnHost" };
+  const form = server.modpackSource === "curseforge" ? { pack: `curseforge:${server.modpack}` } : { packLink: server.modpack };
+  const pack = await resolvePackChoice(form);
+  if (typeof pack === "string") return { error: "failed" };
+  if (pack.versionId === server.modpackVersionId) return { error: "upToDate", version: server.modpackVersion ?? undefined };
+  if (pack.gameVersion !== server.version) return { error: "otherGame", version: pack.versionNumber, game: pack.gameVersion };
+  try {
+    if (planById(server.plan).backupsKept > 0) {
+      await agent.createBackup(server.id).catch((err) => console.error("pre-pack-update backup failed", server.id, err));
+    }
+    const updated = await db.server.update({
+      where: { id: server.id },
+      data: { ...packFields(pack), undoChange: undoSnapshot(server, "type", activeLevel(server)) },
+    });
+    await applyToHost(updated);
+    await logServerEvent(server, "type", change(`${server.modpackTitle ?? server.modpack} ${server.modpackVersion ?? ""}`, `${pack.title} ${pack.versionNumber}`));
+  } catch (err) {
+    console.error("pack update failed", server.id, err);
+    return { error: "failed" };
+  }
+  revalidatePath(`/dashboard/servers/${id}`, "layout");
+  redirect(`/dashboard/servers/${id}?type=changed`);
+}

@@ -1,0 +1,24 @@
+"use client";
+
+import { useActionState } from "react";
+import { updatePackAction } from "../type/actions";
+import { format, type Messages } from "@/i18n/messages";
+
+/** "Zaktualizuj paczkę": the pack's newest version, keeping the world and the owner's own mods. */
+export default function UpdatePack({ id, title, version, t }: { id: string; title: string; version: string; t: Messages["modpackPage"]["update"] }) {
+  const [state, action, pending] = useActionState(updatePackAction.bind(null, id), {});
+  return (
+    <form action={action} className="card stack">
+      <h2 className="card-title">{t.title}</h2>
+      <p className="muted">{format(t.intro, { title, version })}</p>
+      {state.error && (
+        <p className={state.error === "upToDate" ? "notice" : "error"}>
+          {format(t.errors[state.error], { version: state.version ?? "", game: state.game ?? "" })}
+        </p>
+      )}
+      <button type="submit" disabled={pending}>
+        {pending ? t.updating : t.submit}
+      </button>
+    </form>
+  );
+}
