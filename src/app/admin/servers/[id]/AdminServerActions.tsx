@@ -2,9 +2,10 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { KeyRound, Trash2 } from "lucide-react";
-import { adminChangePlanAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, moveServerAdminAction, playerSlotsAction, type DeployKeyState, type GiftState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
+import { adminAddonsAction, adminChangePlanAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, moveServerAdminAction, playerSlotsAction, type AddonsState, type DeployKeyState, type GiftState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
+import type { AddonId } from "@/lib/addons";
 
 export function GiftForm({ id, t }: { id: string; t: Messages["admin"]["gift"] }) {
   const [state, action, pending] = useActionState<GiftState, FormData>(giftDaysAction.bind(null, id), {});
@@ -80,6 +81,34 @@ export function SlotsForm({ id, slots, t }: { id: string; slots: number | null; 
           {t.slots}
           <input name="slots" type="number" min={1} defaultValue={slots ?? ""} placeholder={t.planDefault} />
         </label>
+        <button disabled={pending}>{t.submit}</button>
+      </div>
+      {state.error && <p className={state.error === "failed" ? "notice warn" : "error"}>{t.errors[state.error]}</p>}
+      {state.saved && !state.error && <p className="notice success">{t.done}</p>}
+    </form>
+  );
+}
+
+export function AddonsForm({
+  id,
+  addons,
+  names,
+  t,
+}: {
+  id: string;
+  addons: { id: AddonId; on: boolean }[];
+  names: Record<AddonId, string>;
+  t: Messages["admin"]["addons"];
+}) {
+  const [state, action, pending] = useActionState<AddonsState, FormData>(adminAddonsAction.bind(null, id), {});
+  return (
+    <form action={action} className="stack">
+      {addons.map((a) => (
+        <label key={a.id} className="row">
+          <input type="checkbox" name={a.id} defaultChecked={a.on} /> {names[a.id]}
+        </label>
+      ))}
+      <div>
         <button disabled={pending}>{t.submit}</button>
       </div>
       {state.error && <p className={state.error === "failed" ? "notice warn" : "error"}>{t.errors[state.error]}</p>}

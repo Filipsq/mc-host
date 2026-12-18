@@ -2344,6 +2344,7 @@ const en: Messages = {
         suspended: "Suspended (unpaid)",
         giftDays: "Days added",
         planChange: "Plan changed by an admin",
+        addons: "Add-ons changed by an admin",
         slots: "Player slots",
         minigamesOn: "Minigames on",
         minigamesOff: "Minigames off",
@@ -2745,6 +2746,16 @@ const en: Messages = {
       confirmRemove: "Scripts with this key will stop working. Remove it?",
       showOnce: "Copy the key now, it won't be shown again:",
       failed: "That didn't work. Try again.",
+    },
+    addons: {
+      title: "Add-ons",
+      hint: "Turns add-ons on or off without a payment, e.g. when a customer paid and the add-on didn't turn on. When the plan is renewed, add-ons that are on are charged as if bought.",
+      submit: "Save add-ons",
+      done: "Saved.",
+      errors: {
+        free: "A free server has no add-ons. Change its plan first.",
+        failed: "Saved, but the machine didn't take the change. Restart the server.",
+      },
     },
     slots: {
       title: "Player slots",
