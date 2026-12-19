@@ -494,6 +494,7 @@ const pl = {
     checkFromOutside: "Sprawdź, czy da się wejść z internetu",
     bedrockJoin: "W Bedrock wpisz adres i port osobno w zakładce Serwery → Dodaj serwer.",
     javaAddress: "Z komputera (Java)",
+    devices: { computer: "Komputer", phone: "Telefon", console: "Konsola", windows: "Windows 10/11" },
     crossplayAddress: "Z telefonu, konsoli i Windows 10/11 (Bedrock)",
     crossplayJoin: "W Minecraft Bedrock: Serwery → Dodaj serwer, potem wpisz adres i port w dwóch osobnych polach. Gracze z Bedrocka grają razem z graczami z Javy.",
     crossplaySleeping: "Gdy serwer śpi, pierwsza próba wejścia z Bedrocka go budzi i pokazuje błąd. Odczekaj około minuty i dołącz ponownie.",
