@@ -461,7 +461,7 @@ function Devices({ devices, edition, label }: { devices: [LucideIcon, string][];
     <div className="join-devices" role="group" aria-label={label}>
       {devices.map(([Icon, name]) => (
         <span key={name} className="join-device">
-          <Icon size={26} aria-hidden />
+          <Icon size={14} aria-hidden />
           <span>{name}</span>
         </span>
       ))}

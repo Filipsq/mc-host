@@ -987,10 +987,10 @@ main.compare { max-width: 1080px; }
 .join-box .address-label { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--fg); opacity: 0.85; }
 .join-box .address-label svg { color: var(--accent); flex: none; }
 .join-main { min-width: 0; }
-.join-devices { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.join-device { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 78px; padding: 10px 10px 8px; border-radius: var(--radius-sm); background: var(--accent-soft); border: 1px solid rgb(91 194 54 / 0.35); color: var(--fg); font-size: 0.8rem; font-weight: 600; line-height: 1.1; text-align: center; }
+.join-devices { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.join-device { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); border: 1px solid rgb(91 194 54 / 0.35); color: var(--fg); font-size: 0.8rem; font-weight: 600; line-height: 1.3; }
 .join-device svg { color: var(--accent-strong); }
-.join-edition { align-self: center; margin-left: 4px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.join-edition { margin-left: 2px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
 .join-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .join-host { font-family: var(--font-body); font-size: 1.45rem; font-weight: 700; letter-spacing: 0.01em; color: var(--fg); line-height: 1.2; }
 .join-port { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border-strong); color: var(--muted); font-size: 0.9rem; }
@@ -1316,8 +1316,6 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
   .server-card-copy button { width: 100%; }
   .address-value { font-size: 1.05rem; }
   .join-host { font-size: 1.2rem; }
-  .join-device { flex: 1 1 0; min-width: 0; max-width: 110px; padding: 9px 4px 7px; font-size: 0.74rem; }
-  .join-edition { flex: none; margin-left: 0; }
 }
 
 /* Friends' access */
