@@ -383,6 +383,18 @@ async function Machines() {
   const o = t.overview;
   const live = liveStates(servers, stats);
   const running = (s: Server) => ["online", "starting", "restarting"].includes(live[s.id].state);
+  // RAM paid and free servers really use now, plus the plan memory each side has (free: every free server, awake or not).
+  function splitByPlan(list: Server[]) {
+    const paid = list.filter((s) => s.plan !== "FREE");
+    const free = list.filter((s) => s.plan === "FREE");
+    const used = (part: Server[]) => part.reduce((sum, s) => sum + (running(s) ? (live[s.id].memoryUsedMb ?? 0) : 0), 0);
+    return {
+      paidUsed: used(paid),
+      freeUsed: used(free),
+      paidPlan: paid.reduce((sum, s) => sum + heldMemoryMb(s), 0),
+      freePlan: free.reduce((sum, s) => sum + s.memoryMb, 0),
+    };
+  }
   const rows = stats.machines.map((m) => {
     const node = nodeById(m.id);
     const here = servers.filter((s) => nodeById(s.node).id === m.id);
@@ -392,6 +404,7 @@ async function Machines() {
       arch: node.arch,
       host: m.host,
       sold: here.reduce((sum, s) => sum + heldMemoryMb(s), 0),
+      split: splitByPlan(here),
       limit: Math.floor(node.memoryLimitMb * overbookOf(node)),
       servers: here.length,
       online: here.filter(running).length,
@@ -405,6 +418,7 @@ async function Machines() {
           arch: undefined,
           host: stats.host,
           sold: rows.reduce((sum, r) => sum + r.sold, 0),
+          split: splitByPlan(servers),
           limit: rows.reduce((sum, r) => sum + r.limit, 0),
           servers: servers.length,
           online: servers.filter(running).length,
@@ -437,6 +451,11 @@ async function Machines() {
               </span>
             </th>
             <th>{o.ram}</th>
+            <th>
+              <span className="has-hint" title={o.paidFreeHint}>
+                {o.paidFree}
+              </span>
+            </th>
             <th>{t.disk}</th>
             <th>
               <span className="has-hint" title={t.loadHint}>
@@ -475,6 +494,16 @@ async function Machines() {
                     </td>
                     <td>
                       <Cell
+                        value={`${f.gb(r.split.paidUsed)} / ${f.gb(r.split.freeUsed)}`}
+                        share={r.split.paidUsed + r.split.freeUsed > 0 ? r.split.paidUsed / (r.split.paidUsed + r.split.freeUsed) : undefined}
+                        plain
+                      />
+                      <span className="muted small nowrap">
+                        {format(o.paidFreePlans, { paid: f.gb(r.split.paidPlan), free: f.gb(r.split.freePlan) })}
+                      </span>
+                    </td>
+                    <td>
+                      <Cell
                         value={`${f.gb(h.diskTotalMb - h.diskFreeMb)} / ${f.gb(h.diskTotalMb)}`}
                         share={h.diskTotalMb > 0 ? 1 - h.diskFreeMb / h.diskTotalMb : undefined}
                       />
@@ -484,7 +513,7 @@ async function Machines() {
                     </td>
                   </>
                 ) : (
-                  <td colSpan={3} className="over">
+                  <td colSpan={4} className="over">
                     {t.machineDown}
                   </td>
                 )}
@@ -821,17 +850,18 @@ function Kpi({
   );
 }
 
-function Cell({ value, share }: { value: string; share?: number }) {
+/** `plain`: the bar only shows a split (paid vs free), so it never turns amber or red. */
+function Cell({ value, share, plain }: { value: string; share?: number; plain?: boolean }) {
   return (
     <div className="machine-cell">
       <span>{value}</span>
-      {share !== undefined && <Meter share={share} />}
+      {share !== undefined && <Meter share={share} plain={plain} />}
     </div>
   );
 }
 
-function Meter({ share }: { share: number }) {
-  const level = share >= 0.9 ? "high" : share >= 0.75 ? "mid" : "";
+function Meter({ share, plain }: { share: number; plain?: boolean }) {
+  const level = plain ? "" : share >= 0.9 ? "high" : share >= 0.75 ? "mid" : "";
   return (
     <div className={`meter ${level}`} aria-hidden>
       <span style={{ width: `${Math.min(100, Math.max(0, share * 100))}%` }} />
