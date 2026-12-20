@@ -18,6 +18,7 @@ import { liveStates, machineStats } from "./data";
 import { formats } from "./format";
 import { aiEnabled, aiUsageThisMonth } from "@/lib/ai";
 import RebuildBedrock from "./RebuildBedrock";
+import AutoRefresh from "@/components/AutoRefresh";
 import { RestartAllCrashed, RestartCrashed, RestartCrashedProvider } from "./RestartCrashed";
 import { signupBuckets, signupsSince, type Bucket } from "./signups";
 import { activity, countSince, warsawMidnight } from "./activity";
@@ -62,6 +63,8 @@ export default async function AdminOverview() {
   const o = t.overview;
   return (
     <div className="overview">
+      {/* Machine numbers stay current without loading the server much. */}
+      <AutoRefresh everyMs={2 * 60_000} />
       <Suspense fallback={<Loading text={o.checking} />}>
         <Attention />
       </Suspense>
@@ -70,20 +73,19 @@ export default async function AdminOverview() {
         <Numbers />
       </Suspense>
 
-      <div className="overview-cols">
-        <section className="stack">
-          <h2>{t.activity.title}</h2>
-          <Suspense fallback={<Loading text={o.loading} />}>
-            <Activity />
-          </Suspense>
-        </section>
-        <section className="stack">
-          <h2>{o.machines}</h2>
-          <Suspense fallback={<Loading text={o.checking} />}>
-            <Machines />
-          </Suspense>
-        </section>
-      </div>
+      <section className="stack">
+        <h2>{o.machines}</h2>
+        <Suspense fallback={<Loading text={o.checking} />}>
+          <Machines />
+        </Suspense>
+      </section>
+
+      <section className="stack plain-folds">
+        <h2>{t.activity.title}</h2>
+        <Suspense fallback={<Loading text={o.loading} />}>
+          <Activity />
+        </Suspense>
+      </section>
 
       <Suspense fallback={<Fold title={t.signups} />}>
         <Signups />
@@ -272,7 +274,7 @@ async function Activity() {
   ];
   return (
     <>
-      <div className="card flush">
+      <div className="table-scroll card flush half">
         <table className="admin-table compact">
           <thead>
             <tr>
@@ -383,7 +385,7 @@ async function Machines() {
   const o = t.overview;
   const live = liveStates(servers, stats);
   const running = (s: Server) => ["online", "starting", "restarting"].includes(live[s.id].state);
-  // RAM paid and free servers really use now, plus the plan memory each side has (free: every free server, awake or not).
+  // RAM that running paid and free servers really use now, and how many of each run (bought but stopped ones count nothing).
   function splitByPlan(list: Server[]) {
     const paid = list.filter((s) => s.plan !== "FREE");
     const free = list.filter((s) => s.plan === "FREE");
@@ -391,8 +393,8 @@ async function Machines() {
     return {
       paidUsed: used(paid),
       freeUsed: used(free),
-      paidPlan: paid.reduce((sum, s) => sum + heldMemoryMb(s), 0),
-      freePlan: free.reduce((sum, s) => sum + s.memoryMb, 0),
+      paidOn: paid.filter(running).length,
+      freeOn: free.filter(running).length,
     };
   }
   const rows = stats.machines.map((m) => {
@@ -499,7 +501,7 @@ async function Machines() {
                         plain
                       />
                       <span className="muted small nowrap">
-                        {format(o.paidFreePlans, { paid: f.gb(r.split.paidPlan), free: f.gb(r.split.freePlan) })}
+                        {format(o.paidFreeOn, { paid: r.split.paidOn, free: r.split.freeOn })}
                       </span>
                     </td>
                     <td>
