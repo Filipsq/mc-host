@@ -10,24 +10,46 @@ import * as agent from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { applyToHost, onHost } from "@/lib/servers";
 import { planById } from "@/lib/plans";
-import { MOD_LOADERS, PACK_HAND_MODS_DIR, PACK_UPLOAD_DIR, parseCurseforgeLink, planAtLeast, planForRam } from "@/lib/modpacks";
-import { curseforgeEnabled, pinCurseforgeMods, readUploadedManifest, resolveUploadedPack, type UploadedPackError } from "@/lib/curseforge";
+import { MODPACK_MIN_PLAN, MOD_LOADERS, PACK_HAND_MODS_DIR, PACK_UPLOAD_DIR, parseCurseforgeLink, planAtLeast } from "@/lib/modpacks";
+import { curseforgeEnabled, findUploadedPackFile, pinCurseforgeMods, readUploadedManifest, resolveUploadedPack, type UploadedPackError } from "@/lib/curseforge";
 import { fitAddonsToVersion, offeredLoaderVersions, offeredVersions } from "@/lib/addonVersions";
 import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import { PLUGINS_MAX, canRunNonPremium, curseforgeEntry, isPickedMod, isProjectId, supportsPlugins } from "@/lib/plugins";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
-import { SERVER_TYPES, minPlanFor, usesMods } from "@/lib/serverType";
+import { SERVER_TYPES, usesMods } from "@/lib/serverType";
 import { activeLevel, nextWorldName, randomSeed } from "@/lib/worlds";
 import { freeName, undoSnapshot } from "@/lib/undoChange";
 import type { Messages } from "@/i18n/messages";
 import type { ServerErrorCode } from "../../actions";
 
 export type TypeError = keyof Messages["serverType"]["errors"] | ServerErrorCode;
-export type UploadPackError = UploadedPackError | "modpackLink" | "packNeedsHandMods" | "modpackNeedsPro" | "modpackNeedsMax" | "modpackNeedsStandard" | "needsPlan" | "notOnHost" | "failed";
+export type UploadPackError = UploadedPackError | "modpackLink" | "packNeedsHandMods" | "needsPlan" | "notOnHost" | "failed";
 export type UploadPackState = { error?: UploadPackError; handMods?: { name: string; fileName: string }[] };
 
 // Where the browser puts the zip before it's checked (src/app/dashboard/servers/[id]/type/UploadPack.tsx).
 const uploadPattern = new RegExp(`^${PACK_UPLOAD_DIR}/upload-[a-z0-9]{8,32}\\.zip$`);
+
+/**
+ * What can be checked before a pack zip of `size` bytes is uploaded: the link,
+ * the plan, and that the pack has a file of exactly this size that runs on a
+ * server. Lets the owner know in a second, not after a long upload. Nothing
+ * here refuses for good when CurseForge doesn't answer: uploadPackAction
+ * checks it all again.
+ */
+export async function checkPackUploadAction(id: string, link: string, size: number): Promise<UploadPackState> {
+  const session = await getSession();
+  if (!session?.user?.id) redirect("/login");
+  const server = await getServerFor(id, session.user.id, "owner");
+  if (!server || server.edition !== "JAVA") redirect("/dashboard");
+  if (!onHost(server)) return { error: "notOnHost" };
+  if (!curseforgeEnabled()) return { error: "failed" };
+  const ref = parseCurseforgeLink(link);
+  if (!ref) return { error: "modpackLink" };
+  if (!planAtLeast(server.plan, MODPACK_MIN_PLAN)) return { error: "needsPlan" };
+  if (!Number.isSafeInteger(size) || size <= 0) return { error: "packZipMismatch" };
+  const found = await findUploadedPackFile(ref, size);
+  return typeof found === "string" && found !== "curseforgeUnavailable" ? { error: found } : {};
+}
 
 /**
  * Switches the server to a CurseForge pack from a zip the owner downloaded on
@@ -44,7 +66,8 @@ export async function uploadPackAction(id: string, path: string, link: string): 
   if (!uploadPattern.test(path) || !curseforgeEnabled()) return { error: "failed" };
   const ref = parseCurseforgeLink(link);
   if (!ref) return { error: "modpackLink" };
-  if (!planAtLeast(server.plan, "STARTER")) return { error: "needsPlan" };
+  // Any paid plan takes any pack: whether it runs well on that much memory is the owner's call (Fiq 2026-12-21).
+  if (!planAtLeast(server.plan, MODPACK_MIN_PLAN)) return { error: "needsPlan" };
 
   const drop = () => agent.changeFiles(server.id, { remove: path }).catch(() => {});
   try {
@@ -57,11 +80,6 @@ export async function uploadPackAction(id: string, path: string, link: string): 
     if (typeof pack === "string") {
       if (pack !== "curseforgeUnavailable") await drop();
       return { error: pack };
-    }
-    const need = planForRam(pack.ramGb);
-    if (!planAtLeast(server.plan, need)) {
-      await drop();
-      return { error: need === "MAX" ? "modpackNeedsMax" : need === "PRO" ? "modpackNeedsPro" : need === "STANDARD" ? "modpackNeedsStandard" : "needsPlan" };
     }
     // Mods whose authors forbid downloads outside CurseForge: the owner uploads those jars to the "mody" folder.
     if (pack.handMods.length) {
@@ -134,14 +152,10 @@ export async function changeTypeAction(id: string, _: TypeState, form: FormData)
   let pack: PackChoice | null = null;
   if (type === "modpack") {
     if (!packNamed(parsed.data)) return { error: "modpackLink", values };
-    if (!planAtLeast(server.plan, minPlanFor("modpack", parsed.data.pack))) return { error: "needsPlan", values };
+    // Any paid plan takes any pack; the form warns when the pack wants more memory (Fiq 2026-12-21).
+    if (!planAtLeast(server.plan, MODPACK_MIN_PLAN)) return { error: "needsPlan", values };
     const resolved = await resolvePackChoice(parsed.data);
     if (typeof resolved === "string") return { error: resolved, values };
-    // A CurseForge pack's size is only known now.
-    const need = resolved.ramGb ? planForRam(resolved.ramGb) : "STARTER";
-    if (!planAtLeast(server.plan, need)) {
-      return { error: need === "MAX" ? "modpackNeedsMax" : need === "PRO" ? "modpackNeedsPro" : need === "STANDARD" ? "modpackNeedsStandard" : "needsPlan", values };
-    }
     pack = resolved;
     version = pack.gameVersion;
   } else if (type === "mods") {

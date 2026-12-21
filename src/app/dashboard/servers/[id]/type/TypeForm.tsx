@@ -4,7 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
 import type { Plan } from "@prisma/client";
 import { format, type Messages } from "@/i18n/messages";
-import { CURATED_PACKS, LOADER_NAMES, isModLoader, planAtLeast, planForRam, type ModLoader } from "@/lib/modpacks";
+import { CURATED_PACKS, LOADER_NAMES, isModLoader, planAtLeast, type ModLoader } from "@/lib/modpacks";
 import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import { SERVER_TYPES, minPlanFor, ramFor, typeGame, type ServerType } from "@/lib/serverType";
 import { LoaderFields, PackFields, pickedCurseforge, type CurseforgeOption } from "@/app/dashboard/new/ModFields";
@@ -43,7 +43,7 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
 
   const curated = CURATED_PACKS.find((p) => p.slug === pack);
   const cfPack = type === "modpack" ? pickedCurseforge(pack, cfPacks) : undefined;
-  const minPlan = cfPack ? planForRam(cfPack.ramGb) : minPlanFor(type, pack);
+  const minPlan = minPlanFor(type);
   const tooSmall = !planAtLeast(plan, minPlan);
   const wanted = cfPack?.ramGb ?? ramFor(type, pack);
   const ramLow = !tooSmall && wanted > planRam[plan];
@@ -108,7 +108,7 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
           </Link>
         </div>
       ) : (
-        ramLow && <p className="notice warn">{format(server.ramLow, { game: name, gb: wanted, plan: planRam[plan] })}</p>
+        ramLow && <p className="notice warn">{format(type === "modpack" ? t.packRamLow : server.ramLow, { game: name, gb: wanted, plan: planRam[plan] })}</p>
       )}
       <ul className="muted small type-notes">
         {notes.backup && <li>{t.backupNote}</li>}

@@ -32,8 +32,8 @@ export async function undoChangeAction(id: string) {
   const back = undoChange(server);
   if (!back) redirect(done("gone"));
   if (!onHost(server)) redirect(done("notOnHost"));
-  // The plan may have gone down since, below what the old mod pack needs.
-  if (!planAtLeast(server.plan, minPlanFor(typeOfKind(back.kind), back.modpack ?? undefined))) redirect(done("needsPlan"));
+  // The plan may have gone down to free since, which takes no mod pack.
+  if (!planAtLeast(server.plan, minPlanFor(typeOfKind(back.kind)))) redirect(done("needsPlan"));
   // A world a 26.x version has opened can't go back to 1.x.
   if (await worldTooNew(server, back.level, back.version)) redirect(done("worldTooNew"));
 
