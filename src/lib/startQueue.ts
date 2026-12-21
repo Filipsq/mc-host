@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { logServerEvent } from "./serverEvents";
 import { db } from "./db";
 import * as agent from "./agent";
@@ -13,6 +14,13 @@ import { defaultLocale, isLocale } from "@/i18n/config";
 
 /** After this long nobody is waiting any more: the server leaves the line. */
 export const QUEUE_HOURS = 3;
+
+// A free server that fell asleep keeps status RUNNING in the database (only its
+// owner's Stop makes it STOPPED), so both can wait in line. This job used to drop
+// every RUNNING one from the line; the panel then put it back at the end, and its
+// owner saw their place go from 1st to 2nd or 4th, again and again (KUPASMP on n6,
+// 2026-12-21), while it never started.
+const WAITING_STATUSES = ["STOPPED", "RUNNING", "SLEEPING"] as const;
 
 /** Starts the waiting free servers that now have room. Returns how many started. */
 export async function startQueued(now = new Date()): Promise<number> {
@@ -31,7 +39,7 @@ export async function startQueued(now = new Date()): Promise<number> {
   const full = new Set<string>();
   let started = 0;
   for (const s of waiting) {
-    if (s.plan !== "FREE" || s.status !== "STOPPED") {
+    if (s.plan !== "FREE" || !(WAITING_STATUSES as readonly string[]).includes(s.status)) {
       await db.server.updateMany({
         where: { id: s.id },
         data: { queuedAt: null },
@@ -39,6 +47,12 @@ export async function startQueued(now = new Date()): Promise<number> {
       continue;
     }
     if (full.has(s.node)) continue;
+    // Already up (started some other way, e.g. a player woke it): it leaves the line.
+    const live = await agent.getServerState(s.id).catch(() => null);
+    if (live && (live.state === "running" || live.state === "restarting")) {
+      await db.server.updateMany({ where: { id: s.id }, data: { queuedAt: null } });
+      continue;
+    }
     try {
       if (s.pluginsPending || s.edition === "HYTALE")
         await agent.recreateServer(agentSpec(s));
@@ -86,11 +100,12 @@ export async function startQueued(now = new Date()): Promise<number> {
 }
 
 /**
- * Where a waiting server stands: how many free servers wait in all, and its own
- * place (1 = next to start). Shown in the queue window on its panel.
+ * Where a waiting server stands: how many free servers wait for its machine, and
+ * its own place (1 = next to start). Shown in the queue window on its panel. Each
+ * machine's line moves on its own (startQueued), so others' don't count.
  */
-export async function queuePlace(queuedAt: Date) {
-  const where = { queuedAt: { not: null }, plan: "FREE", status: "STOPPED" } as const;
+export async function queuePlace(queuedAt: Date, node: string) {
+  const where: Prisma.ServerWhereInput = { queuedAt: { not: null }, plan: "FREE", status: { in: [...WAITING_STATUSES] }, node };
   const [waiting, ahead] = await Promise.all([
     db.server.count({ where }),
     db.server.count({ where: { ...where, queuedAt: { lt: queuedAt } } }),

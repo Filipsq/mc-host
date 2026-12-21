@@ -195,7 +195,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
 
   const { locale, currency } = await getPreferences();
   const queued = !!server.queuedAt && server.plan === "FREE" && !(live === "online" || live === "starting");
-  const queue = queued ? await queuePlace(server.queuedAt!).catch(() => null) : null;
+  const queue = queued ? await queuePlace(server.queuedAt!, server.node).catch(() => null) : null;
   const banners = (
     <>
       {live === "crashed" && !!agentState?.alphaOnly?.length && can("settings") && isModLoader(server.kind) && (
