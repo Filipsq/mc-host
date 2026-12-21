@@ -48,6 +48,9 @@ services:
       CF_API_KEY: ${CF_API_KEY:-}
       # "on" puts game servers on their own network (agent/main.go, ensureGameNetwork).
       GAME_NETWORK: ${GAME_NETWORK:-off}
+      # "on" passes players' real addresses on to the other machines' routers (agent/realip.go).
+      # Only once every machine runs an agent that reads them (./update-nodes.sh).
+      PEER_REAL_IP: ${PEER_REAL_IP:-off}
       BACKUP_DIR: /backups
       # The helper containers that pack and unpack worlds mount the same volume by name.
       BACKUP_MOUNT: mchost-backups

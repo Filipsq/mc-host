@@ -25,6 +25,7 @@ type routeTarget struct {
 	Reason  string // why it isn't running: sleeping, stopped, crashed, disk
 	Peer    string // set instead when the server is on another machine: that machine's router
 	Queued  bool   // not running yet, but a start is waiting for its turn or under way
+	RealIP  bool   // running and reads players' real addresses from a PROXY header (realip.go)
 }
 
 type router struct {
@@ -34,6 +35,9 @@ type router struct {
 	// progress tells which start step (0-4) a starting server is on, for the
 	// server list; nil shows a plain "starting".
 	progress func(ctx context.Context, id string) int
+	// peerHeader passes each player's real address on to other machines'
+	// routers in a PROXY header (realip.go, PEER_REAL_IP).
+	peerHeader bool
 }
 
 // Shown to players in the server list and when they're turned away.
@@ -49,6 +53,7 @@ const (
 	msgDiskKick    = "Serwer zajmuje za dużo miejsca. Właściciel musi usunąć pliki w panelu.\nThe server uses too much disk space. Its owner has to delete files in the panel."
 	msgUnknown     = "§cNie ma takiego serwera\n§7No server at this address"
 	msgPeerDown    = "§cSerwer jest chwilowo niedostępny\n§7The server is unavailable right now"
+	msgNoRealIP    = "Ten serwer czeka na aktualizację naszego routera. Spróbuj ponownie za kilka minut.\nThis server is waiting for our router to be updated. Try again in a few minutes."
 	msgPeerKick    = "Maszyna z tym serwerem jest chwilowo niedostępna. Spróbuj ponownie za kilka minut.\nThe machine this server runs on is unavailable right now. Try again in a few minutes."
 )
 
@@ -66,6 +71,21 @@ func (rt *router) handle(conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	r := bufio.NewReader(conn)
+	// The player's address. Players for this machine's servers that came
+	// through the main machine's router have it only if that router sent it.
+	client, known := conn.RemoteAddr(), true
+	if fromMainRouter(client) {
+		addr, err := readProxyHeader(r)
+		if err != nil {
+			log.Printf("router: %s: %v", conn.RemoteAddr(), err)
+			return
+		}
+		if addr != nil {
+			client = addr
+		} else {
+			known = false
+		}
+	}
 	hs, raw, err := readHandshake(r)
 	if err != nil {
 		if !errors.Is(err, io.EOF) && !errors.Is(err, errLegacyPing) {
@@ -99,11 +119,21 @@ func (rt *router) handle(conn net.Conn) {
 		}
 		defer peer.Close()
 		_ = conn.SetReadDeadline(time.Time{})
+		if rt.peerHeader && known {
+			raw = append(proxyHeader(client, conn.LocalAddr()), raw...)
+		}
 		if _, err := peer.Write(raw); err != nil {
 			return
 		}
 		pipe(conn, r, peer)
 	case target.Running:
+		if target.RealIP && !known {
+			// Without a header the server would see every player at the main
+			// machine's address, and AuthMe's sessions would let anyone in.
+			log.Printf("router: %q wants real addresses, but the main router sent none (PEER_REAL_IP)", host)
+			rt.answer(conn, r, hs, "Offline", msgOffline, msgNoRealIP)
+			return
+		}
 		backend, err := rt.dial(target.Addr)
 		if err != nil {
 			// The container is up but Minecraft isn't listening yet.
@@ -112,6 +142,9 @@ func (rt *router) handle(conn net.Conn) {
 		}
 		defer backend.Close()
 		_ = conn.SetReadDeadline(time.Time{})
+		if target.RealIP {
+			raw = append(proxyHeader(client, conn.LocalAddr()), raw...)
+		}
 		if _, err := backend.Write(raw); err != nil {
 			return
 		}
@@ -232,7 +265,9 @@ func (a *agent) lookupByHost(ctx context.Context, host string) (*routeTarget, er
 	} else {
 		t.Addr = net.JoinHostPort("127.0.0.1", list[0].Labels["mchost.port"])
 	}
-	if !t.Running {
+	if t.Running {
+		t.RealIP = a.hasRealIP(id)
+	} else {
 		t.Reason = a.stopReason(id, info)
 		t.Queued = a.starts.busy(id)
 	}

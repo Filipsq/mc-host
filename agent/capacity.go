@@ -117,6 +117,7 @@ func (a *agent) startServer(ctx context.Context, id string) error {
 	a.fixOwners(ctx, id)
 	a.fixCrossplay(ctx, id)
 	a.fixHubLink(ctx, id)
+	a.noteRealIP(ctx, id) // before fixLogin, which lets AuthMe's sessions stay on with real addresses
 	a.fixLogin(ctx, id)
 	a.refreshMinigames(ctx, id)
 	if err := a.startContainer(ctx, id); err != nil {
