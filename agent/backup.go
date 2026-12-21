@@ -472,3 +472,29 @@ func (a *agent) backupRestore(w http.ResponseWriter, r *http.Request) {
 	log.Printf("restored %s from %s", id, file)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
+
+// backupDelete deletes one backup, so the owner can free space for others
+// (backups don't count towards the server's own disk). Not while a backup
+// or restore of the server is running.
+func (a *agent) backupDelete(w http.ResponseWriter, r *http.Request) {
+	id, file, ok := a.backupFileFrom(w, r)
+	if !ok {
+		return
+	}
+	unlock, ok := a.tryLockServer(id)
+	if !ok {
+		writeFileError(w, errBusy)
+		return
+	}
+	defer unlock()
+	err := os.Remove(a.backupPath(id, file))
+	if errors.Is(err, fs.ErrNotExist) {
+		writeError(w, http.StatusNotFound, errBackupNotFound.Error())
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	log.Printf("deleted backup %s/%s", id, file)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}

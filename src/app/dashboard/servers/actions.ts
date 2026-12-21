@@ -943,6 +943,36 @@ export async function restoreBackupAction(id: string, name: string): Promise<Bac
   return {};
 }
 
+/**
+ * Deletes backups the owner picked, e.g. old copies of a world that has grown a lot.
+ * A missing one counts as deleted; the newest stays only if the owner keeps it.
+ */
+export async function deleteBackupsAction(id: string, names: string[]): Promise<BackupResult> {
+  const server = await serverOrThrow(id, "backups");
+  if (server.status === "AWAITING_PAYMENT" || names.length === 0 || names.length > 100 || !names.every((n) => BACKUP_NAME.test(n))) {
+    return { error: "backupDeleteFailed" };
+  }
+  const deleted: string[] = [];
+  try {
+    for (const name of names) {
+      try {
+        await agent.deleteBackup(server.id, name);
+      } catch (err) {
+        if (!(err instanceof agent.AgentError && err.status === 404)) throw err;
+      }
+      deleted.push(name);
+    }
+  } catch (err) {
+    console.error("backup delete failed", server.id, err);
+    if (deleted.length) await logServerEvent(server, "backupDelete", deleted.join(", "));
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return { error: err instanceof agent.AgentError && err.status === 409 ? "backupBusy" : "backupDeleteFailed" };
+  }
+  await logServerEvent(server, "backupDelete", deleted.join(", "));
+  revalidatePath(`/dashboard/servers/${id}`, "layout");
+  return {};
+}
+
 export type SettingsState = { error?: keyof Messages["settings"]["errors"]; player?: string };
 
 const settingsSchema = z.object({

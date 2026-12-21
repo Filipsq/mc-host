@@ -33,6 +33,7 @@ export const EVENT_KINDS = [
   "worldTrim",
   "backup",
   "restore",
+  "backupDelete",
   "fileEdit",
   "fileDelete",
   "fileRename",

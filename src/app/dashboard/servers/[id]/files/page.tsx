@@ -9,7 +9,7 @@ import { diskLimitMb, formatMb } from "@/lib/disk";
 import { format } from "@/i18n/messages";
 import { listFiles, searchFiles, type FileEntry, type FileHit } from "@/lib/agent";
 import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
-import { Download, File, FileArchive, FileText, Folder } from "lucide-react";
+import { Download, File, FileArchive, FileText, Folder, HardDrive } from "lucide-react";
 import { canChangeFiles, EDIT_MAX_BYTES, type FileError } from "@/lib/files";
 import { supportsPlugins } from "@/lib/plugins";
 import FileBrowser, { type FileRow } from "./FileBrowser";
@@ -99,6 +99,11 @@ export default async function FilesPage({ params, searchParams }: Props) {
               </span>
             ))}
           </nav>
+          <p className="row wrap">
+            <Link className="button secondary small" href={`/dashboard/servers/${server.id}/files/disk${dir === "." ? "" : `?path=${encodeURIComponent(dir)}`}`}>
+              <HardDrive size={15} aria-hidden /> {dir === "." ? t.disk.button : t.disk.folderButton}
+            </Link>
+          </p>
           <FileBrowser
             id={server.id}
             dir={dir === "." ? "" : dir}
@@ -113,7 +118,8 @@ export default async function FilesPage({ params, searchParams }: Props) {
           </p>
           {agent?.diskMb !== undefined && (
             <p className="muted small">
-              {format(t.usage, { used: formatMb(agent.diskMb, locale), limit: formatMb(diskLimitMb(server), locale) })}
+              {format(t.usage, { used: formatMb(agent.diskMb, locale), limit: formatMb(diskLimitMb(server), locale) })}{" "}
+              <Link href={`/dashboard/servers/${server.id}/files/disk`}>{t.disk.button}</Link>
             </p>
           )}
         </>

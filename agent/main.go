@@ -404,6 +404,7 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("GET /servers/{id}/backups/{file}", a.backupDownload)
 	mux.HandleFunc("POST /servers/{id}/backups/{file}/restore", a.backupRestore)
 	mux.HandleFunc("PUT /servers/{id}/backups/{file}", a.backupUpload)
+	mux.HandleFunc("DELETE /servers/{id}/backups/{file}", a.backupDelete)
 	mux.HandleFunc("GET /servers/{id}/export", a.exportFiles)
 	mux.HandleFunc("PUT /servers/{id}/import", a.importFiles)
 	mux.HandleFunc("GET /servers/{id}/files", a.filesList)

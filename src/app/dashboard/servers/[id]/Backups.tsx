@@ -1,26 +1,43 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Archive, Download, RotateCcw } from "lucide-react";
-import { createBackupAction, restoreBackupAction } from "../actions";
-import type { Messages } from "@/i18n/messages";
+import { Archive, Download, RotateCcw, Trash2 } from "lucide-react";
+import { createBackupAction, deleteBackupsAction, restoreBackupAction } from "../actions";
+import { format, type Messages } from "@/i18n/messages";
 
 // Texts that name the backup come ready-made, so the dictionaries stay on the server.
-export type BackupRow = { name: string; date: string; size: string; confirm: string; restored: string };
+export type BackupRow = {
+  name: string;
+  date: string;
+  size: string;
+  bytes: number;
+  confirm: string;
+  restored: string;
+  deleteConfirm: string;
+  deleted: string;
+};
 
 type Props = {
   id: string;
-  rows: BackupRow[];
+  rows: BackupRow[]; // newest first
   canChange: boolean; // false while suspended: downloads only
+  locale: string;
   t: Messages["server"];
 };
 
-export default function Backups({ id, rows, canChange, t }: Props) {
+// "Usuń starsze" keeps this many of the newest backups.
+const KEEP_NEWEST = 3;
+
+export default function Backups({ id, rows, canChange, locale, t }: Props) {
   const [pending, startTransition] = useTransition();
-  const [busy, setBusy] = useState<"backingUp" | "restoring" | null>(null);
+  const [busy, setBusy] = useState<"backingUp" | "restoring" | "deleting" | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
-  function run(kind: "backingUp" | "restoring", action: () => Promise<{ error?: keyof Messages["server"]["errors"] }>, done?: string) {
+  function run(
+    kind: "backingUp" | "restoring" | "deleting",
+    action: () => Promise<{ error?: keyof Messages["server"]["errors"] }>,
+    done?: string,
+  ) {
     setMessage(null);
     setBusy(kind);
     startTransition(async () => {
@@ -31,13 +48,42 @@ export default function Backups({ id, rows, canChange, t }: Props) {
     });
   }
 
+  const older = rows.slice(KEEP_NEWEST);
+  const olderSize = (() => {
+    const bytes = older.reduce((sum, r) => sum + r.bytes, 0);
+    const gb = bytes >= 1024 ** 3;
+    return new Intl.NumberFormat(locale, { style: "unit", unit: gb ? "gigabyte" : "megabyte", maximumFractionDigits: 1 }).format(
+      bytes / 1024 ** (gb ? 3 : 2),
+    );
+  })();
+
   return (
     <div className="stack">
       {canChange && (
-        <div className="row">
+        <div className="row wrap">
           <button className="secondary" disabled={pending} onClick={() => run("backingUp", () => createBackupAction(id))}>
             <Archive size={16} aria-hidden /> {t.backups.backUpNow}
           </button>
+          {older.length > 0 && (
+            <button
+              className="secondary"
+              disabled={pending}
+              onClick={() => {
+                if (!confirm(format(t.backups.deleteOldConfirm, { count: older.length, size: olderSize, n: KEEP_NEWEST }))) return;
+                run(
+                  "deleting",
+                  () =>
+                    deleteBackupsAction(
+                      id,
+                      older.map((r) => r.name),
+                    ),
+                  format(t.backups.deletedOld, { count: older.length }),
+                );
+              }}
+            >
+              <Trash2 size={16} aria-hidden /> {format(t.backups.deleteOld, { n: KEEP_NEWEST })}
+            </button>
+          )}
           {busy && <span className="muted small">{t.backups[busy]}</span>}
         </div>
       )}
@@ -65,6 +111,20 @@ export default function Backups({ id, rows, canChange, t }: Props) {
                     }}
                   >
                     <RotateCcw size={15} aria-hidden /> {t.backups.restore}
+                  </button>
+                )}
+                {canChange && (
+                  <button
+                    className="small danger"
+                    disabled={pending}
+                    title={t.backups.delete}
+                    aria-label={`${t.backups.delete}: ${b.date}`}
+                    onClick={() => {
+                      if (!confirm(b.deleteConfirm)) return;
+                      run("deleting", () => deleteBackupsAction(id, [b.name]), b.deleted);
+                    }}
+                  >
+                    <Trash2 size={15} aria-hidden />
                   </button>
                 )}
               </span>

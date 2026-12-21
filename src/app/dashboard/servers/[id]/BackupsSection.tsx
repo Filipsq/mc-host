@@ -5,6 +5,7 @@ import { format } from "@/i18n/messages";
 import { getLiveDetailsOnce } from "@/lib/servers";
 import { listBackups } from "@/lib/agent";
 import { backupsFor } from "@/lib/addons";
+import { diskLimitMb, formatMb } from "@/lib/disk";
 import Backups, { type BackupRow } from "./Backups";
 
 /** A server's backups: the Kopie zapasowe page, and the bottom of the classic overview. */
@@ -36,9 +37,19 @@ export default async function BackupsSection({ server }: { server: Pick<Server, 
               {format(t.backups.intro, { n: keep })}
               {live === "suspended" && ` ${t.backups.suspendedNote}`}
             </p>
+            {backups.backups.length > 0 && (
+              <p className="muted small">
+                {format(t.backups.total, {
+                  size: formatMb(Math.round(backups.backups.reduce((sum, b) => sum + b.size, 0) / 1024 ** 2), locale),
+                  limit: formatMb(diskLimitMb(server), locale),
+                })}{" "}
+                <Link href={`/dashboard/servers/${server.id}/files/disk`}>{t.backups.diskLink}</Link>
+              </p>
+            )}
             <Backups
               id={server.id}
               rows={backupRows(backups.backups, locale, t.backups)}
+              locale={locale}
               canChange={live !== "suspended" && live !== "unknown"}
               t={t}
             />
@@ -52,7 +63,7 @@ export default async function BackupsSection({ server }: { server: Pick<Server, 
 function backupRows(
   backups: { name: string; size: number; createdAt: string }[],
   locale: string,
-  t: { restoreConfirm: string; restored: string },
+  t: { restoreConfirm: string; restored: string; deleteConfirm: string; deleted: string },
 ): BackupRow[] {
   // Times are shown in Polish time: that's where the servers and players are.
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Warsaw" });
@@ -61,6 +72,15 @@ function backupRows(
   return backups.map((b) => {
     const date = dates.format(new Date(b.createdAt));
     const size = b.size >= 1024 ** 3 ? gb.format(b.size / 1024 ** 3) : mb.format(b.size / 1024 ** 2);
-    return { name: b.name, date, size, confirm: format(t.restoreConfirm, { date }), restored: format(t.restored, { date }) };
+    return {
+      name: b.name,
+      date,
+      size,
+      bytes: b.size,
+      confirm: format(t.restoreConfirm, { date }),
+      restored: format(t.restored, { date }),
+      deleteConfirm: format(t.deleteConfirm, { date }),
+      deleted: format(t.deleted, { date }),
+    };
   });
 }

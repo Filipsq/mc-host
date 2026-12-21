@@ -98,3 +98,43 @@ func TestExportWithoutContainerTakesTheVolume(t *testing.T) {
 		t.Fatalf("never looked at the volume: %v", seen)
 	}
 }
+
+func TestBackupDelete(t *testing.T) {
+	h, a, _ := filesAgent(t)
+	a.backupDir = t.TempDir()
+	os.MkdirAll(a.backupPath("abc12345"), 0o755)
+	os.WriteFile(a.backupPath("abc12345", "20261019-120000.tar.gz"), []byte("x"), 0o644)
+
+	unlock := a.lockServer("abc12345")
+	rec := call(t, h, http.MethodDelete, "/servers/abc12345/backups/20261019-120000.tar.gz", nil)
+	unlock()
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("delete during a backup: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, http.MethodDelete, "/servers/abc12345/backups/20261019-120000.tar.gz", nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(a.backupPath("abc12345", "20261019-120000.tar.gz")); !os.IsNotExist(err) {
+		t.Fatalf("still there: %v", err)
+	}
+	if rec := call(t, h, http.MethodDelete, "/servers/abc12345/backups/20261019-120000.tar.gz", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete again: %d", rec.Code)
+	}
+	if rec := call(t, h, http.MethodDelete, "/servers/abc12345/backups/notes.txt", nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad name: %d", rec.Code)
+	}
+}
+
+func TestFilesUsageOfFolder(t *testing.T) {
+	h, _, data := filesAgent(t)
+	os.MkdirAll(filepath.Join(data, "world", "region"), 0o755)
+	os.WriteFile(filepath.Join(data, "world", "region", "r.0.0.mca"), make([]byte, 3000), 0o644)
+	os.WriteFile(filepath.Join(data, "world", "level.dat"), make([]byte, 10), 0o644)
+	rec := call(t, h, http.MethodGet, "/servers/abc12345/usage?path=world", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `{"name":"region","type":"dir","size":3000}`) || !strings.Contains(rec.Body.String(), `"total":3010`) {
+		t.Fatalf("usage of world: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, http.MethodGet, "/servers/abc12345/usage?path=world/level.dat", nil); rec.Code == http.StatusOK {
+		t.Fatalf("usage of a file: %d", rec.Code)
+	}
+}
