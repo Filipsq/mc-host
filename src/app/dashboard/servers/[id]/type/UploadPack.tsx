@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { format, type Messages } from "@/i18n/messages";
 import { PACK_HAND_MODS_DIR, PACK_UPLOAD_DIR } from "@/lib/modpacks";
-import { uploadPackAction, type UploadPackState } from "./actions";
+import { checkPackUploadAction, uploadPackAction, type UploadPackState } from "./actions";
 
 // The agent's per-file upload limit (UPLOAD_MAX_MB).
 const MAX_FILE_MB = 1024;
@@ -49,6 +49,13 @@ export default function UploadPack({ id, t, server, currentPack }: Props) {
     e.preventDefault();
     if (!file || progress) return;
     if (file.size > MAX_FILE_MB << 20) return setState({ tooBig: true });
+    // What doesn't need the file itself (wrong link, wrong file, a pack servers can't run) shows now, not after the upload.
+    setState({});
+    setPercent(null);
+    setProgress(u.precheck);
+    const early = await checkPackUploadAction(id, link, file.size).catch((): UploadPackState => ({}));
+    setProgress(null);
+    if (early.error) return setState(early);
     // A newer zip of the pack the server already runs keeps the world (uploadPackAction).
     const samePack = !!currentPack && link.includes(`/modpacks/${currentPack}`);
     if (!confirm(samePack ? u.confirmUpdate : u.confirm)) return;
@@ -124,7 +131,7 @@ export default function UploadPack({ id, t, server, currentPack }: Props) {
           {/* No value: the bar keeps moving, so a long check doesn't look stuck. */}
           {percent === null ? <progress className="upload-progress" /> : <progress className="upload-progress" value={percent} max={100} />}
           <p className="muted small">{progress}</p>
-          {percent === null && <p className="muted small">{u.checkingSlow}</p>}
+          {progress === u.checking && <p className="muted small">{u.checkingSlow}</p>}
         </div>
       )}
       {errorText && <p className="error">{errorText}</p>}
