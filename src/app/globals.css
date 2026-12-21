@@ -795,6 +795,17 @@ main.classic-panel { max-width: 1240px; }
 a.file-name:hover { color: var(--accent); }
 .file-icon { flex: none; color: var(--muted); }
 .file-icon.dir { color: var(--gold); }
+/* "Co zajmuje miejsce": biggest folders first, each with a hint how safe it is to delete. */
+.disk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.disk-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; word-break: break-all; }
+.disk-tip { border-left: 3px solid var(--border); padding: 2px 0 2px 10px; color: var(--muted); }
+.disk-tip strong { color: var(--fg); }
+.disk-tip.safe { border-color: var(--accent); }
+.disk-tip.safe strong { color: var(--accent); }
+.disk-tip.careful { border-color: var(--amber); }
+.disk-tip.careful strong { color: var(--amber); }
+.disk-tip.keep { border-color: var(--error); }
+.disk-tip.keep strong { color: var(--error); }
 .file-meta { white-space: nowrap; }
 .file-select-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .file-check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer; font-weight: 500; }

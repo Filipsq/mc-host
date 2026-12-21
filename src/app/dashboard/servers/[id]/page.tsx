@@ -20,7 +20,7 @@ import { usesClassicPanel } from "@/lib/panelView";
 import { kindLabel, shownVersion } from "@/lib/serverType";
 import { allLoaderVersions, latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
 import { Activity, ArrowUpCircle, Gift, Globe } from "lucide-react";
-import { activeLevel, canTrim } from "@/lib/worlds";
+import { activeLevel } from "@/lib/worlds";
 import { isTerrariaKind, isWorldDifficulty, isWorldSize } from "@/lib/terraria";
 import { isOtherGame, isValheimPreset } from "@/lib/otherGames";
 import AutoRefresh from "@/components/AutoRefresh";
@@ -213,12 +213,12 @@ export default async function ServerPage({ params, searchParams }: Props) {
       )}
       {live === "diskFull" && diskVars && (
         <p className="notice warn">
-          {format(t.diskStopped, diskVars)} {canTrim(server) && <Link href={`/dashboard/servers/${server.id}/worlds/trim`}>{all.worlds.trim.cardText}</Link>}
+          {format(t.diskStopped, diskVars)} <Link href={`/dashboard/servers/${server.id}/files/disk`}>{all.files.disk.button}</Link>
         </p>
       )}
       {live !== "diskFull" && diskVars && (diskUsed ?? 0) > diskLimit && (
         <p className="notice warn">
-          {format(t.diskOver, diskVars)} {canTrim(server) && <Link href={`/dashboard/servers/${server.id}/worlds/trim`}>{all.worlds.trim.cardText}</Link>}
+          {format(t.diskOver, diskVars)} <Link href={`/dashboard/servers/${server.id}/files/disk`}>{all.files.disk.button}</Link>
         </p>
       )}
       {live === "sleeping" && (
@@ -399,6 +399,12 @@ export default async function ServerPage({ params, searchParams }: Props) {
             {diskVars && (
               <span className="disk-line muted small">
                 {t.disk}: {format(t.diskUsage, diskVars)}
+                {can("files") && (
+                  <>
+                    {" · "}
+                    <Link href={`/dashboard/servers/${server.id}/files/disk`}>{all.files.disk.button}</Link>
+                  </>
+                )}
               </span>
             )}
           </span>

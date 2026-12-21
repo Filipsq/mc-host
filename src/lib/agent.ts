@@ -477,6 +477,11 @@ export async function restoreBackup(id: string, name: string) {
   await agentFetch(`/servers/${id}/backups/${name}/restore`, { method: "POST", timeoutMs: 30 * 60_000 });
 }
 
+/** Deletes one backup to free the machine's disk. "busy" (409) while a backup or restore of the server runs. */
+export async function deleteBackup(id: string, name: string) {
+  await agentFetch(`/servers/${id}/backups/${name}`, { method: "DELETE", timeoutMs: 60_000 });
+}
+
 /** Opens a backup file for download. */
 export async function openBackupDownload(id: string, name: string, signal: AbortSignal) {
   return agentFetch(`/servers/${id}/backups/${name}`, { signal });
@@ -587,9 +592,9 @@ export async function trimWorld(id: string, name: string, area: Required<TrimAre
   return res.json();
 }
 
-/** What is at the top of the server's files, biggest first (at most 30). */
-export async function diskUsage(id: string): Promise<{ entries: { name: string; type: "dir" | "file"; size: number }[]; total: number }> {
-  const res = await agentFetch(`/servers/${id}/usage`, { timeoutMs: 2 * 60_000 });
+/** What is in a folder of the server's files (the top one by default), biggest first (at most 30); total counts all of it. */
+export async function diskUsage(id: string, path = ""): Promise<{ entries: { name: string; type: "dir" | "file"; size: number }[]; total: number }> {
+  const res = await agentFetch(`/servers/${id}/usage${path ? `?path=${encodeURIComponent(path)}` : ""}`, { timeoutMs: 2 * 60_000 });
   return res.json();
 }
 
