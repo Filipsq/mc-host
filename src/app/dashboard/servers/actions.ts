@@ -747,7 +747,10 @@ async function startAndLog(id: string, kind: "start" | "restart"): Promise<{ err
   const server = await serverOrThrow(id, "view");
   try {
     const result = await startServer(id);
-    if (result.queued) await logServerEvent(server, "queued");
+    // Once, when it joins the line: the panel asks again every minute while its owner waits.
+    if (result.queued) {
+      if (!server.queuedAt) await logServerEvent(server, "queued");
+    }
     else if (result.error) await logServerEvent(server, "startFailed", result.error);
     else await logServerEvent(server, kind, server.node);
     return result;
