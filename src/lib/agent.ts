@@ -171,11 +171,13 @@ export type AgentState = {
 /**
  * Replaces the container with a new spec (e.g. a new plan), keeping the world. Creates it if missing.
  * The new container starts, unless `keepStopped` is set and the old one wasn't running.
+ * Returns the loader build the agent put in it; missing from an agent that doesn't know the setting.
  */
 export async function recreateServer(spec: CreateServerSpec, opts: { keepStopped?: boolean } = {}) {
   spec = await withSignIns(spec);
   const query = opts.keepStopped ? "?start=if-running" : "";
-  await agentFetch(`/servers/${spec.id}${query}`, { method: "PUT", body: JSON.stringify(spec), timeoutMs: 5 * 60_000 });
+  const res = await agentFetch(`/servers/${spec.id}${query}`, { method: "PUT", body: JSON.stringify(spec), timeoutMs: 5 * 60_000 });
+  return (await res.json().catch(() => ({}))) as { loaderVersion?: string };
 }
 
 /**

@@ -101,8 +101,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
   const [builds, installed] = loader
     ? await Promise.all([
         loaderBuilds(server),
-        // What the automatic one came down to. Only a line of text: it never holds the page up for long.
-        picked ? null : Promise.race([detectVersions(server).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))]),
+        // Shown beside the pick, so the owner sees when the server doesn't run it. Only a line of text: it never holds the page up for long.
+        Promise.race([detectVersions(server, { installed: true }).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))]),
       ])
     : [[], null];
   // Game modes and mod packs decide the version themselves.

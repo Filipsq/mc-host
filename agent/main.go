@@ -849,7 +849,8 @@ func (a *agent) recreate(w http.ResponseWriter, r *http.Request) {
 	if a.handleDockerErr(w, a.rebuild(r.Context(), req, start)) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	// Said back, so the panel can tell a machine whose agent is too old to know the setting.
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "loaderVersion": req.LoaderVersion})
 }
 
 // rebuild replaces the server's container with one made from req, keeping
