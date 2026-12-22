@@ -2378,7 +2378,7 @@ const en: Messages = {
       footer: "Sent to the admins of {brand}. If the problem goes on, we'll remind you in a day.",
     },
     title: "Admin panel",
-    nav: { overview: "Overview", servers: "Servers", users: "Users", payments: "Payments", support: "Chat", chat: "Players' chat", announcement: "Announcement", reviews: "Reviews", hytale: "Hytale", more: "More" },
+    nav: { overview: "Overview", servers: "Servers", users: "Users", payments: "Payments", support: "Chat", chat: "Players' chat", announcement: "Announcement", reviews: "Reviews", hytale: "Hytale" },
     quickSearch: { placeholder: "Find a customer or server", results: 'Results for "{q}"', none: "Nothing found. Type part of an email, a server name or its address." },
     history: {
       title: "History",
@@ -2569,7 +2569,6 @@ const en: Messages = {
     },
     overview: {
       checking: "Checking the machines…",
-      andMore: "and {n} more",
       left: "Left after costs",
       leftHint: "30 days without VAT, machines {costs}",
       leftNoCosts: "Enter machine prices in Costs below.",

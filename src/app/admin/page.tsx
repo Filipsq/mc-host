@@ -69,10 +69,6 @@ export default async function AdminOverview() {
     <div className="overview">
       {/* Machine numbers stay current without loading the server much. */}
       <AutoRefresh everyMs={2 * 60_000} />
-      <Suspense fallback={<Loading text={o.checking} />}>
-        <Attention />
-      </Suspense>
-
       <Suspense fallback={<div className="kpis skeleton" />}>
         <Numbers />
       </Suspense>
@@ -81,104 +77,62 @@ export default async function AdminOverview() {
         <Machines />
       </Suspense>
 
+      <Suspense fallback={<Loading text={o.checking} />}>
+        <Attention />
+      </Suspense>
+
       <Suspense fallback={<Loading text={o.loading} />}>
         <Activity />
       </Suspense>
 
       <div className="stack tight">
-      <Suspense fallback={<Fold title={t.signups} />}>
-        <Signups />
-      </Suspense>
-      <Suspense fallback={<Fold title={t.costs.title} />}>
-        <Costs />
-      </Suspense>
-      <Suspense fallback={<Fold title={format(t.revenuePending, { n: "…" })} />}>
-        <Pending />
-      </Suspense>
-      <Suspense fallback={<Fold title={t.aiUsage} />}>
-        <AiUsage />
-      </Suspense>
-      <details className="fold">
-        <summary>{o.tools}</summary>
-        <div className="fold-body">
-          <RebuildBedrock t={t.bedrockRebuild} />
-        </div>
-      </details>
+        <Suspense fallback={<Fold title={t.signups} />}>
+          <Signups />
+        </Suspense>
+        <Suspense fallback={<Fold title={t.costs.title} />}>
+          <Costs />
+        </Suspense>
+        <Suspense fallback={<Fold title={format(t.revenuePending, { n: "…" })} />}>
+          <Pending />
+        </Suspense>
+        <Suspense fallback={<Fold title={t.aiUsage} />}>
+          <AiUsage />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PlanEnds />
+        </Suspense>
+        <details className="fold">
+          <summary>{o.tools}</summary>
+          <div className="fold-body">
+            <RebuildBedrock t={t.bedrockRebuild} />
+          </div>
+        </details>
       </div>
     </div>
   );
 }
 
-/** Crashed, over disk, stuck, ending and suspended servers in one short table; empty is a single green line. */
+/** What's broken and needs an admin: crashed, over the disk limit and stuck servers. Nothing is a single green line. */
 async function Attention() {
   const [{ all, t, f }, servers, stats] = await Promise.all([texts(), allServers(), machineStats()]);
+  if (!stats) return <p className="notice warn">{t.agentDown}</p>;
   const live = liveStates(servers, stats);
-  const at = now().getTime();
   const crashed = servers.filter((s) => live[s.id].state === "crashed");
   const overDisk = servers.filter((s) => (live[s.id].diskMb ?? 0) > diskLimitMb(s));
-  const stuck = servers.filter((s) => s.status === "PROVISIONING" && s.updatedAt.getTime() < at - 10 * 60_000);
-  const ending = servers
-    .filter((s) => s.plan !== "FREE" && ON_HOST.includes(s.status) && s.paidUntil && s.paidUntil.getTime() < at + 3 * DAY)
-    .sort((a, b) => a.paidUntil!.getTime() - b.paidUntil!.getTime());
-  const suspended = servers
-    .filter((s) => s.status === "SUSPENDED")
-    .sort((a, b) => (a.paidUntil?.getTime() ?? 0) - (b.paidUntil?.getTime() ?? 0));
-  type Group = { title: string; rows: Server[]; level: "bad" | "warn" | "info"; note?: (s: Server) => string; hint?: string };
-  const groups = ([
-    { title: t.crashed, rows: crashed, level: "bad" },
-    {
-      title: t.overDisk,
-      rows: overDisk,
-      level: "bad",
-      note: (s) => `${f.size(live[s.id].diskMb ?? 0)} / ${f.size(diskLimitMb(s))}`,
-      hint: t.overDiskHint,
-    },
-    { title: t.stuck, rows: stuck, level: "bad", hint: t.stuckHint },
-    { title: t.ending, rows: ending, level: "warn", note: (s) => format(t.endsOn, { date: f.dateTime(s.paidUntil!) }) },
-    {
-      title: t.suspendedList,
-      rows: suspended,
-      level: "info",
-      note: (s) =>
-        [s.paidUntil && format(t.suspendedSince, { date: f.date(s.paidUntil) }), format(t.deletesOn, { date: f.date(deletionDate(s, now())) })]
-          .filter(Boolean)
-          .join(" · "),
-    },
-  ] satisfies Group[] as Group[]).filter((g) => g.rows.length > 0);
-
-  if (groups.length === 0) {
+  const stuck = servers.filter((s) => s.status === "PROVISIONING" && s.updatedAt.getTime() < now().getTime() - 10 * 60_000);
+  type Group = { title: string; rows: Server[]; note?: (s: Server) => string; hint?: string };
+  const groups: Group[] = [
+    { title: t.crashed, rows: crashed },
+    { title: t.overDisk, rows: overDisk, note: (s) => `${f.size(live[s.id].diskMb ?? 0)} / ${f.size(diskLimitMb(s))}`, hint: t.overDiskHint },
+    { title: t.stuck, rows: stuck, hint: t.stuckHint },
+  ];
+  if (groups.every((g) => g.rows.length === 0)) {
     return (
       <p className="all-good">
         <span aria-hidden>✓</span> {t.attention}: {t.allGood}
-        {!stats && <span className="over"> {t.agentDown}</span>}
       </p>
     );
   }
-  const urgent = groups.filter((g) => g.level === "bad");
-  const later = groups.filter((g) => g.level !== "bad");
-  const table = (list: Group[]) => (
-    <table className="admin-table compact">
-      <tbody>
-        {list.map((g) =>
-          g.rows.map((s) => (
-            <tr key={`${g.title}-${s.id}`}>
-              <td className="fit">
-                <Link href={`/admin/servers/${s.id}`}>{s.name}</Link>
-              </td>
-              {list.length > 1 || g.level === "bad" ? (
-                <td className="fit">
-                  <span className={`adot ${g.level}`} aria-hidden /> <span title={g.hint}>{g.title}</span>
-                </td>
-              ) : null}
-              <td className="muted fit">{all.plans[s.plan]}</td>
-              <td className="muted">{g.note?.(s)}</td>
-              <td className="fit">{g.rows === crashed && <RestartCrashed id={s.id} />}</td>
-            </tr>
-          )),
-        )}
-      </tbody>
-    </table>
-  );
   return (
     <RestartCrashedProvider t={all.admin.restartCrashed}>
       <section className="stack tight">
@@ -186,24 +140,75 @@ async function Attention() {
           {t.attention}
           {crashed.length > 0 && <RestartAllCrashed ids={crashed.map((s) => s.id)} />}
         </h2>
-        {!stats && <p className="notice warn">{t.agentDown}</p>}
-        {/* What's broken is listed at once; what only ends or waits is one line until opened. */}
-        {urgent.length > 0 && (
-          <div className="table-scroll card flush attention-scroll">{table(urgent)}</div>
-        )}
-        {later.map((g) => (
-          <RememberFold
-            key={g.title}
-            id={`uwaga-${g.level}`}
-            title={`${g.title}: ${g.rows.length}`}
-            extra={[g.rows.slice(0, 3).map((s) => s.name).join(", "), g.rows.length > 3 ? format(t.overview.andMore, { n: g.rows.length - 3 }) : ""].filter(Boolean).join(" ")}
-          >
-            <div className="table-scroll card flush attention-scroll">{table([g])}</div>
-          </RememberFold>
-        ))}
+        <div className="table-scroll card flush attention-scroll">
+          <table className="admin-table compact">
+            <tbody>
+              {groups.map((g) =>
+                g.rows.map((s) => (
+                  <tr key={`${g.title}-${s.id}`}>
+                    <td className="fit">
+                      <Link href={`/admin/servers/${s.id}`}>{s.name}</Link>
+                    </td>
+                    <td className="fit">
+                      <span className="adot bad" aria-hidden /> <span title={g.hint}>{g.title}</span>
+                    </td>
+                    <td className="muted fit">{all.plans[s.plan]}</td>
+                    <td className="muted">{g.note?.(s)}</td>
+                    <td className="fit">{g.rows === crashed && <RestartCrashed id={s.id} />}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
     </RestartCrashedProvider>
   );
+}
+
+/** Paid servers ending in 3 days and suspended ones, folded at the bottom: Fiq rarely needs them (reminders go out on their own). */
+async function PlanEnds() {
+  const [{ all, t, f }, servers] = await Promise.all([texts(), allServers()]);
+  const until = (s: Server) => s.paidUntil?.getTime() ?? 0;
+  const soon = now().getTime() + 3 * DAY;
+  const groups = [
+    {
+      id: "konczace",
+      title: t.ending,
+      rows: servers.filter((s) => s.plan !== "FREE" && ON_HOST.includes(s.status) && s.paidUntil && until(s) < soon),
+      note: (s: Server) => format(t.endsOn, { date: f.dateTime(s.paidUntil!) }),
+    },
+    {
+      id: "zawieszone",
+      title: t.suspendedList,
+      rows: servers.filter((s) => s.status === "SUSPENDED"),
+      note: (s: Server) =>
+        [s.paidUntil && format(t.suspendedSince, { date: f.date(s.paidUntil) }), format(t.deletesOn, { date: f.date(deletionDate(s, now())) })]
+          .filter(Boolean)
+          .join(" · "),
+    },
+  ].filter((g) => g.rows.length > 0);
+  return groups.map((g) => (
+    <RememberFold key={g.id} id={g.id} title={`${g.title}: ${g.rows.length}`}>
+      <div className="table-scroll card flush attention-scroll">
+        <table className="admin-table compact">
+          <tbody>
+            {g.rows
+              .sort((a, b) => until(a) - until(b))
+              .map((s) => (
+                <tr key={s.id}>
+                  <td className="fit">
+                    <Link href={`/admin/servers/${s.id}`}>{s.name}</Link>
+                  </td>
+                  <td className="muted fit">{all.plans[s.plan]}</td>
+                  <td className="muted">{g.note(s)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+    </RememberFold>
+  ));
 }
 
 /** The key numbers as one row of small tiles. Only our database, so it shows at once. */
@@ -546,7 +551,7 @@ async function Machines() {
           )}
         </div>
       )}
-      <RememberFold id="maszyny" title={o.machines} extra={summary.map((x, i) => <span key={i}>{x} </span>)}>
+      <RememberFold id="maszyny" open title={o.machines} extra={summary.map((x, i) => <span key={i}>{x} </span>)}>
         <div className="table-scroll card flush">
           <table className="admin-table compact machines">
             <thead>

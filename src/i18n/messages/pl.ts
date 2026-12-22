@@ -2378,7 +2378,7 @@ const pl = {
       footer: "Wysyłamy to do adminów {brand}. Jeśli problem trwa, przypomnimy za dobę.",
     },
     title: "Panel admina",
-    nav: { overview: "Przegląd", servers: "Serwery", users: "Użytkownicy", payments: "Płatności", support: "Czat", chat: "Czat graczy", announcement: "Ogłoszenie", reviews: "Opinie", hytale: "Hytale", more: "Więcej" },
+    nav: { overview: "Przegląd", servers: "Serwery", users: "Użytkownicy", payments: "Płatności", support: "Czat", chat: "Czat graczy", announcement: "Ogłoszenie", reviews: "Opinie", hytale: "Hytale" },
     quickSearch: { placeholder: "Szukaj klienta lub serwera", results: "Wyniki dla „{q}”", none: "Nic nie znaleziono. Wpisz kawałek e-maila, nazwy albo adresu serwera." },
     history: {
       title: "Historia",
@@ -2569,7 +2569,6 @@ const pl = {
     },
     overview: {
       checking: "Sprawdzam maszyny…",
-      andMore: "i {n} więcej",
       left: "Zostaje po kosztach",
       leftHint: "30 dni bez VAT, maszyny {costs}",
       leftNoCosts: "Wpisz ceny maszyn w Kosztach na dole.",
