@@ -11,7 +11,7 @@ import { saveMachineCostsAction } from "./actions";
 import { PAYMENT_PERIODS, daysUntil, monthlyNet, nextPaymentOn, warsawToday } from "@/lib/machinePayments";
 import { plans } from "@/lib/plans";
 import { diskLimitMb } from "@/lib/disk";
-import { deletionDate, isTestPayment, TEST_PAYMENTS } from "@/lib/billing";
+import { deletionDate, isTestPayment, REAL_PAYMENTS } from "@/lib/billing";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { liveStates, machineStats } from "./data";
@@ -257,7 +257,7 @@ async function Revenue() {
   const [{ all, f, locale }, payments, rates] = await Promise.all([
     texts(),
     db.payment.findMany({
-      where: { status: "PAID", paidAt: { gte: revenueSince(now()) }, NOT: TEST_PAYMENTS },
+      where: { status: "PAID", amount: { gt: 0 }, paidAt: { gte: revenueSince(now()) }, ...REAL_PAYMENTS },
       include: {
         user: { select: { id: true, email: true } },
         server: { select: { id: true, name: true } },
@@ -275,7 +275,7 @@ async function Pending() {
   const [{ all, t, f }, pending] = await Promise.all([
     texts(),
     db.payment.findMany({
-      where: { status: "PENDING", createdAt: { gte: new Date(now().getTime() - 30 * DAY) }, NOT: TEST_PAYMENTS },
+      where: { status: "PENDING", createdAt: { gte: new Date(now().getTime() - 30 * DAY) }, ...REAL_PAYMENTS },
       include: {
         user: { select: { id: true, email: true } },
         server: { select: { id: true, name: true } },
