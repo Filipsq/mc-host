@@ -298,6 +298,14 @@ server's disk use and lists the ones over their limit. `df -h /` shows the machi
 
 Plugins are picked from Modrinth in the panel and downloaded by the server itself when it starts.
 
+## Films for TikTok and YouTube
+
+Metricool publishes a film only from a public link, so our own films are put on the site for a short
+while: `PUT /api/filmy?publish=<date and time>` with `Authorization: Bearer <PROMO_FILES_KEY>` and an
+mp4, png or jpg as the body answers with a link under `/filmy/`. Each file is deleted a day after its
+publication date. At most 400 MB a file and 3 GB together, and never when less than 5 GB of disk would
+be left. `setup.sh` makes the key; `grep PROMO_FILES_KEY .env` shows it.
+
 ## Admin panel
 
 Sign up on the site with your own email, then make that account an admin:

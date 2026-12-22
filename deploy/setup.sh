@@ -167,6 +167,14 @@ if ! grep -qE '^MCOIN_SERVER_KEY=.+' .env; then
   echo "Made the mcoin key: copy it from deploy/.env (MCOIN_SERVER_KEY) into the network's MchostingCore config.yml."
 fi
 
+# Films for TikTok and YouTube are put on the site for a short while with this key,
+# so Metricool can fetch them (src/lib/promoFiles.ts). Made once.
+if ! grep -qE '^PROMO_FILES_KEY=.+' .env; then
+  sed -i '/^PROMO_FILES_KEY=/d' .env
+  echo "PROMO_FILES_KEY=$(openssl rand -hex 32)" >> .env
+  echo "Made the key for uploading films (PROMO_FILES_KEY in deploy/.env); see deploy/README.md."
+fi
+
 # Phone notifications from the installed app (Web Push) are signed with this
 # key pair. Made once; changing it later would cut off every subscribed phone.
 if ! grep -qE '^VAPID_PUBLIC_KEY=.+' .env; then
