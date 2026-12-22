@@ -11,13 +11,16 @@ import { saveMachineCostsAction } from "./actions";
 import { PAYMENT_PERIODS, daysUntil, monthlyNet, nextPaymentOn, warsawToday } from "@/lib/machinePayments";
 import { plans } from "@/lib/plans";
 import { diskLimitMb } from "@/lib/disk";
-import { deletionDate, isTestPayment } from "@/lib/billing";
+import { deletionDate, isTestPayment, TEST_PAYMENTS } from "@/lib/billing";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { liveStates, machineStats } from "./data";
 import { formats } from "./format";
 import { aiEnabled, aiUsageThisMonth } from "@/lib/ai";
 import RebuildBedrock from "./RebuildBedrock";
+import RevenueChart from "./RevenueChart";
+import PaymentTable from "./PaymentTable";
+import { revenueDays, revenueSince } from "./revenueDays";
 import AutoRefresh from "@/components/AutoRefresh";
 import { RestartAllCrashed, RestartCrashed, RestartCrashedProvider } from "./RestartCrashed";
 import { signupBuckets, signupsSince, type Bucket } from "./signups";
@@ -92,6 +95,12 @@ export default async function AdminOverview() {
       </Suspense>
       <Suspense fallback={<Fold title={t.costs.title} />}>
         <Costs />
+      </Suspense>
+      <Suspense fallback={<Fold title={format(t.revenuePending, { n: "…" })} />}>
+        <Pending />
+      </Suspense>
+      <Suspense fallback={<Fold title={t.aiUsage} />}>
+        <AiUsage />
       </Suspense>
       <details className="fold">
         <summary>{o.tools}</summary>
@@ -191,18 +200,12 @@ async function Attention() {
 
 /** The key numbers as one row of small tiles. Only our database, so it shows at once. */
 async function Numbers() {
-  const [{ all, t, f, locale }, users, newUsers, servers, paid, pending, ai, recent, allTime] = await Promise.all([
+  const [{ all, t, f }, users, newUsers, servers, paid, recent, allTime] = await Promise.all([
     texts(),
     db.user.count(),
     db.user.count({ where: { createdAt: { gte: new Date(now().getTime() - 7 * DAY) } } }),
     allServers(),
     paidLast31(),
-    // Checkouts started but not paid yet: open ones and BLIK/Przelewy24 still being confirmed.
-    db.payment.findMany({
-      where: { status: "PENDING", createdAt: { gte: new Date(now().getTime() - 30 * DAY) } },
-      select: { amount: true, currency: true, stripeSessionId: true },
-    }),
-    aiUsageThisMonth(),
     recentActivity(),
     paidAllTime(),
   ]);
@@ -217,8 +220,6 @@ async function Numbers() {
   const last30 = last30All.filter((p) => !isTestPayment(p));
   const tests30 = last30All.filter(isTestPayment);
   const thisMonth = paid.filter((p) => !isTestPayment(p) && p.paidAt! >= monthStart(now()));
-  const waiting = pending.filter((p) => !isTestPayment(p));
-  const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(ai.usd);
 
   return (
     <div className="kpis">
@@ -244,21 +245,64 @@ async function Numbers() {
         title={tests30.length > 0 ? format(t.revenueTests, { amount: f.totals(tests30) }) : undefined}
         tone="good"
       />
-      <Kpi
-        label={format(t.revenuePending, { n: waiting.length })}
-        href="/admin/payments?status=PENDING"
-        value={f.totals(waiting) || t.none}
-        title={t.revenuePendingHint}
-        tone={waiting.length > 0 ? "warn" : undefined}
-      />
-      <Kpi
-        label={t.aiUsage}
-        value={aiEnabled() || ai.calls > 0 ? format(t.aiValue, { n: ai.calls, limit: ai.limit }) : t.aiOff}
-        share={aiEnabled() ? ai.calls / ai.limit : undefined}
-        hint={usd}
-        title={t.aiCost.replace("{usd}", usd)}
-      />
+      <Suspense fallback={<div className="kpi card revenue-chart" />}>
+        <Revenue />
+      </Suspense>
     </div>
+  );
+}
+
+/** The double tile with money in per day; it waits for the NBP rates (other currencies), so it loads on its own. */
+async function Revenue() {
+  const [{ all, f, locale }, payments, rates] = await Promise.all([
+    texts(),
+    db.payment.findMany({
+      where: { status: "PAID", paidAt: { gte: revenueSince(now()) }, NOT: TEST_PAYMENTS },
+      include: {
+        user: { select: { id: true, email: true } },
+        server: { select: { id: true, name: true } },
+        gift: { select: { code: true } },
+        mcoinOrder: { select: { nick: true, mcoins: true } },
+      },
+    }),
+    nbpRates(),
+  ]);
+  return <RevenueChart days={revenueDays(payments, now(), rates, all, f)} t={all.admin.revenueChart} locale={locale} />;
+}
+
+/** Checkouts started but not paid yet (open ones, BLIK/Przelewy24 still being confirmed), folded away at the bottom. */
+async function Pending() {
+  const [{ all, t, f }, pending] = await Promise.all([
+    texts(),
+    db.payment.findMany({
+      where: { status: "PENDING", createdAt: { gte: new Date(now().getTime() - 30 * DAY) }, NOT: TEST_PAYMENTS },
+      include: {
+        user: { select: { id: true, email: true } },
+        server: { select: { id: true, name: true } },
+        gift: { select: { code: true } },
+        mcoinOrder: { select: { nick: true, mcoins: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+  return (
+    <Fold title={format(t.revenuePending, { n: pending.length })} extra={f.totals(pending) || t.none}>
+      <p className="muted small">{t.revenuePendingHint}</p>
+      <PaymentTable rows={pending} all={all} f={f} />
+    </Fold>
+  );
+}
+
+/** How much of the monthly AI limit is used and roughly what it cost, folded away at the bottom. */
+async function AiUsage() {
+  const [{ t, locale }, ai] = await Promise.all([texts(), aiUsageThisMonth()]);
+  const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(ai.usd);
+  const value = aiEnabled() || ai.calls > 0 ? format(t.aiValue, { n: ai.calls, limit: ai.limit }) : t.aiOff;
+  return (
+    <Fold title={t.aiUsage} extra={`${value} · ${usd}`}>
+      {aiEnabled() && <Meter share={ai.calls / ai.limit} />}
+      <p className="muted small">{t.aiCost.replace("{usd}", usd)}</p>
+    </Fold>
   );
 }
 
