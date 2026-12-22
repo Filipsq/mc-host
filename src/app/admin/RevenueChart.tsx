@@ -55,18 +55,27 @@ export default function RevenueChart({ days, t, locale }: Props) {
         </span>
       </div>
       <div className={`revenue-bars${range > 7 ? " dense" : ""}`}>
-        {shown.map((d) => (
+        {shown.map((d, i) => (
           <button
             key={d.key}
             type="button"
             className={`revenue-bar${d.today ? " today" : ""}${d.pln === 0 ? " empty" : ""}`}
             onClick={() => show(d)}
-            title={`${d.label}: ${d.total} (${format(t.count, { n: d.items.length })})`}
-            aria-label={`${d.label}: ${d.total}`}
+            aria-label={`${d.label}: ${d.total}, ${format(t.count, { n: d.items.length })}`}
           >
-            {range === 7 && <span className="revenue-bar-value">{d.pln > 0 ? zl(d.pln) : ""}</span>}
-            <span className="revenue-bar-fill" style={{ height: `${Math.max(d.pln > 0 ? 4 : 1, (d.pln / max) * 100)}%` }} />
-            <span className="revenue-bar-day">{range === 7 ? (d.today ? t.today : d.short) : d.today ? t.today : ""}</span>
+            <span className="revenue-bar-track">
+              <span className="revenue-bar-column" style={{ height: `${Math.max(d.pln > 0 ? 3 : 1, (d.pln / max) * 100)}%` }}>
+                {range === 7 && d.pln > 0 && <span className="revenue-bar-value">{zl(d.pln)}</span>}
+                <span className="revenue-bar-fill" />
+              </span>
+            </span>
+            <span className="revenue-bar-day">{range === 7 ? (d.today ? t.today : d.short) : (shown.length - 1 - i) % 5 === 0 ? (d.today ? t.today : d.date) : ""}</span>
+            {/* Near an edge the bubble hangs to the inside, so the tile's side never cuts it. */}
+            <span className={`revenue-tip${i < range / 3 ? " start" : i >= (range * 2) / 3 ? " end" : ""}`} aria-hidden>
+              {d.label}
+              <strong>{d.total}</strong>
+              <span className="muted">{format(t.count, { n: d.items.length })}</span>
+            </span>
           </button>
         ))}
       </div>
