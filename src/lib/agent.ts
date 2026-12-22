@@ -532,6 +532,23 @@ export async function writeFile(id: string, path: string, body: ReadableStream<U
   });
 }
 
+/** One part of a big upload (agent/filespart.go): bytes from offset of a total-byte file; the last part puts it in place. */
+export async function writeFilePart(
+  id: string,
+  path: string,
+  part: { offset: number; total: number; length: number },
+  body: ReadableStream<Uint8Array>,
+) {
+  const q = new URLSearchParams({ path, offset: String(part.offset), total: String(part.total) });
+  await agentFetch(`/servers/${id}/files/part?${q}`, {
+    method: "PUT",
+    body,
+    headers: { "Content-Type": "application/octet-stream", "Content-Length": String(part.length) },
+    ...({ duplex: "half" } as object),
+    timeoutMs: 10 * 60_000,
+  });
+}
+
 /** Makes a folder, renames or moves, deletes, or unzips in the server's files. */
 export async function changeFiles(
   id: string,
