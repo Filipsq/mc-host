@@ -936,10 +936,12 @@ const en: Messages = {
       noList: "We couldn't load the list of {loader} versions. Refresh the page in a moment.",
       confirm: "Change {loader} to: {version}? A running server restarts, and the install takes 1–3 minutes. On paid plans we make a backup first.",
       save: "Change version",
+      again: "Apply again",
       saving: "Changing…",
       done: "Saved. The new version installs when the server starts; a running server is already restarting.",
       errors: {
         notOffered: "This {loader} version isn't on the list for this Minecraft. Refresh the page and pick again.",
+        oldMachine: "The version is saved, but this server's machine is waiting for an update and won't use it yet. Write to us in the help chat.",
         applyFailed: "The version is saved, but the server couldn't be rebuilt. Try saving the settings in a moment.",
         failed: "That didn't work. Try again in a moment.",
       },

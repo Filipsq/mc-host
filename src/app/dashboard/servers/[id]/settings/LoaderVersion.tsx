@@ -58,8 +58,8 @@ export default function LoaderVersion({ serverId, loader, builds, picked, instal
       </label>
       {builds.length === 0 && <p className="notice warn small">{say(t.noList)}</p>}
       <div>
-        <button type="submit" className="secondary" disabled={pending || build === picked}>
-          {pending ? t.saving : t.save}
+        <button type="submit" className="secondary" disabled={pending || (!build && !picked)}>
+          {pending ? t.saving : build && build === picked ? t.again : t.save}
         </button>
       </div>
       {result && <p className={result === "done" ? "small" : "error"}>{result === "done" ? t.done : say(t.errors[result])}</p>}

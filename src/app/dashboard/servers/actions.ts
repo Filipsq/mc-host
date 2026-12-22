@@ -888,15 +888,23 @@ export async function saveLoaderVersionAction(id: string, build: string): Promis
   const loader = pickableLoader(server);
   if (!loader || typeof build !== "string") return { error: "failed" };
   const before = pinnedLoader(server) ?? "";
-  if (build === before) return {};
-  if (build && !(await loaderBuilds(server)).includes(build)) return { error: "notOffered" };
+  // The same build again rebuilds the server with it, for one that didn't take it the first time.
+  if (build && build !== before && !(await loaderBuilds(server)).includes(build)) return { error: "notOffered" };
   const updated = await db.server.update({ where: { id: server.id }, data: { loaderVersion: build ? loaderPin(server, build) : null } });
-  await logServerEvent(server, "settings", `${LOADER_NAMES[loader]}: ${change(before || "automatycznie", build || "automatycznie")}`);
+  const name = (b: string) => b || "automatycznie";
+  await logServerEvent(server, "settings", `${LOADER_NAMES[loader]}: ${build === before ? `${name(build)} jeszcze raz` : change(name(before), name(build))}`);
   try {
-    if (onHost(server) && planById(server.plan).backupsKept > 0) {
+    if (build !== before && onHost(server) && planById(server.plan).backupsKept > 0) {
       await agent.createBackup(server.id).catch((err) => console.error("pre-loader-change backup failed", server.id, err));
     }
-    await applyToHost(updated);
+    if (onHost(updated)) {
+      const made = await agent.recreateServer(agentSpec(updated), { keepStopped: true });
+      if (updated.pluginsPending) await db.server.update({ where: { id: server.id }, data: { pluginsPending: false } });
+      if (build && made.loaderVersion !== build) {
+        console.error("the machine's agent is too old for a loader version, run update-nodes.sh", server.id, server.node);
+        return { error: "oldMachine" };
+      }
+    }
   } catch (err) {
     console.error("apply loader version failed", server.id, err);
     return { error: "applyFailed" };

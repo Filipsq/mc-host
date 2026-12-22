@@ -935,10 +935,12 @@ const pl = {
       noList: "Nie udało się pobrać listy wersji {loader}. Odśwież stronę za chwilę.",
       confirm: "Zmienić {loader} na: {version}? Włączony serwer uruchomi się ponownie, a instalacja potrwa 1–3 minuty. W planach płatnych najpierw zrobimy kopię zapasową.",
       save: "Zmień wersję",
+      again: "Zastosuj jeszcze raz",
       saving: "Zmieniamy…",
       done: "Zapisane. Nowa wersja zainstaluje się przy starcie serwera, a włączony serwer już się uruchamia ponownie.",
       errors: {
         notOffered: "Tej wersji {loader} nie ma na liście dla tego Minecrafta. Odśwież stronę i wybierz ponownie.",
+        oldMachine: "Wersja jest zapisana, ale maszyna z tym serwerem czeka na aktualizację i jeszcze jej nie użyje. Napisz do nas na czacie pomocy.",
         applyFailed: "Wersja jest zapisana, ale nie udało się przebudować serwera. Spróbuj zapisać ustawienia za chwilę.",
         failed: "Nie udało się. Spróbuj ponownie za chwilę.",
       },

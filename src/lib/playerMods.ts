@@ -114,11 +114,14 @@ async function dirsIn(id: string, path: string) {
   return listing?.entries.filter((e) => e.type === "dir").map((e) => e.name) ?? [];
 }
 
-/** The loader's version and Minecraft's, read from what the server installed. */
-export async function detectVersions(server: Server) {
+/**
+ * The loader's version and Minecraft's, read from what the server installed. The build the
+ * owner picked stands for the loader's, unless `installed` asks for what's really there.
+ */
+export async function detectVersions(server: Server, opts: { installed?: boolean } = {}) {
   const loader = loaderOf(server);
   // Libraries of builds it ran before stay on the disk, so the newest folder may not be the one it runs.
-  const known = pinnedLoader(server) ?? (loader === "forge" || loader === "neoforge" ? await installedForge(server.id, loader) : undefined);
+  const known = (opts.installed ? undefined : pinnedLoader(server)) ?? (loader === "forge" || loader === "neoforge" ? await installedForge(server.id, loader) : undefined);
   let mc = server.version !== "LATEST" && /^\d+\.\d+(\.\d+)?$/.test(server.version) ? server.version : undefined;
   let loaderVersion: string | undefined;
   if (loader === "fabric") {
