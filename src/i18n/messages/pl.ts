@@ -924,6 +924,25 @@ const pl = {
     },
   },
   settings: {
+    loaderVersion: {
+      title: "Wersja {loader}",
+      auto: "Automatycznie (zalecana)",
+      autoPack: "Taka jak w paczce",
+      installed: "Teraz zainstalowana: {version}",
+      hint: "Zmień ją, gdy mod wymaga innej wersji {loader}. Wersja Minecrafta, świat i mody zostają. Gracze powinni mieć u siebie tę samą wersję {loader}.",
+      hintPack: "Zmień ją tylko wtedy, gdy dodany mod wymaga innej wersji {loader}, bo paczka była testowana na swojej. Świat i mody zostają. Gracze powinni mieć u siebie tę samą wersję {loader}.",
+      packDecides: "Wersję Fabric, Forge czy NeoForge też ustala paczka.",
+      noList: "Nie udało się pobrać listy wersji {loader}. Odśwież stronę za chwilę.",
+      confirm: "Zmienić {loader} na: {version}? Włączony serwer uruchomi się ponownie, a instalacja potrwa 1–3 minuty. W planach płatnych najpierw zrobimy kopię zapasową.",
+      save: "Zmień wersję",
+      saving: "Zmieniamy…",
+      done: "Zapisane. Nowa wersja zainstaluje się przy starcie serwera, a włączony serwer już się uruchamia ponownie.",
+      errors: {
+        notOffered: "Tej wersji {loader} nie ma na liście dla tego Minecrafta. Odśwież stronę i wybierz ponownie.",
+        applyFailed: "Wersja jest zapisana, ale nie udało się przebudować serwera. Spróbuj zapisać ustawienia za chwilę.",
+        failed: "Nie udało się. Spróbuj ponownie za chwilę.",
+      },
+    },
     reinstallLoader: {
       title: "Naprawa Forge",
       text: "Serwer nie startuje z błędem „Missing required library” albo „Could not find or load main class”? Zainstalujemy {loader} od nowa i uruchomimy serwer. Świat, mody i ustawienia zostają.",

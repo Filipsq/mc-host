@@ -405,6 +405,9 @@ model Server {
   modpackVersionId     String?
   modpackVersion       String? // the pack version's number, e.g. "1.6.1"
   modpackLoader        String? // fabric, forge, neoforge or quilt
+  // The build of Fabric, Forge or NeoForge the owner picked, with what it was picked for:
+  // "neoforge:1.21.1=21.1.77" (src/lib/loaderVersions.ts). null: the image's own choice.
+  loaderVersion        String?
   // CurseForge: the file ID of the pack's official server pack, and the names of the
   // mods the image may not download, which the agent takes from it (agent/serverpack.go).
   modpackServerPack    String?

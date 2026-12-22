@@ -72,6 +72,7 @@ export async function resetServerAction(id: string, _: ResetState, form: FormDat
         modpackVersionId: null,
         modpackVersion: null,
         modpackLoader: null,
+        loaderVersion: null,
         plugins: [],
         pluginVersions: [],
         pluginsPending: false,
