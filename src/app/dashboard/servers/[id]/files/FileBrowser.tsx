@@ -35,17 +35,22 @@ export type FileRow = {
   zip: boolean;
 };
 
+/** The folder a path is in; "" is the top folder. */
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
 type Props = {
   id: string;
   dir: string; // "" is the top folder
   rows: FileRow[];
   truncated: boolean;
   canChange: boolean; // false while suspended: downloads only
+  query?: string; // rows are search results from the whole server, not one folder
+  show?: string; // the name of a row to scroll to and highlight
   zipError?: FileError; // a zip of ticked files that couldn't start (the page opened again with it)
   t: Messages["files"];
 };
 
-export default function FileBrowser({ id, dir, rows, truncated, canChange, zipError, t }: Props) {
+export default function FileBrowser({ id, dir, rows, truncated, canChange, query, show, zipError, t }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(
@@ -58,10 +63,13 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
   const [dragging, setDragging] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const picker = useRef<HTMLInputElement>(null);
+  const shown = useRef<HTMLLIElement>(null);
 
   const base = `/dashboard/servers/${id}/files`;
   const inDir = (name: string) => (dir ? `${dir}/${name}` : name);
-  const open = (path: string) => `${base}?path=${encodeURIComponent(path)}`;
+  const open = (path: string) => (path ? `${base}?path=${encodeURIComponent(path)}` : base);
+  // The folder a search result is in, scrolled to the result.
+  const showIn = (r: FileRow) => `${base}?${new URLSearchParams({ path: parentOf(r.path), show: r.name })}`;
   const edit = (path: string) => `${base}/edit?path=${encodeURIComponent(path)}`;
   const download = (path: string) => `/api/servers/${id}/files?path=${encodeURIComponent(path)}`;
   const busy = pending || progress !== null;
@@ -74,8 +82,22 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
     window.history.replaceState(null, "", url);
   }, [zipError]);
 
+  // In braces: newer browsers return a promise here, which React would take for a cleanup function.
+  useEffect(() => {
+    shown.current?.scrollIntoView({ block: "center" });
+  }, [show]);
+
   // Only rows still in this folder count (after a delete or moving to another folder).
   const selected = rows.filter((r) => picked.has(r.path));
+  // A search can find a folder and things inside it: the folder already covers them.
+  const selectedPaths = () => {
+    const folders = new Set(selected.filter((r) => r.dir).map((r) => r.path));
+    const covered = (path: string) => {
+      for (let p = parentOf(path); p; p = parentOf(p)) if (folders.has(p)) return true;
+      return false;
+    };
+    return selected.map((r) => r.path).filter((p) => !covered(p));
+  };
   const allPicked = rows.length > 0 && selected.length === rows.length;
   const toggle = (path: string) =>
     setPicked((s) => {
@@ -90,11 +112,11 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
     if (!confirm(text)) return;
     setMessage(null);
     startTransition(async () => {
-      const res = await fileAction(id, { removeMany: selected.map((r) => r.path) });
+      const res = await fileAction(id, { removeMany: selectedPaths() });
       setPicked(new Set());
       const n = res.files ?? 0;
       if (res.error) setMessage({ text: `${format(t.deletedMany, { n })} ${t.errors[res.error]}`, error: true });
-      else setMessage({ text: format(t.deletedMany, { n }), error: false });
+      else setMessage({ text: format(t.deletedMany, { n: selected.length }), error: false });
     });
   }
 
@@ -114,7 +136,8 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
     form.hidden = true;
     for (const [name, value] of [
       ["dir", dir],
-      ["paths", JSON.stringify(selected.map((r) => r.path))],
+      ["paths", JSON.stringify(selectedPaths())],
+      ["q", query ?? ""],
     ]) {
       const input = document.createElement("input");
       input.type = "hidden";
@@ -192,7 +215,7 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
 
   return (
     <div className="stack">
-      {canChange && (
+      {canChange && !query && (
         <div className="row file-toolbar">
           <button className="secondary" disabled={busy} onClick={() => picker.current?.click()}>
             <Upload size={16} aria-hidden /> {t.upload}
@@ -254,13 +277,13 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
       <div
         className={`card file-card${dragging ? " dragging" : ""}`}
         onDragOver={(e) => {
-          if (!canChange) return;
+          if (!canChange || query) return;
           e.preventDefault();
           setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
-          if (!canChange) return;
+          if (!canChange || query) return;
           e.preventDefault();
           setDragging(false);
           upload([...e.dataTransfer.files]);
@@ -303,14 +326,14 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
           </div>
         )}
         <ul className="file-list">
-          {dir && (
+          {dir && !query && (
             <li>
               <Link className="file-name" href={dir.includes("/") ? open(dir.slice(0, dir.lastIndexOf("/"))) : base}>
                 <CornerLeftUp size={18} aria-hidden /> {t.up}
               </Link>
             </li>
           )}
-          {rows.length === 0 && <li className="muted">{t.empty}</li>}
+          {rows.length === 0 && <li className="muted">{query ? format(t.searchNone, { q: query }) : t.empty}</li>}
           {rows.map((r) =>
             renaming === r.path ? (
               <li key={r.path}>
@@ -319,9 +342,12 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
                   onSubmit={(e) => {
                     e.preventDefault();
                     const to = String(new FormData(e.currentTarget).get("to") ?? "").trim();
-                    // A bare name stays in this folder; a path starts from the top folder.
-                    if (to && to !== r.name) run({ rename: r.path, to: to.includes("/") ? to.replace(/^\/+/, "") : inDir(to) });
-                    else setRenaming(null);
+                    if (!to || to === r.name) return setRenaming(null);
+                    // A bare name stays in its folder; a path starts from the top folder.
+                    const parent = parentOf(r.path);
+                    const target = to.includes("/") ? to.replace(/^\/+/, "") : parent ? `${parent}/${to}` : to;
+                    // A renamed search result may no longer match and drop off the list, so say it worked.
+                    run({ rename: r.path, to: target }, query ? () => format(t.renamed, { name: target }) : undefined);
                   }}
                 >
                   <input name="to" defaultValue={r.name} required autoFocus maxLength={1024} aria-label={t.newName} />
@@ -335,7 +361,11 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
                 </form>
               </li>
             ) : (
-              <li key={r.path} className={picked.has(r.path) ? "picked" : undefined}>
+              <li
+                key={r.path}
+                ref={!query && r.name === show ? shown : undefined}
+                className={picked.has(r.path) || (!query && r.name === show) ? "picked" : undefined}
+              >
                 <input
                   type="checkbox"
                   className="file-pick"
@@ -353,7 +383,16 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
                   ) : (
                     <File size={18} aria-hidden className="file-icon" />
                   )}
-                  {r.dir ? (
+                  {query ? (
+                    <span className="file-hit">
+                      <Link href={r.dir ? open(r.path) : r.editable ? edit(r.path) : showIn(r)}>
+                        <Marked text={r.name} query={query} />
+                      </Link>
+                      <Link className="muted small file-hit-dir" href={showIn(r)} title={t.searchShowIn}>
+                        {parentOf(r.path) ? `${parentOf(r.path)}/` : t.searchTop}
+                      </Link>
+                    </span>
+                  ) : r.dir ? (
                     <Link href={open(r.path)}>{r.name}</Link>
                   ) : r.editable ? (
                     <Link href={edit(r.path)}>{r.name}</Link>
@@ -420,9 +459,26 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
             ),
           )}
         </ul>
-        {truncated && <p className="muted small">{t.truncated}</p>}
+        {truncated && <p className="muted small">{query ? t.searchMore : t.truncated}</p>}
       </div>
-      {canChange && <p className="muted small">{t.dropHint}</p>}
+      {canChange && !query && <p className="muted small">{t.dropHint}</p>}
     </div>
   );
+}
+
+/** A found name with the typed words highlighted. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const words = query.toLowerCase().split(/\s+/).filter((w) => w && !w.includes("/"));
+  const lower = text.toLowerCase();
+  const on = new Array<boolean>(text.length).fill(false);
+  for (const w of words) {
+    for (let i = lower.indexOf(w); i >= 0; i = lower.indexOf(w, i + 1)) on.fill(true, i, i + w.length);
+  }
+  const parts: { s: string; m: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = parts[parts.length - 1];
+    if (last && last.m === on[i]) last.s += text[i];
+    else parts.push({ s: text[i], m: on[i] });
+  }
+  return <>{parts.map((p, i) => (p.m ? <mark key={i}>{p.s}</mark> : p.s))}</>;
 }
