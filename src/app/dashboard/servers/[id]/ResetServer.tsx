@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { RotateCcw, TriangleAlert } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { RESET_KINDS, type ResetKind } from "@/lib/serverReset";
 import { resetServerAction } from "./reset/actions";
 import NoticeDialog from "./NoticeDialog";
+import { useServerJob } from "./JobProvider";
 
 type Props = {
   id: string;
@@ -31,6 +32,12 @@ export default function ResetServer({ id, current, versions, backup, t }: Props)
   const [keepWorlds, setKeepWorlds] = useState(false);
   const [sure, setSure] = useState(false);
   const [state, action, pending] = useActionState(resetServerAction.bind(null, id), {});
+  const { watch } = useServerJob();
+  useEffect(() => {
+    if (!state.started) return;
+    setOpen(false);
+    watch();
+  }, [state, watch]);
 
   const pickKind = (k: ResetKind) => {
     setKind(k);
@@ -129,7 +136,6 @@ export default function ResetServer({ id, current, versions, backup, t }: Props)
                   <strong>{t.sure}</strong>
                 </span>
               </label>
-              {pending && <p className="muted small">{t.slow}</p>}
               {state.error && !pending && <p className="error">{t.errors[state.error]}</p>}
             </>
           )}

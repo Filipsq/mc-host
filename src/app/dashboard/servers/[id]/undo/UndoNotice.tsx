@@ -2,7 +2,6 @@ import type { Server } from "@prisma/client";
 import { format, type Messages } from "@/i18n/messages";
 import { kindLabel } from "@/lib/serverType";
 import { undoChange, undoUntil } from "@/lib/undoChange";
-import { undoChangeAction } from "./actions";
 import UndoButton from "./UndoButton";
 
 type Props = { server: Server; all: Messages; locale: string; owner: boolean };
@@ -25,7 +24,7 @@ export default function UndoNotice({ server, all, locale, owner }: Props) {
         <strong>{back.what === "type" ? t.titleType : t.titleVersion}</strong>
         <span>{format(t.text, vars)}</span>
       </span>
-      <UndoButton action={undoChangeAction.bind(null, server.id)} label={t.button} pendingLabel={t.working} question={format(t.confirm, vars)} />
+      <UndoButton id={server.id} label={t.button} pendingLabel={t.working} question={format(t.confirm, vars)} />
     </div>
   );
 }

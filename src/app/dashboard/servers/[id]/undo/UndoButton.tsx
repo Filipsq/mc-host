@@ -1,28 +1,29 @@
 "use client";
 
-import { useFormStatus } from "react-dom";
+import { useTransition } from "react";
+import { useServerJob } from "../JobProvider";
+import { undoChangeAction } from "./actions";
 
-function Submit({ label, pendingLabel, question }: { label: string; pendingLabel: string; question: string }) {
-  const { pending } = useFormStatus();
+/** "Cofnij zmianę", asking first: the server restarts on its old world if it's on. */
+export default function UndoButton({ id, label, pendingLabel, question }: { id: string; label: string; pendingLabel: string; question: string }) {
+  const [pending, startTransition] = useTransition();
+  const { ask, watch } = useServerJob();
   return (
     <button
-      type="submit"
+      type="button"
       className="secondary"
       disabled={pending}
-      onClick={(e) => {
-        if (!confirm(question)) e.preventDefault();
+      onClick={async () => {
+        const go = await ask({ title: label, text: question, submit: label });
+        if (!go) return;
+        startTransition(async () => {
+          // A change that can't be undone sends the browser to a page saying why.
+          await undoChangeAction(id, go.backup);
+          watch();
+        });
       }}
     >
       {pending ? pendingLabel : label}
     </button>
-  );
-}
-
-/** "Cofnij zmianę", asking first: the server restarts on its old world if it's on. */
-export default function UndoButton({ action, label, pendingLabel, question }: { action: () => Promise<void>; label: string; pendingLabel: string; question: string }) {
-  return (
-    <form action={action}>
-      <Submit label={label} pendingLabel={pendingLabel} question={question} />
-    </form>
   );
 }

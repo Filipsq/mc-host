@@ -3182,6 +3182,22 @@ a.quest-item:hover { background: var(--surface-2); }
 .alpha-dialog .libs-list { margin: 10px 0 0; padding-left: 20px; }
 .alpha-dialog .libs-list li + li { margin-top: 4px; }
 
+/* Long changes to a server (JobProvider.tsx): the question about a backup, then the steps and a percentage. */
+.job-dialog { width: min(500px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.job-dialog h3 { margin-top: 0; }
+.job-title { display: flex; align-items: center; gap: 8px; }
+.job-title svg { flex-shrink: 0; }
+.job-choices { display: grid; gap: 8px; margin: 18px 0 0; padding: 0; border: 0; }
+.job-choices legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.job-choice-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.job-counting { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; }
+.job-percent { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.job-percent strong { font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.job-bar { height: 10px; margin: 8px 0 18px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.job-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transition: transform 2s linear; }
+.job-note { margin: 16px 0 0; }
+@media (prefers-reduced-motion: reduce) { .job-bar span { transition: none; } }
+
 /* "Admin pracuje" (AdminWorkDialog.tsx): the alpha window, with a hammer knocking on a grass block
    (wind-up, hit, a small squash of the block) and a slow bar while the owner waits. */
 .admin-work-dialog { width: min(500px, calc(100vw - 32px)); text-align: center; }

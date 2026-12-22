@@ -25,7 +25,7 @@ import ValheimSettingsForm from "./ValheimSettingsForm";
 import DeleteServer from "../DeleteServer";
 import UndoNotice from "../undo/UndoNotice";
 
-export default async function SettingsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SettingsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ loader?: string }> }) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
   const { id } = await params;
@@ -192,6 +192,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
           picked={picked ?? ""}
           installed={installed?.loaderVersion}
           pack={server.kind === "modpack"}
+          saved={(await searchParams).loader === "saved"}
           t={t.settings.loaderVersion}
         />
       )}

@@ -1,11 +1,12 @@
 "use client";
 
-import { startTransition, useActionState, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useState, useTransition } from "react";
 import { Play, Trash2, Upload } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { WORLD_UPLOAD_DIR, isValidWorldName, worldNameFromFile, type WorldType } from "@/lib/worlds";
 import { formatMb } from "@/lib/disk";
-import { deleteWorldAction, importWorldAction, newWorldAction, switchWorldAction, type WorldError } from "./actions";
+import { deleteWorldAction, importWorldAction, newWorldAction, switchWorldAction, type WorldError, type WorldState } from "./actions";
+import { useServerJob } from "../JobProvider";
 
 type T = Messages["worlds"];
 type FileErrors = Messages["files"]["errors"];
@@ -29,12 +30,13 @@ function WorldButton({
   icon: React.ReactNode;
   className: string;
   question: string;
-  run: () => Promise<{ error?: WorldError }>;
+  run: () => Promise<WorldState>;
   t: T;
   files: FileErrors;
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<WorldError | null>(null);
+  const { watch } = useServerJob();
   return (
     <>
       <button
@@ -47,6 +49,7 @@ function WorldButton({
           start(async () => {
             const result = await run();
             if (result?.error) setError(result.error);
+            if (result?.started) watch();
           });
         }}
       >
@@ -96,6 +99,10 @@ export function NewWorldForm({
   files,
 }: Props & { initialName: string; types: readonly WorldType[]; versions: string[]; version: string; latest: string }) {
   const [state, action, pending] = useActionState(newWorldAction.bind(null, id), {});
+  const { watch } = useServerJob();
+  useEffect(() => {
+    if (state.started) watch();
+  }, [state, watch]);
   const v = state.values ?? {};
   return (
     <form

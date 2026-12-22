@@ -10,14 +10,14 @@ import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { applyToHost, onHost } from "@/lib/servers";
-import { planById } from "@/lib/plans";
+import { startJob, wantsBackup } from "@/lib/serverJob";
 import { offeredVersions } from "@/lib/addonVersions";
 import { isModLoader } from "@/lib/modpacks";
 import { RESET_KINDS, resetRemovals } from "@/lib/serverReset";
 import { nextWorldName, randomSeed } from "@/lib/worlds";
 
-export type ResetError = "notOnHost" | "version" | "backupFailed" | "failed";
-export type ResetState = { error?: ResetError };
+export type ResetError = "notOnHost" | "version" | "failed";
+export type ResetState = { started?: boolean; error?: ResetError };
 
 const resetSchema = z.object({
   kind: z.enum(RESET_KINDS),
@@ -29,8 +29,9 @@ const resetSchema = z.object({
 /**
  * "Resetuj serwer": wipes the server's files (mods, plugins, configs and,
  * unless kept, its worlds) and sets it up again as Paper or a mod loader on
- * the picked version. Paid plans get a backup first, and the reset stops if
- * that backup fails. "Cofnij zmianę" is cleared: there is nothing left to undo to.
+ * the picked version. Paid plans always get a backup first (this is the one
+ * change that deletes everything), and the reset stops if that backup fails. The
+ * work goes on after the answer (src/lib/serverJob.ts). "Cofnij zmianę" is cleared: there is nothing left to undo to.
  */
 export async function resetServerAction(id: string, _: ResetState, form: FormData): Promise<ResetState> {
   const session = await getSession();
@@ -44,16 +45,7 @@ export async function resetServerAction(id: string, _: ResetState, form: FormDat
   const versions = await offeredVersions(isModLoader(kind) ? kind : "vanilla");
   if (!versions.includes(version)) return { error: "version" };
 
-  if (planById(server.plan).backupsKept > 0) {
-    try {
-      await agent.createBackup(server.id);
-    } catch (err) {
-      console.error("pre-reset backup failed", server.id, err);
-      return { error: "backupFailed" };
-    }
-  }
-
-  try {
+  await startJob(server.id, "reset", { backup: wantsBackup(server, true), steps: ["files", "rebuild"] }, async (next) => {
     // Stopped first, so the game doesn't write its files back while they go.
     await agent.stopServer(server.id).catch(() => {});
     const kept = parsed.data.keepWorlds ? (await agent.listWorlds(server.id, "JAVA")).worlds.map((w) => w.name) : [];
@@ -85,12 +77,11 @@ export async function resetServerAction(id: string, _: ResetState, form: FormDat
         undoChange: Prisma.DbNull,
       },
     });
+    next("rebuild");
     await applyToHost(updated);
     await logServerEvent(server, "reset", `${kindText(server)} → ${kindText(updated)}${kept.length ? ` (zostały światy: ${kept.join(", ")})` : ""}`);
-  } catch (err) {
-    console.error("reset failed", server.id, err);
-    return { error: "failed" };
-  }
-  revalidatePath(`/dashboard/servers/${id}`);
-  redirect(`/dashboard/servers/${id}?reset=done`);
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return `/dashboard/servers/${id}?reset=done`;
+  });
+  return { started: true };
 }

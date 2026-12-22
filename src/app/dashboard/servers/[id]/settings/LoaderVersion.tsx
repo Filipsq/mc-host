@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { saveLoaderVersionAction } from "../../actions";
+import { useServerJob } from "../JobProvider";
 import type { Messages } from "@/i18n/messages";
 
 type Props = {
@@ -10,15 +11,17 @@ type Props = {
   builds: string[]; // newest first; empty when the loader's site didn't answer
   picked: string; // "" for the automatic one
   installed?: string; // what the server has installed now, when known
+  saved: boolean; // back from changing it
   pack: boolean; // a mod pack: the automatic build is the pack's own
   t: Messages["settings"]["loaderVersion"];
 };
 
 /** Picks the build of Fabric, Forge or NeoForge the server runs; the world and mods stay. */
-export default function LoaderVersion({ serverId, loader, builds, picked, installed, pack, t }: Props) {
+export default function LoaderVersion({ serverId, loader, builds, picked, installed, saved, pack, t }: Props) {
   const [pending, startTransition] = useTransition();
   const [build, setBuild] = useState(picked);
-  const [result, setResult] = useState<"done" | keyof Props["t"]["errors"]>();
+  const [result, setResult] = useState<"done" | keyof Props["t"]["errors"] | undefined>(saved ? "done" : undefined);
+  const { ask, watch } = useServerJob();
   const say = (text: string) => text.replaceAll("{loader}", loader).replaceAll("{version}", build || (pack ? t.autoPack : t.auto));
   // A pick that's no longer listed (or a list that didn't load) stays selectable.
   const options = picked && !builds.includes(picked) ? [picked, ...builds] : builds;
@@ -26,13 +29,15 @@ export default function LoaderVersion({ serverId, loader, builds, picked, instal
   return (
     <form
       className="card stack"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        if (!confirm(say(t.confirm))) return;
+        const go = await ask({ title: say(t.title), text: say(t.confirm), submit: t.save });
+        if (!go) return;
         setResult(undefined);
         startTransition(async () => {
-          const res = await saveLoaderVersionAction(serverId, build).catch(() => ({ error: "failed" as const }));
-          setResult(res.error ?? "done");
+          const res = await saveLoaderVersionAction(serverId, build, go.backup).catch(() => ({ error: "failed" as const }));
+          if (res.error) setResult(res.error);
+          else watch();
         });
       }}
     >

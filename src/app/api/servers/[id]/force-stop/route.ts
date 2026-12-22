@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/session";
 import { allows, getServerAccess } from "@/lib/access";
 import { adminWorking } from "@/lib/adminWork";
+import { jobBlocks } from "@/lib/serverJob";
 import { db } from "@/lib/db";
 import { forceStopServer } from "@/lib/agent";
 import { logServerEvent } from "@/lib/serverEvents";
@@ -17,6 +18,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const access = await getServerAccess(id, session.user.id);
   if (!access || !allows(access, "view")) return Response.json({ error: "notFound" }, { status: 404 });
   if (access.role !== "admin" && adminWorking(access.server)) return Response.json({ error: "adminWorking" }, { status: 409 });
+  if (jobBlocks(id)) return Response.json({ error: "changing" }, { status: 409 });
   const server = access.server;
   try {
     await forceStopServer(server.id);
