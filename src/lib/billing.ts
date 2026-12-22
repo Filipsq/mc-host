@@ -668,6 +668,12 @@ export async function markPayment(sessionId: string, status: "FAILED" | "EXPIRED
 
 // Checkouts made with Stripe test keys: no real money moved.
 export const TEST_PAYMENTS = { stripeSessionId: { startsWith: "cs_test_" } } satisfies Prisma.PaymentWhereInput;
+
+/**
+ * Everything but test payments. A bare `NOT: TEST_PAYMENTS` isn't enough: payments without a Stripe session (BLIK and
+ * transfers through CashBill, automatic renewals) have null there, and in SQL NOT of a null match drops the row.
+ */
+export const REAL_PAYMENTS = { OR: [{ stripeSessionId: null }, { NOT: TEST_PAYMENTS }] } satisfies Prisma.PaymentWhereInput;
 // What the admin may delete: test payments and ones that never went through.
 // Real paid (or still open) payments stay in the history for the accounts.
 export const REMOVABLE_PAYMENTS = {
