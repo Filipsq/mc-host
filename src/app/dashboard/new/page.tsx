@@ -14,6 +14,7 @@ import { isGameId } from "@/lib/games";
 import { DESCRIPTION_MAX, aiDailyLimit, aiEnabled } from "@/lib/ai";
 import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
 import { formatPrice } from "@/lib/plans";
+import { planFromLink } from "@/lib/startPack";
 import { isAdmin } from "@/lib/admin";
 import { CREATOR_DISCOUNT, FREE_STARTER_DAYS, suggestedCreatorCode } from "@/lib/creator";
 import { usableGift } from "@/lib/gifts";
@@ -29,7 +30,7 @@ import { paysafecardEnabled } from "@/lib/cashbill";
 // What a pack from a Modrinth link is guessed to need (Modrinth doesn't say): most big packs run on Standard.
 const MR_PACK_RAM_GB = 6;
 
-type Props = { searchParams: Promise<{ pack?: string; cf?: string; mr?: string; game?: string; opis?: string; ai?: string; prezent?: string; kod?: string; dla?: string }> };
+type Props = { searchParams: Promise<{ pack?: string; cf?: string; mr?: string; game?: string; opis?: string; ai?: string; prezent?: string; kod?: string; dla?: string; plan?: string }> };
 
 export default async function NewServerPage({ searchParams }: Props) {
   const session = await getSession();
@@ -38,7 +39,7 @@ export default async function NewServerPage({ searchParams }: Props) {
     const { opis } = await searchParams;
     redirect(opis ? `/login?opis=${encodeURIComponent(opis.slice(0, DESCRIPTION_MAX))}` : "/login");
   }
-  const [t, { locale, currency }, ownFreeCount, packArt, { pack, cf, mr, game, opis, ai, prezent, kod, dla }, admin, code, { freeStarters }] = await Promise.all([
+  const [t, { locale, currency }, ownFreeCount, packArt, { pack, cf, mr, game, opis, ai, prezent, kod, dla, plan }, admin, code, { freeStarters }] = await Promise.all([
     getMessages(),
     getPreferences(),
     // An admin's test servers don't use up their own free one.
@@ -56,6 +57,9 @@ export default async function NewServerPage({ searchParams }: Props) {
   // Came from "Załóż nowy serwer z prezentem": the gift's plan, paid with its code.
   const giftFound = prezent && !forUser ? await usableGift(prezent) : null;
   const gift = giftFound && "gift" in giftFound ? giftFound.gift : null;
+  // A paid plan picked in the price list on the home page (src/app/graj); the free one is what the form starts on anyway.
+  const linked = gift || forUser ? undefined : planFromLink(plan);
+  const chosenPlan = linked === "FREE" ? undefined : linked;
   const plans = planOptions(t, currency).map((p) =>
     p.id === "FREE" && hasFree ? { ...p, disabledNote: t.server.freeTaken } : p,
   );
@@ -71,6 +75,8 @@ export default async function NewServerPage({ searchParams }: Props) {
   const initialGame = chosen || cfPack || mrPack ? "modpack" : isGameId(game) ? game : undefined;
   const defaultPlan = gift
     ? gift.plan
+    : chosenPlan
+      ? chosenPlan
     : game === "valheim" || game === "hytale"
       ? OTHER_GAME_MIN_PLAN[game === "valheim" ? "VALHEIM" : "HYTALE"]
     : initialGame === "modpack"
@@ -114,6 +120,7 @@ export default async function NewServerPage({ searchParams }: Props) {
         legal={t.legal}
         plans={plans}
         defaultPlan={defaultPlan}
+        chosenPlan={chosenPlan}
         initialGame={initialGame}
         halloween={halloweenOn()}
         sale={blackFridayOn() && !forUser ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }) } : undefined}

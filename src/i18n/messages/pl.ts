@@ -783,6 +783,7 @@ const pl = {
       suspendedNote: "Serwer jest zawieszony, ale nadal możesz pobrać jego kopie.",
       unavailable: "Nie udało się wczytać kopii. Odśwież stronę za chwilę.",
       total: "Kopie zajmują razem {size}. Trzymamy je osobno, więc nie zabierają miejsca na pliki serwera ({limit} w planie).",
+      noSpace: "Nowe kopie chwilowo nie powstają, bo na maszynie kończy się miejsce. Administrator już o tym wie. Ważną kopię pobierz na swój komputer.",
       diskLink: "Zobacz, co zajmuje miejsce na serwerze",
       delete: "Usuń",
       deleteConfirm: "Usunąć kopię z {date}? Tego nie da się cofnąć.",
@@ -2348,6 +2349,14 @@ const pl = {
     },
   },
   admin: {
+    alerts: {
+      down: { title: "Maszyna {node} nie odpowiada", text: "Brak odpowiedzi od {minutes} min. Serwery graczy na niej mogą nie działać. Sprawdź ją u dostawcy albo przez SSH." },
+      up: { title: "Maszyna {node} znów działa", text: "Odpowiada po {minutes} min przerwy." },
+      disk: { title: "Kończy się dysk na {node}", text: "Zostało {free} GB z {total} GB ({percent}%). Poniżej 10% przestają powstawać kopie zapasowe." },
+      backup: { title: "Pominięte kopie zapasowe na {node}", text: "Za mało miejsca na dysku. Liczba serwerów bez nowej kopii: {n}. Zwolnij miejsce albo przenieś część serwerów." },
+      button: "Panel admina",
+      footer: "Wysyłamy to do adminów {brand}. Jeśli problem trwa, przypomnimy za dobę.",
+    },
     title: "Panel admina",
     nav: { overview: "Przegląd", servers: "Serwery", users: "Użytkownicy", payments: "Płatności", support: "Czat", chat: "Czat graczy", announcement: "Ogłoszenie", reviews: "Opinie", hytale: "Hytale" },
     history: {

@@ -212,6 +212,7 @@ export type HostStats = {
     memoryAvailableMb: number;
     diskTotalMb: number;
     diskFreeMb: number;
+    backupsSkipped?: number; // servers whose backups don't fit on the disk; missing from an older agent
   };
   servers: ServerStats[];
   unreachable: string[]; // extra machines that didn't answer; their servers' states are unknown
@@ -460,8 +461,8 @@ export async function openLogStream(id: string, signal: AbortSignal) {
 
 export type Backup = { name: string; size: number; createdAt: string };
 
-/** The server's backups, newest first, and how many its plan keeps. */
-export async function listBackups(id: string): Promise<{ keep: number; backups: Backup[] }> {
+/** The server's backups, newest first, how many its plan keeps, and whether new ones are skipped because the machine's disk is nearly full. */
+export async function listBackups(id: string): Promise<{ keep: number; backups: Backup[]; noSpace?: boolean }> {
   const res = await agentFetch(`/servers/${id}/backups`, { timeoutMs: 5_000 });
   return res.json();
 }

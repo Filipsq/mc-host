@@ -248,6 +248,7 @@ type agent struct {
 	terrariaUp sync.Map // Terraria server id -> time.Time it was last seen still loading (see idle.go)
 	autostops  sync.Map // server id -> autostopExit, whether its last nonzero exit was going to sleep
 	readyLogs  sync.Map // server id -> readyCheck, whether this run's log has reached "Done (" (see ready.go)
+	noBackup   sync.Map // server id -> true while its backups are skipped for lack of disk space (see backup.go)
 	repairs    sync.Map // server id -> *repairState, starts after crashes (see autorepair.go)
 
 	repairStart func(context.Context, string) error // tests: what auto-repair calls instead of startServer
@@ -1392,6 +1393,7 @@ func (a *agent) remove(w http.ResponseWriter, r *http.Request) {
 	a.dropNext(id)
 	a.dropMonths(id)
 	a.diskUsage.Delete(id)
+	a.noBackup.Delete(id)
 	if err := a.setDiskLimits(map[string]int64{id: 0}, false); err != nil {
 		log.Printf("disk limit %s: %v", id, err)
 	}

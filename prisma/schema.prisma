@@ -696,6 +696,15 @@ model Review {
   @@index([shown, createdAt])
 }
 
+// A problem with a game machine the admins were told about, or soon will be, until
+// it's over (src/lib/adminAlerts.ts).
+model AdminAlert {
+  key        String    @id // "<down|disk|backup>:<machine>"
+  since      DateTime
+  // When the admins were last told; null while it may still be a short hiccup.
+  notifiedAt DateTime?
+}
+
 // Someone was turned away because there was no room (or a machine didn't answer),
 // counted on the admin overview (src/lib/refusals.ts).
 model Refusal {

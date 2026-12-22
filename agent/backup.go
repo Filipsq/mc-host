@@ -112,6 +112,9 @@ func (a *agent) backup(ctx context.Context, id string) (backupInfo, error) {
 		return backupInfo{}, err
 	}
 	if err := a.makeBackupRoom(id, keep); err != nil {
+		if errors.Is(err, errBackupNoSpace) {
+			a.noBackup.Store(id, true)
+		}
 		return backupInfo{}, err
 	}
 	if info.State.Status == "running" {
@@ -133,6 +136,7 @@ func (a *agent) backup(ctx context.Context, id string) (backupInfo, error) {
 	if err != nil {
 		return backupInfo{}, err
 	}
+	a.noBackup.Delete(id)
 	a.pruneBackups(id, keep)
 	return backupInfo{Name: file, Size: fi.Size(), CreatedAt: created}, nil
 }
@@ -235,6 +239,12 @@ func (a *agent) makeBackupRoom(id string, keep int) error {
 		return errBackupNoSpace
 	}
 	return nil
+}
+
+// skippedBackups is how many servers miss their backups because the disk is nearly full.
+func (a *agent) skippedBackups() (n int) {
+	a.noBackup.Range(func(_, _ any) bool { n++; return true })
+	return n
 }
 
 // pruneBackups deletes all but the newest keep backups, then the oldest of
@@ -355,6 +365,7 @@ func (a *agent) backupDue(ctx context.Context) error {
 	for _, c := range list {
 		id := c.Labels["mchost.server"]
 		if n, _ := strconv.Atoi(c.Labels["mchost.backups"]); n <= 0 || !validID.MatchString(id) || a.hasMarker(id, "suspended") {
+			a.noBackup.Delete(id) // it has no backups to miss any more
 			continue
 		}
 		backups, err := a.listBackups(id)
@@ -417,7 +428,8 @@ func (a *agent) backupsList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"keep": keep, "backups": list})
+	_, skipped := a.noBackup.Load(id)
+	writeJSON(w, http.StatusOK, map[string]any{"keep": keep, "backups": list, "noSpace": skipped})
 }
 
 func (a *agent) backupsCreate(w http.ResponseWriter, r *http.Request) {

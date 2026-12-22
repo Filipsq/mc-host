@@ -35,6 +35,7 @@ import { CHRISTMAS_CODE, CHRISTMAS_DISCOUNT, isChristmasCode } from "./christmas
 import { BLACK_FRIDAY_CODE, blackFridayOn, withBlackFridayDiscount } from "./blackFriday";
 import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffer";
 import { RENEW_CODE_DISCOUNT, isRenewCodeFor, issueRenewCode, normalizeRenewCode, renewCodeDiscount } from "./renewCode";
+import { checkMachines } from "./adminAlerts";
 import { startQueued } from "./startQueue";
 import { xboxAllowed, xboxPaid, xboxUntilAfter } from "./xbox";
 import { autoPaymentHelp } from "./paymentHelp";
@@ -718,6 +719,9 @@ export async function runBillingJob(now = new Date()) {
   const result = { renewed: 0, xboxStopped: 0, adBoostsEnded: 0, domainsStopped: 0, suspended: 0, reminded: 0, warned: 0, deleted: 0, idleWarned: 0, idleDeleted: 0, comeback: 0, startOffers: 0, abandoned: 0, provisioned: 0, leftovers: 0, queueStarted: 0, botHandedOver: 0, paymentHelp: 0 };
   const onHost: ServerStatus[] = ["RUNNING", "STOPPED", "PROVISIONING"];
 
+  // A machine that stopped answering or runs out of disk: the admins get a notification.
+  await checkMachines(now).catch((err) => console.error("machines not checked", err));
+
   // Free servers waiting for room: start those that fit now.
   result.queueStarted = await startQueued(now).catch((err) => {
     console.error("queued starts failed", err);
@@ -771,10 +775,21 @@ export async function runBillingJob(now = new Date()) {
     where: { plan: { not: "FREE" }, paidUntil: { lt: now }, status: { in: onHost } },
     include: OWNER,
   });
+  // A machine that doesn't answer must not hold up everyone else's reminders and
+  // renewals below: its servers wait for the next run, five minutes later.
+  const silent = new Set<string>();
   for (const s of expired) {
-    await agent.stopServer(s.id, "suspended").catch((err) => {
-      if (!(err instanceof agent.AgentError && err.status === 404)) throw err;
-    });
+    if (silent.has(s.node)) continue;
+    try {
+      await agent.stopServer(s.id, "suspended");
+    } catch (err) {
+      // 404: it has no container, so there is nothing to stop.
+      if (!(err instanceof agent.AgentError && err.status === 404)) {
+        console.error("expired server not stopped", s.id, s.node, err);
+        if (err instanceof agent.AgentError && err.status === 503) silent.add(s.node);
+        continue;
+      }
+    }
     // Unless it was renewed meanwhile, or another run got here first.
     const { count } = await db.server.updateMany({
       where: { id: s.id, paidUntil: { lt: now }, status: { in: onHost } },

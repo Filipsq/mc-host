@@ -37,6 +37,7 @@ export default async function BackupsSection({ server }: { server: Pick<Server, 
               {format(t.backups.intro, { n: keep })}
               {live === "suspended" && ` ${t.backups.suspendedNote}`}
             </p>
+            {backups.noSpace && live !== "suspended" && <p className="notice warn">{t.backups.noSpace}</p>}
             {backups.backups.length > 0 && (
               <p className="muted small">
                 {format(t.backups.total, {
