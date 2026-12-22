@@ -771,10 +771,21 @@ export async function runBillingJob(now = new Date()) {
     where: { plan: { not: "FREE" }, paidUntil: { lt: now }, status: { in: onHost } },
     include: OWNER,
   });
+  // A machine that doesn't answer must not hold up everyone else's reminders and
+  // renewals below: its servers wait for the next run, five minutes later.
+  const silent = new Set<string>();
   for (const s of expired) {
-    await agent.stopServer(s.id, "suspended").catch((err) => {
-      if (!(err instanceof agent.AgentError && err.status === 404)) throw err;
-    });
+    if (silent.has(s.node)) continue;
+    try {
+      await agent.stopServer(s.id, "suspended");
+    } catch (err) {
+      // 404: it has no container, so there is nothing to stop.
+      if (!(err instanceof agent.AgentError && err.status === 404)) {
+        console.error("expired server not stopped", s.id, s.node, err);
+        if (err instanceof agent.AgentError && err.status === 503) silent.add(s.node);
+        continue;
+      }
+    }
     // Unless it was renewed meanwhile, or another run got here first.
     const { count } = await db.server.updateMany({
       where: { id: s.id, paidUntil: { lt: now }, status: { in: onHost } },
