@@ -232,6 +232,8 @@ func writeFileError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	case errors.Is(err, errBusy):
 		writeError(w, http.StatusConflict, "busy")
+	case errors.Is(err, errPartOffset):
+		writeError(w, http.StatusConflict, "offset")
 	case errors.Is(err, errWorldActive):
 		writeError(w, http.StatusConflict, "active")
 	case errors.Is(err, errNoWorld):

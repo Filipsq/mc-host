@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/session";
 import { logServerEvent } from "@/lib/serverEvents";
-import { openFile, writeFile } from "@/lib/agent";
+import { AgentError, openFile, writeFile, writeFilePart } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { fileError, canChangeFiles } from "@/lib/files";
 import { fromSnbt, NbtError, packNbt, type NbtPacking } from "@/lib/nbt";
@@ -48,15 +48,32 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (!found || !req.body) return Response.json({ error: "notFound" }, { status: 404 });
   if (!canChangeFiles(found.server)) return Response.json({ error: "readOnly" }, { status: 403 });
   const length = Number(req.headers.get("content-length") ?? NaN);
-  const nbt = new URL(req.url).searchParams.get("nbt");
+  const query = new URL(req.url).searchParams;
+  const nbt = query.get("nbt");
   if (nbt) return saveNbt(found.server.id, found.path, req, nbt);
+  const total = Number(query.get("total") ?? NaN);
+  const offset = Number(query.get("offset") ?? NaN);
+  const isPart = query.has("total");
   try {
-    await writeFile(found.server.id, found.path, req.body, Number.isFinite(length) ? length : undefined);
+    if (isPart) {
+      if (![total, offset, length].every((n) => Number.isSafeInteger(n) && n >= 0)) return Response.json({ error: "failed" }, { status: 400 });
+      await writeFilePart(found.server.id, found.path, { offset, total, length }, req.body);
+      // Only the last part makes the file.
+      if (offset + length < total) return Response.json({ ok: true });
+    } else {
+      await writeFile(found.server.id, found.path, req.body, Number.isFinite(length) ? length : undefined);
+    }
     // One line per folder per 10 minutes, so uploading 100 files isn't 100 lines.
     const folder = found.path.includes("/") ? found.path.slice(0, found.path.lastIndexOf("/")) : ".";
     await logServerEvent(found.server, "fileEdit", found.path, { ref: `${folder}@${Math.floor(Date.now() / 600_000)}` });
     return Response.json({ ok: true });
   } catch (err) {
+    if (isPart && err instanceof AgentError) {
+      // The earlier parts are gone: the browser sends the file again from the start.
+      if (err.status === 409 && err.message === "offset") return Response.json({ error: "offset" }, { status: 409 });
+      // A machine whose agent predates parts: the browser sends the file whole, as before.
+      if (err.status === 405 || (err.status === 404 && err.message === "Not Found")) return Response.json({ error: "oldAgent" }, { status: 501 });
+    }
     return Response.json({ error: fileError(err) }, { status: 400 });
   }
 }
