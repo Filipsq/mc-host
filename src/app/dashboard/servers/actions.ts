@@ -64,8 +64,9 @@ import {
 import { activeLevel, nextWorldName, randomSeed } from "@/lib/worlds";
 import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBoostAfterWatch } from "@/lib/adReward";
 import { undoSnapshot } from "@/lib/undoChange";
-import { CURATED_PACKS, MODPACK_MIN_PLAN, MOD_LOADERS, forgeLoader, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
+import { CURATED_PACKS, LOADER_NAMES, MODPACK_MIN_PLAN, MOD_LOADERS, forgeLoader, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
 import { fitAddonsToVersion, offeredLoaderVersions, offeredVersions } from "@/lib/addonVersions";
+import { loaderBuilds, loaderPin, pickableLoader, pinnedLoader } from "@/lib/loaderVersions";
 import { canChangeFiles } from "@/lib/files";
 import { GAME_IDS, gameById } from "@/lib/games";
 import { canHubLink, hubLinkKeys } from "@/lib/hubLink";
@@ -875,6 +876,33 @@ export async function reinstallLoaderAction(id: string): Promise<{ error?: Serve
   await agent.reinstallLoader(server.id);
   await logServerEvent(server, "settings", `${forgeLoader(server) === "neoforge" ? "NeoForge" : "Forge"} od nowa`);
   return startAndLog(id, "start");
+}
+
+/**
+ * Puts the server on another build of its mod loader ("" for the automatic one),
+ * keeping its Minecraft version, world and mods. A running server restarts with
+ * it; paid plans get a backup first.
+ */
+export async function saveLoaderVersionAction(id: string, build: string): Promise<{ error?: keyof Messages["settings"]["loaderVersion"]["errors"] }> {
+  const server = await serverOrThrow(id, "settings");
+  const loader = pickableLoader(server);
+  if (!loader || typeof build !== "string") return { error: "failed" };
+  const before = pinnedLoader(server) ?? "";
+  if (build === before) return {};
+  if (build && !(await loaderBuilds(server)).includes(build)) return { error: "notOffered" };
+  const updated = await db.server.update({ where: { id: server.id }, data: { loaderVersion: build ? loaderPin(server, build) : null } });
+  await logServerEvent(server, "settings", `${LOADER_NAMES[loader]}: ${change(before || "automatycznie", build || "automatycznie")}`);
+  try {
+    if (onHost(server) && planById(server.plan).backupsKept > 0) {
+      await agent.createBackup(server.id).catch((err) => console.error("pre-loader-change backup failed", server.id, err));
+    }
+    await applyToHost(updated);
+  } catch (err) {
+    console.error("apply loader version failed", server.id, err);
+    return { error: "applyFailed" };
+  }
+  revalidatePath(`/dashboard/servers/${id}`, "layout");
+  return {};
 }
 
 /** Gives up a free server's place in the line for room to start. */

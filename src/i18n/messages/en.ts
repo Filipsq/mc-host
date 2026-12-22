@@ -925,6 +925,25 @@ const en: Messages = {
     },
   },
   settings: {
+    loaderVersion: {
+      title: "{loader} version",
+      auto: "Automatic (recommended)",
+      autoPack: "Same as in the pack",
+      installed: "Installed now: {version}",
+      hint: "Change it when a mod needs another {loader} version. The Minecraft version, world and mods stay. Players should have the same {loader} version.",
+      hintPack: "Change it only when a mod you added needs another {loader} version, since the pack was tested on its own. The world and mods stay. Players should have the same {loader} version.",
+      packDecides: "The Fabric, Forge or NeoForge version comes from the pack too.",
+      noList: "We couldn't load the list of {loader} versions. Refresh the page in a moment.",
+      confirm: "Change {loader} to: {version}? A running server restarts, and the install takes 1–3 minutes. On paid plans we make a backup first.",
+      save: "Change version",
+      saving: "Changing…",
+      done: "Saved. The new version installs when the server starts; a running server is already restarting.",
+      errors: {
+        notOffered: "This {loader} version isn't on the list for this Minecraft. Refresh the page and pick again.",
+        applyFailed: "The version is saved, but the server couldn't be rebuilt. Try saving the settings in a moment.",
+        failed: "That didn't work. Try again in a moment.",
+      },
+    },
     reinstallLoader: {
       title: "Forge repair",
       text: "Server won't start with \"Missing required library\" or \"Could not find or load main class\"? We'll install {loader} anew and start the server. The world, mods and settings stay.",

@@ -8,12 +8,15 @@ import { canHubLink } from "@/lib/hubLink";
 import { bedrockHost } from "@/lib/servers";
 import { maxPlayersFor, serverPlayerLimit, viewDistanceDefault, viewDistanceMax } from "@/lib/settings";
 import { planById } from "@/lib/plans";
-import { forgeLoader, isModLoader } from "@/lib/modpacks";
+import { LOADER_NAMES, forgeLoader, isModLoader } from "@/lib/modpacks";
+import { loaderBuilds, pickableLoader, pinnedLoader } from "@/lib/loaderVersions";
+import { detectVersions } from "@/lib/playerMods";
 import { kindLabel, shownVersion } from "@/lib/serverType";
 import { latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
 import { format } from "@/i18n/messages";
 import { isWorldDifficulty, isWorldSize } from "@/lib/terraria";
 import IconForm from "./IconForm";
+import LoaderVersion from "./LoaderVersion";
 import ReinstallLoader from "./ReinstallLoader";
 import NameForm from "./NameForm";
 import SettingsForm from "./SettingsForm";
@@ -93,6 +96,15 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
   const versions = offered.includes(server.version) ? offered : [server.version, ...offered];
   // The number "Najnowsza" stands for right now, so the owner sees which version it is.
   const latest = versions.includes("LATEST") ? await latestVersionNumber(server.kind) : undefined;
+  const loader = pickableLoader(server);
+  const picked = pinnedLoader(server);
+  const [builds, installed] = loader
+    ? await Promise.all([
+        loaderBuilds(server),
+        // What the automatic one came down to. Only a line of text: it never holds the page up for long.
+        picked ? null : Promise.race([detectVersions(server).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))]),
+      ])
+    : [[], null];
   // Game modes and mod packs decide the version themselves.
   const versionNote =
     server.kind === "modpack"
@@ -100,7 +112,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
           mc: server.version,
           title: server.modpackTitle ?? server.modpack ?? "",
           version: server.modpackVersion ?? "",
-        })
+        }) + (loader ? "" : ` ${t.settings.loaderVersion.packDecides}`)
       : server.kind === "skyblock" || server.kind === "oneblock"
         ? format(t.settings.versionGameMode, { kind: t.server.kinds[server.kind] })
         : undefined;
@@ -172,6 +184,17 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
         }}
         t={t.settings}
       />
+      {loader && (
+        <LoaderVersion
+          serverId={server.id}
+          loader={LOADER_NAMES[loader]}
+          builds={builds}
+          picked={picked ?? ""}
+          installed={installed?.loaderVersion}
+          pack={server.kind === "modpack"}
+          t={t.settings.loaderVersion}
+        />
+      )}
       {server.edition === "JAVA" && <IconForm serverId={server.id} t={t.settings} />}
       {access.role !== "friend" && (
         <NameForm

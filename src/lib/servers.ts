@@ -28,6 +28,7 @@ import { MAIN_NODE, nodeById, nodes, routerAddress } from "./nodes";
 import { addonType, canCrossplay, canRunNonPremium, ourLoginRuns, pinsFor, sitePlugin, withNeededPlugins } from "./plugins";
 import { isPreYearVersion, maxPlayersFor, viewDistanceMax } from "./settings";
 import { isModLoader } from "./modpacks";
+import { pinnedLoader } from "./loaderVersions";
 import { xboxOn } from "./xbox";
 import { hubLinkSpec } from "./hubLink";
 import { motdForMinecraft } from "./motd";
@@ -363,6 +364,8 @@ export function agentSpec(server: Server): CreateServerSpec {
     modpackVersion: server.modpackVersionId ?? undefined,
     // Picks a non-premium pack's login mod (agent/login.go loginScript).
     modpackLoader: server.kind === "modpack" ? (server.modpackLoader ?? undefined) : undefined,
+    // The loader's build the owner picked for this version in Settings.
+    loaderVersion: pinnedLoader(server),
     // A CurseForge pack's mods that come from its own server pack (agent/serverpack.go).
     modpackServerPack:
       server.kind === "modpack" && server.modpackSource === "curseforge" && server.modpackServerPack ? server.modpackServerPack : undefined,

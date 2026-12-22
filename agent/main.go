@@ -88,6 +88,8 @@ var (
 	kinds = map[string]bool{"vanilla": true, "skyblock": true, "skymap": true, "halloween": true, "minigames": true, "oneblock": true, "modpack": true, "fabric": true, "forge": true, "neoforge": true}
 	// The image's TYPE for each mod loader.
 	loaderTypes = map[string]string{"fabric": "FABRIC", "forge": "FORGE", "neoforge": "NEOFORGE"}
+	// Where the image takes the loader's build from.
+	loaderVersionEnv = map[string]string{"fabric": "FABRIC_LOADER_VERSION", "forge": "FORGE_VERSION", "neoforge": "NEOFORGE_VERSION"}
 	// The plugins (from Modrinth) each game mode needs on Paper.
 	gameModePlugins = map[string]string{"skyblock": "bentobox,bskyblock", "oneblock": "bentobox,aoneblock"}
 	// Kinds that run on Paper, so they take plugins (AuthMe among them, for non-premium).
@@ -514,6 +516,9 @@ type createRequest struct {
 	ModpackVersion string `json:"modpackVersion"`
 	// The pack's mod loader (fabric, forge, neoforge or quilt), so a non-premium pack gets the right login mod.
 	ModpackLoader string `json:"modpackLoader"`
+	// The build of Fabric, Forge or NeoForge the owner picked, for a mod loader
+	// server or a CurseForge pack; the image's own choice if empty.
+	LoaderVersion string `json:"loaderVersion"`
 	// A CurseForge pack's official server pack (its file ID) and the mods the image
 	// may not download, which the agent takes from it (serverpack.go).
 	ModpackServerPack string   `json:"modpackServerPack"`
@@ -538,8 +543,10 @@ type createRequest struct {
 
 var (
 	validVersion = regexp.MustCompile(`^(LATEST|\d+\.\d+(\.\d+)?)$`)
-	validPlayer  = regexp.MustCompile(`^[\p{L}\p{N} _-]{1,32}$`)
-	validSeed    = regexp.MustCompile(`^[\p{L}\p{N} _-]{0,32}$`)
+	// "21.1.77", "21.11.0-beta", "0.16.9" (src/lib/loaderVersions.ts BUILD)
+	validLoaderVersion = regexp.MustCompile(`^\d+(\.\d+){1,4}(-beta)?$`)
+	validPlayer        = regexp.MustCompile(`^[\p{L}\p{N} _-]{1,32}$`)
+	validSeed          = regexp.MustCompile(`^[\p{L}\p{N} _-]{0,32}$`)
 	// server.properties names for each world type, which every version since 1.16 understands.
 	javaLevelTypes    = map[string]string{"normal": "default", "flat": "flat", "large_biomes": "largebiomes", "amplified": "amplified"}
 	bedrockLevelTypes = map[string]string{"normal": "DEFAULT", "flat": "FLAT"}
@@ -657,6 +664,8 @@ func (req *createRequest) validate() error {
 		return errors.New("our login addon needs Paper, or a mod loader (or a pack on one) on a version its login mod runs on; send ownLogin otherwise")
 	case req.ModpackLoader != "" && req.Kind != "modpack":
 		return errors.New("modpackLoader is for a modpack server")
+	case req.LoaderVersion != "" && (!validLoaderVersion.MatchString(req.LoaderVersion) || (loaderTypes[req.Kind] == "" && !(req.Kind == "modpack" && req.curseforge()))):
+		return errors.New("loaderVersion must be a build number, for a mod loader server or a CurseForge pack")
 	case req.Crossplay && (req.Edition != "JAVA" || !paperKinds[req.Kind]):
 		return errors.New("only Java servers on Paper can run crossplay")
 	case req.HubLink != nil && (req.Edition != "JAVA" || !paperKinds[req.Kind]):
@@ -1055,6 +1064,9 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 					env = append(env, "CF_FILE_ID="+req.ModpackVersion)
 					env = append(env, serverPackEnv(&req)...)
 				}
+				if req.LoaderVersion != "" {
+					env = append(env, "CF_MOD_LOADER_VERSION="+req.LoaderVersion)
+				}
 				if a.cfKey != "" {
 					env = append(env, "CF_API_KEY="+a.cfKey)
 				}
@@ -1073,6 +1085,9 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 		case "fabric", "forge", "neoforge":
 			// The image installs the loader for the version; pluginEnv adds the mods.
 			env = append(env, "TYPE="+loaderTypes[req.Kind], "VERSION="+req.Version)
+			if req.LoaderVersion != "" {
+				env = append(env, loaderVersionEnv[req.Kind]+"="+req.LoaderVersion)
+			}
 			if a.cfKey != "" && slices.ContainsFunc(req.Plugins, func(p string) bool { return strings.HasPrefix(p, "cf:") }) {
 				env = append(env, "CF_API_KEY="+a.cfKey) // for the CurseForge mods
 			}
