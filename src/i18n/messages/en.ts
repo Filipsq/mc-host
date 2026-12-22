@@ -784,6 +784,7 @@ const en: Messages = {
       suspendedNote: "The server is suspended, but you can still download its backups.",
       unavailable: "Couldn't load backups. Refresh the page in a moment.",
       total: "Backups take {size} in total. We keep them apart, so they don't take space from the server's files ({limit} in your plan).",
+      noSpace: "New backups aren't being made for now, because the machine is running out of space. The administrator already knows. Download any backup that matters to your computer.",
       diskLink: "See what takes space on the server",
       delete: "Delete",
       deleteConfirm: "Delete the backup from {date}? This can't be undone.",
@@ -2348,6 +2349,14 @@ const en: Messages = {
     },
   },
   admin: {
+    alerts: {
+      down: { title: "Machine {node} isn't answering", text: "No answer for {minutes} min. Players' servers on it may be down. Check it at the provider or over SSH." },
+      up: { title: "Machine {node} is back", text: "It answers again after {minutes} min." },
+      disk: { title: "{node} is running out of disk", text: "{free} GB of {total} GB left ({percent}%). Below 10% backups are no longer made." },
+      backup: { title: "Backups skipped on {node}", text: "Not enough disk space. Servers without a new backup: {n}. Free some space or move some servers." },
+      button: "Admin panel",
+      footer: "Sent to the admins of {brand}. If the problem goes on, we'll remind you in a day.",
+    },
     title: "Admin panel",
     nav: { overview: "Overview", servers: "Servers", users: "Users", payments: "Payments", support: "Chat", chat: "Players' chat", announcement: "Announcement", reviews: "Reviews", hytale: "Hytale" },
     history: {

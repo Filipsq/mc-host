@@ -673,3 +673,21 @@ func TestJVMOptsJava8(t *testing.T) {
 		t.Errorf("java21: %s", got)
 	}
 }
+
+// A server whose backup doesn't fit counts in /host until its server is no longer due any.
+func TestSkippedBackups(t *testing.T) {
+	a := &agent{}
+	if n := a.hostStats().BackupsSkipped; n != 0 {
+		t.Fatalf("none skipped yet: %d", n)
+	}
+	a.noBackup.Store("a", true)
+	a.noBackup.Store("b", true)
+	a.noBackup.Store("a", true) // skipped again half an hour later
+	if n := a.hostStats().BackupsSkipped; n != 2 {
+		t.Fatalf("want 2 servers, got %d", n)
+	}
+	a.noBackup.Delete("a")
+	if n := a.hostStats().BackupsSkipped; n != 1 {
+		t.Fatalf("want 1 server after a backup, got %d", n)
+	}
+}
