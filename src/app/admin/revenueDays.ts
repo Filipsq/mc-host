@@ -24,7 +24,7 @@ export type RevenuePayment = Pick<
 export type RevenueItem = { id: string; time: string; userId: string; email: string; server: { id: string; name: string } | null; what: string; amount: string; renewal: boolean };
 
 /** One day of the chart, newest last. `pln` (grosze, other currencies at the NBP rate) sets the bar's height. */
-export type RevenueDay = { key: string; label: string; short: string; today: boolean; pln: number; total: string; items: RevenueItem[] };
+export type RevenueDay = { key: string; label: string; short: string; date: string; today: boolean; pln: number; total: string; items: RevenueItem[] };
 
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" });
 
@@ -63,6 +63,7 @@ export function revenueDays(payments: RevenuePayment[], now: Date, rates: Rates 
   const todayKey = dayKey.format(now);
   const labelDay = new Intl.DateTimeFormat(f.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const shortDay = new Intl.DateTimeFormat(f.locale, { weekday: "short", timeZone: "UTC" });
+  const dateDay = new Intl.DateTimeFormat(f.locale, { day: "numeric", month: "numeric", timeZone: "UTC" });
   const byDay = new Map<string, RevenuePayment[]>();
   for (const p of payments) {
     if (!p.paidAt) continue;
@@ -78,6 +79,7 @@ export function revenueDays(payments: RevenuePayment[], now: Date, rates: Rates 
       key,
       label: labelDay.format(noon),
       short: shortDay.format(noon),
+      date: dateDay.format(noon),
       today: back === 0,
       pln: list.reduce((sum, p) => sum + (toPln(p.amount, p.currency, rates) ?? 0), 0),
       total: f.totals(list) || f.money(0, "PLN"),
