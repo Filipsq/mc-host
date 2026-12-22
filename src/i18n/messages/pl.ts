@@ -2379,6 +2379,7 @@ const pl = {
     },
     title: "Panel admina",
     nav: { overview: "Przegląd", servers: "Serwery", users: "Użytkownicy", payments: "Płatności", support: "Czat", chat: "Czat graczy", announcement: "Ogłoszenie", reviews: "Opinie", hytale: "Hytale" },
+    quickSearch: { placeholder: "Szukaj klienta lub serwera", results: "Wyniki dla „{q}”", none: "Nic nie znaleziono. Wpisz kawałek e-maila, nazwy albo adresu serwera." },
     history: {
       title: "Historia",
       empty: "Brak zapisanych zmian. Historia zbiera się od tej aktualizacji, płatności widać od początku.",
@@ -2568,6 +2569,13 @@ const pl = {
     },
     overview: {
       checking: "Sprawdzam maszyny…",
+      left: "Zostaje po kosztach",
+      leftHint: "30 dni bez VAT, maszyny {costs}",
+      leftNoCosts: "Wpisz ceny maszyn w Kosztach na dole.",
+      playing: "Grają teraz",
+      playingOn: "na {n} włączonych serwerach",
+      machinesSummary: "działa {n} · RAM {ram}% · dysk {disk}% · procesor {cpu}%",
+      machinesDown: "nie odpowiada: {n} ·",
       loading: "Wczytuję…",
       machines: "Maszyny",
       total: "Razem",
@@ -2666,6 +2674,7 @@ const pl = {
     aiOff: "Wyłączone (brak klucza API)",
     aiCost: "Szacunkowy koszt: {usd}. Limit zmienisz w deploy/.env (AI_MONTHLY_LIMIT).",
     activity: {
+      noRefusals: "Nikomu nie zabrakło miejsca w ostatnich 30 dniach.",
       title: "Ostatnie dni",
       traffic: "Ruch",
       refusals: "Odmowy",

@@ -20,6 +20,7 @@ import { aiEnabled, aiUsageThisMonth } from "@/lib/ai";
 import RebuildBedrock from "./RebuildBedrock";
 import RevenueChart from "./RevenueChart";
 import PaymentTable from "./PaymentTable";
+import RememberFold from "./RememberFold";
 import { revenueDays, revenueSince } from "./revenueDays";
 import AutoRefresh from "@/components/AutoRefresh";
 import { RestartAllCrashed, RestartCrashed, RestartCrashedProvider } from "./RestartCrashed";
@@ -68,92 +69,67 @@ export default async function AdminOverview() {
     <div className="overview">
       {/* Machine numbers stay current without loading the server much. */}
       <AutoRefresh everyMs={2 * 60_000} />
-      <Suspense fallback={<Loading text={o.checking} />}>
-        <Attention />
-      </Suspense>
-
       <Suspense fallback={<div className="kpis skeleton" />}>
         <Numbers />
       </Suspense>
 
-      <section className="stack">
-        <h2>{o.machines}</h2>
-        <Suspense fallback={<Loading text={o.checking} />}>
-          <Machines />
-        </Suspense>
-      </section>
+      <Suspense fallback={<Fold title={o.machines} extra={o.checking} />}>
+        <Machines />
+      </Suspense>
 
-      <section className="stack plain-folds">
-        <h2>{t.activity.title}</h2>
-        <Suspense fallback={<Loading text={o.loading} />}>
-          <Activity />
-        </Suspense>
-      </section>
+      <Suspense fallback={<Loading text={o.checking} />}>
+        <Attention />
+      </Suspense>
 
-      <Suspense fallback={<Fold title={t.signups} />}>
-        <Signups />
+      <Suspense fallback={<Loading text={o.loading} />}>
+        <Activity />
       </Suspense>
-      <Suspense fallback={<Fold title={t.costs.title} />}>
-        <Costs />
-      </Suspense>
-      <Suspense fallback={<Fold title={format(t.revenuePending, { n: "…" })} />}>
-        <Pending />
-      </Suspense>
-      <Suspense fallback={<Fold title={t.aiUsage} />}>
-        <AiUsage />
-      </Suspense>
-      <details className="fold">
-        <summary>{o.tools}</summary>
-        <div className="fold-body">
-          <RebuildBedrock t={t.bedrockRebuild} />
-        </div>
-      </details>
+
+      <div className="stack tight">
+        <Suspense fallback={<Fold title={t.signups} />}>
+          <Signups />
+        </Suspense>
+        <Suspense fallback={<Fold title={t.costs.title} />}>
+          <Costs />
+        </Suspense>
+        <Suspense fallback={<Fold title={format(t.revenuePending, { n: "…" })} />}>
+          <Pending />
+        </Suspense>
+        <Suspense fallback={<Fold title={t.aiUsage} />}>
+          <AiUsage />
+        </Suspense>
+        <Suspense fallback={null}>
+          <PlanEnds />
+        </Suspense>
+        <details className="fold">
+          <summary>{o.tools}</summary>
+          <div className="fold-body">
+            <RebuildBedrock t={t.bedrockRebuild} />
+          </div>
+        </details>
+      </div>
     </div>
   );
 }
 
-/** Crashed, over disk, stuck, ending and suspended servers in one short table; empty is a single green line. */
+/** What's broken and needs an admin: crashed, over the disk limit and stuck servers. Nothing is a single green line. */
 async function Attention() {
   const [{ all, t, f }, servers, stats] = await Promise.all([texts(), allServers(), machineStats()]);
+  if (!stats) return <p className="notice warn">{t.agentDown}</p>;
   const live = liveStates(servers, stats);
-  const at = now().getTime();
   const crashed = servers.filter((s) => live[s.id].state === "crashed");
   const overDisk = servers.filter((s) => (live[s.id].diskMb ?? 0) > diskLimitMb(s));
-  const stuck = servers.filter((s) => s.status === "PROVISIONING" && s.updatedAt.getTime() < at - 10 * 60_000);
-  const ending = servers
-    .filter((s) => s.plan !== "FREE" && ON_HOST.includes(s.status) && s.paidUntil && s.paidUntil.getTime() < at + 3 * DAY)
-    .sort((a, b) => a.paidUntil!.getTime() - b.paidUntil!.getTime());
-  const suspended = servers
-    .filter((s) => s.status === "SUSPENDED")
-    .sort((a, b) => (a.paidUntil?.getTime() ?? 0) - (b.paidUntil?.getTime() ?? 0));
-  type Group = { title: string; rows: Server[]; level: "bad" | "warn" | "info"; note?: (s: Server) => string; hint?: string };
-  const groups = ([
-    { title: t.crashed, rows: crashed, level: "bad" },
-    {
-      title: t.overDisk,
-      rows: overDisk,
-      level: "bad",
-      note: (s) => `${f.size(live[s.id].diskMb ?? 0)} / ${f.size(diskLimitMb(s))}`,
-      hint: t.overDiskHint,
-    },
-    { title: t.stuck, rows: stuck, level: "bad", hint: t.stuckHint },
-    { title: t.ending, rows: ending, level: "warn", note: (s) => format(t.endsOn, { date: f.dateTime(s.paidUntil!) }) },
-    {
-      title: t.suspendedList,
-      rows: suspended,
-      level: "info",
-      note: (s) =>
-        [s.paidUntil && format(t.suspendedSince, { date: f.date(s.paidUntil) }), format(t.deletesOn, { date: f.date(deletionDate(s, now())) })]
-          .filter(Boolean)
-          .join(" · "),
-    },
-  ] satisfies Group[] as Group[]).filter((g) => g.rows.length > 0);
-
-  if (groups.length === 0) {
+  const stuck = servers.filter((s) => s.status === "PROVISIONING" && s.updatedAt.getTime() < now().getTime() - 10 * 60_000);
+  type Group = { title: string; rows: Server[]; note?: (s: Server) => string; hint?: string };
+  const groups: Group[] = [
+    { title: t.crashed, rows: crashed },
+    { title: t.overDisk, rows: overDisk, note: (s) => `${f.size(live[s.id].diskMb ?? 0)} / ${f.size(diskLimitMb(s))}`, hint: t.overDiskHint },
+    { title: t.stuck, rows: stuck, hint: t.stuckHint },
+  ];
+  if (groups.every((g) => g.rows.length === 0)) {
     return (
       <p className="all-good">
         <span aria-hidden>✓</span> {t.attention}: {t.allGood}
-        {!stats && <span className="over"> {t.agentDown}</span>}
       </p>
     );
   }
@@ -162,27 +138,19 @@ async function Attention() {
       <section className="stack tight">
         <h2>
           {t.attention}
-          <span className="chips">
-            {groups.map((g) => (
-              <a key={g.title} href={`#uwaga-${groups.indexOf(g)}`} className={`chip ${g.level}`} title={g.hint}>
-                {g.title}: {g.rows.length}
-              </a>
-            ))}
-          </span>
           {crashed.length > 0 && <RestartAllCrashed ids={crashed.map((s) => s.id)} />}
         </h2>
-        {!stats && <p className="notice warn">{t.agentDown}</p>}
         <div className="table-scroll card flush attention-scroll">
           <table className="admin-table compact">
             <tbody>
-              {groups.map((g, gi) =>
-                g.rows.map((s, i) => (
-                  <tr key={`${gi}-${s.id}`} id={i === 0 ? `uwaga-${gi}` : undefined}>
-                    <td className="fit">
-                      <span className={`adot ${g.level}`} aria-hidden /> <span title={g.hint}>{g.title}</span>
-                    </td>
+              {groups.map((g) =>
+                g.rows.map((s) => (
+                  <tr key={`${g.title}-${s.id}`}>
                     <td className="fit">
                       <Link href={`/admin/servers/${s.id}`}>{s.name}</Link>
+                    </td>
+                    <td className="fit">
+                      <span className="adot bad" aria-hidden /> <span title={g.hint}>{g.title}</span>
                     </td>
                     <td className="muted fit">{all.plans[s.plan]}</td>
                     <td className="muted">{g.note?.(s)}</td>
@@ -196,6 +164,51 @@ async function Attention() {
       </section>
     </RestartCrashedProvider>
   );
+}
+
+/** Paid servers ending in 3 days and suspended ones, folded at the bottom: Fiq rarely needs them (reminders go out on their own). */
+async function PlanEnds() {
+  const [{ all, t, f }, servers] = await Promise.all([texts(), allServers()]);
+  const until = (s: Server) => s.paidUntil?.getTime() ?? 0;
+  const soon = now().getTime() + 3 * DAY;
+  const groups = [
+    {
+      id: "konczace",
+      title: t.ending,
+      rows: servers.filter((s) => s.plan !== "FREE" && ON_HOST.includes(s.status) && s.paidUntil && until(s) < soon),
+      note: (s: Server) => format(t.endsOn, { date: f.dateTime(s.paidUntil!) }),
+    },
+    {
+      id: "zawieszone",
+      title: t.suspendedList,
+      rows: servers.filter((s) => s.status === "SUSPENDED"),
+      note: (s: Server) =>
+        [s.paidUntil && format(t.suspendedSince, { date: f.date(s.paidUntil) }), format(t.deletesOn, { date: f.date(deletionDate(s, now())) })]
+          .filter(Boolean)
+          .join(" · "),
+    },
+  ].filter((g) => g.rows.length > 0);
+  return groups.map((g) => (
+    <RememberFold key={g.id} id={g.id} title={`${g.title}: ${g.rows.length}`}>
+      <div className="table-scroll card flush attention-scroll">
+        <table className="admin-table compact">
+          <tbody>
+            {g.rows
+              .sort((a, b) => until(a) - until(b))
+              .map((s) => (
+                <tr key={s.id}>
+                  <td className="fit">
+                    <Link href={`/admin/servers/${s.id}`}>{s.name}</Link>
+                  </td>
+                  <td className="muted fit">{all.plans[s.plan]}</td>
+                  <td className="muted">{g.note(s)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+    </RememberFold>
+  ));
 }
 
 /** The key numbers as one row of small tiles. Only our database, so it shows at once. */
@@ -222,34 +235,64 @@ async function Numbers() {
   const thisMonth = paid.filter((p) => !isTestPayment(p) && p.paidAt! >= monthStart(now()));
 
   return (
-    <div className="kpis">
-      <Kpi label={t.users} href="/admin/users" value={String(users)} hint={format(o.newIn7, { n: newUsers })} />
+    <div className="kpis main">
+      <Kpi
+        label={t.revenue30}
+        href="/admin/payments?status=PAID"
+        value={f.totals(last30) || t.none}
+        hint={`${format(t.revenueMonth, { amount: f.totals(thisMonth) || t.none })} · ${format(t.revenueAllTime, { amount: f.totals(allTime) || t.none })}`}
+        title={tests30.length > 0 ? format(t.revenueTests, { amount: f.totals(tests30) }) : undefined}
+        tone="good"
+      />
+      <Suspense fallback={<Kpi label={o.left} value="…" />}>
+        <Left />
+      </Suspense>
       <Kpi
         label={t.activity.paying}
         value={String(recent.paying)}
-        hint={format(o.share, { share: users ? f.number((recent.paying / users) * 100) : "0" })}
+        hint={`${format(o.newIn7, { n: recent.newPaying[1] })} · ${format(o.share, { share: users ? f.number((recent.paying / users) * 100) : "0" })}`}
         title={t.activity.payingHint.replace(/\s*\(.*\)/, "")}
       />
+      <Kpi label={t.users} href="/admin/users" value={String(users)} hint={format(o.newIn7, { n: newUsers })} />
       <Kpi
         label={t.serversTotal}
         href="/admin/servers"
         value={String(servers.length)}
         hint={[...byPlan.map((p) => `${all.plans[p.plan]} ${p.n}`), tests ? format(t.testServers, { n: tests }) : ""].filter(Boolean).join(" · ")}
       />
-      <Kpi
-        label={t.revenue30}
-        href="/admin/payments?status=PAID"
-        value={f.totals(last30) || t.none}
-        side={format(t.revenueAllTime, { amount: f.totals(allTime) || t.none })}
-        hint={format(t.revenueMonth, { amount: f.totals(thisMonth) || t.none })}
-        title={tests30.length > 0 ? format(t.revenueTests, { amount: f.totals(tests30) }) : undefined}
-        tone="good"
-      />
+      <Suspense fallback={<Kpi label={o.playing} value="…" />}>
+        <Playing />
+      </Suspense>
       <Suspense fallback={<div className="kpi card revenue-chart" />}>
         <Revenue />
       </Suspense>
     </div>
   );
+}
+
+/** What the last 30 days left after the machines, the same number as in the header of "Koszty". */
+async function Left() {
+  const [{ t, f }, { costPln, profit }] = await Promise.all([texts(), balance()]);
+  const o = t.overview;
+  if (costPln === 0) return <Kpi label={o.left} value="–" hint={o.leftNoCosts} />;
+  return (
+    <Kpi
+      label={o.left}
+      value={f.money(profit, "PLN")}
+      hint={format(o.leftHint, { costs: f.money(costPln, "PLN") })}
+      title={t.costs.profitHint}
+      tone={profit < 0 ? "bad" : "good"}
+    />
+  );
+}
+
+/** Players and running servers right now, once the machines answer. */
+async function Playing() {
+  const [{ t }, servers, stats] = await Promise.all([texts(), allServers(), machineStats()]);
+  const o = t.overview;
+  if (!stats) return <Kpi label={o.playing} value="–" />;
+  const live = Object.values(liveStates(servers, stats)).filter((s) => s.state === "online");
+  return <Kpi label={o.playing} value={String(live.reduce((sum, s) => sum + (s.players ?? 0), 0))} hint={format(o.playingOn, { n: live.length })} />;
 }
 
 /** The double tile with money in per day; it waits for the NBP rates (other currencies), so it loads on its own. */
@@ -316,72 +359,79 @@ async function Activity() {
     { label: a.newPaying, counts: recent.newPaying, hint: a.newPayingHint },
     { label: a.payments, counts: recent.payments },
   ];
+  // Kinds that didn't happen in the last 30 days would only be rows of zeros.
+  const refused = REFUSAL_KINDS.filter((kind) => recent.refusals[kind].counts[2] > 0);
   return (
-    <>
-      <div className="table-scroll card flush half">
-        <table className="admin-table compact">
-          <thead>
-            <tr>
-              <th>{a.traffic}</th>
-              <th className="num">{a.today}</th>
-              <th className="num">{a.days7}</th>
-              <th className="num">{a.days30}</th>
-              <th className="num" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.label}>
-                <td>
-                  <span className={row.hint ? "has-hint" : undefined} title={row.hint}>
-                    {row.label}
-                  </span>
-                </td>
-                {row.counts.map((n, i) => (
-                  <td key={i} className="num">
-                    {i === 0 ? <strong>{n}</strong> : n}
-                  </td>
-                ))}
-                <td />
+    <section className="stack tight plain-folds">
+      <h2>{a.title}</h2>
+      <div className="activity-pair">
+        <div className="table-scroll card flush">
+          <table className="admin-table compact">
+            <thead>
+              <tr>
+                <th>{a.traffic}</th>
+                <th className="num">{a.today}</th>
+                <th className="num">{a.days7}</th>
+                <th className="num">{a.days30}</th>
               </tr>
-            ))}
-          </tbody>
-          <thead>
-            <tr>
-              <th>
-                <span className="has-hint" title={a.refusalsHint}>
-                  {a.refusals}
-                </span>
-              </th>
-              <th className="num">{a.today}</th>
-              <th className="num">{a.days7}</th>
-              <th className="num">{a.days30}</th>
-              <th className="num" title={a.people}>
-                {t.overview.people}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {REFUSAL_KINDS.map((kind) => {
-              const row = recent.refusals[kind];
-              return (
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.label}>
+                  <td>
+                    <span className={row.hint ? "has-hint" : undefined} title={row.hint}>
+                      {row.label}
+                    </span>
+                  </td>
+                  {row.counts.map((n, i) => (
+                    <td key={i} className="num">
+                      {i === 0 ? <strong>{n}</strong> : n}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-scroll card flush">
+          <table className="admin-table compact">
+            <thead>
+              <tr>
+                <th>
+                  <span className="has-hint" title={a.refusalsHint}>
+                    {a.refusals}
+                  </span>
+                </th>
+                <th className="num">{a.today}</th>
+                <th className="num">{a.days7}</th>
+                <th className="num">{a.days30}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {refused.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="muted">
+                    {a.noRefusals}
+                  </td>
+                </tr>
+              )}
+              {refused.map((kind) => (
                 <tr key={kind}>
                   <td>
                     <span className="has-hint" title={a.kindHints[kind]}>
                       {a.kinds[kind]}
                     </span>
                   </td>
-                  {row.counts.map((n, i) => (
+                  {recent.refusals[kind].counts.map((n, i) => (
                     <td key={i} className={`num${n > 0 && kind !== "startFailed" && kind !== "createFailed" ? " over" : ""}`}>
                       {i === 0 ? <strong>{n}</strong> : n}
                     </td>
                   ))}
-                  <td className="num">{row.people}</td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       {recent.recent.length > 0 && (
         <details className="fold">
@@ -418,7 +468,7 @@ async function Activity() {
           </div>
         </details>
       )}
-    </>
+    </section>
   );
 }
 
@@ -474,104 +524,121 @@ async function Machines() {
   const advice = scalingAdvice(rows);
   const sc = o.scaling;
 
+  const down = rows.filter((r) => !r.host).length;
+  const h = stats.host;
+  const percent = (share: number) => f.number(Math.round(share * 100));
+  const summary = [
+    down > 0 && <span className="over">{format(o.machinesDown, { n: down })}</span>,
+    format(o.machinesSummary, {
+      n: rows.length - down,
+      ram: percent(1 - h.memoryAvailableMb / h.memoryTotalMb),
+      disk: percent(1 - h.diskFreeMb / h.diskTotalMb),
+      cpu: percent(h.load[1] / h.cpus),
+    }),
+  ].filter(Boolean);
+
   return (
     <>
-      <div className={`notice ${advice.level === "ok" ? "success" : "warn"}`}>
-        <strong>{sc[advice.level]}</strong>
-        {advice.reasons.length > 0 && (
-          <ul className="small">
-            {advice.reasons.map((r, i) => (
-              <li key={i}>{format(sc.reasons[r.key], { value: r.value ?? 0, machine: r.machine ?? "" })}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="table-scroll card flush">
-      <table className="admin-table compact machines">
-        <thead>
-          <tr>
-            <th>{t.machine}</th>
-            <th>
-              <span className="has-hint" title={soldHint}>
-                {o.sold}
-              </span>
-            </th>
-            <th>{o.ram}</th>
-            <th>
-              <span className="has-hint" title={o.paidFreeHint}>
-                {o.paidFree}
-              </span>
-            </th>
-            <th>{t.disk}</th>
-            <th>
-              <span className="has-hint" title={t.loadHint}>
-                {o.cpu}
-              </span>
-            </th>
-            <th className="num">{o.running}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...(total ? [total] : []), ...rows].map((r) => {
-            const h = r.host;
-            return (
-              <tr key={r.id} className={r === total ? "sum-row" : undefined}>
-                <td className="nowrap">
-                  <Link href={r.href}>
-                    <strong>{r.id}</strong>
-                  </Link>
-                  {h && (
-                    <span className="muted small">
-                      {" "}
-                      {[r.arch && (r.arch === "arm64" ? "Arm" : "x86"), format(o.cores, { cpus: h.cpus })].filter(Boolean).join(" · ")}
-                    </span>
-                  )}
-                </td>
-                <td>
-                  <Cell value={r.limit > 0 ? `${f.gb(r.sold)} / ${f.gb(r.limit)}` : f.gb(r.sold)} share={r.limit > 0 ? r.sold / r.limit : undefined} />
-                </td>
-                {h ? (
-                  <>
-                    <td>
-                      <Cell
-                        value={`${f.gb(h.memoryTotalMb - h.memoryAvailableMb)} / ${f.gb(h.memoryTotalMb)}`}
-                        share={1 - h.memoryAvailableMb / h.memoryTotalMb}
-                      />
-                    </td>
-                    <td>
-                      <Cell
-                        value={`${f.gb(r.split.paidUsed)} / ${f.gb(r.split.freeUsed)}`}
-                        share={r.split.paidUsed + r.split.freeUsed > 0 ? r.split.paidUsed / (r.split.paidUsed + r.split.freeUsed) : undefined}
-                        plain
-                      />
-                      <span className="muted small nowrap">
-                        {format(o.paidFreeOn, { paid: r.split.paidOn, free: r.split.freeOn })}
-                      </span>
-                    </td>
-                    <td>
-                      <Cell
-                        value={`${f.gb(h.diskTotalMb - h.diskFreeMb)} / ${f.gb(h.diskTotalMb)}`}
-                        share={h.diskTotalMb > 0 ? 1 - h.diskFreeMb / h.diskTotalMb : undefined}
-                      />
-                    </td>
-                    <td>
-                      <Cell value={`${h.load.map(f.number).join(" · ")}`} share={h.load[1] / h.cpus} />
-                    </td>
-                  </>
-                ) : (
-                  <td colSpan={4} className="over">
-                    {t.machineDown}
-                  </td>
-                )}
-                <td className="num nowrap">
-                  <strong>{r.online}</strong> <span className="muted">/ {r.servers}</span>
-                </td>
+      {advice.level !== "ok" && (
+        <div className="notice warn">
+          <strong>{sc[advice.level]}</strong>
+          {advice.reasons.length > 0 && (
+            <ul className="small">
+              {advice.reasons.map((r, i) => (
+                <li key={i}>{format(sc.reasons[r.key], { value: r.value ?? 0, machine: r.machine ?? "" })}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <RememberFold id="maszyny" open title={o.machines} extra={summary.map((x, i) => <span key={i}>{x} </span>)}>
+        <div className="table-scroll card flush">
+          <table className="admin-table compact machines">
+            <thead>
+              <tr>
+                <th>{t.machine}</th>
+                <th>
+                  <span className="has-hint" title={soldHint}>
+                    {o.sold}
+                  </span>
+                </th>
+                <th>{o.ram}</th>
+                <th>
+                  <span className="has-hint" title={o.paidFreeHint}>
+                    {o.paidFree}
+                  </span>
+                </th>
+                <th>{t.disk}</th>
+                <th>
+                  <span className="has-hint" title={t.loadHint}>
+                    {o.cpu}
+                  </span>
+                </th>
+                <th className="num">{o.running}</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      </div>
+            </thead>
+            <tbody>
+              {[...(total ? [total] : []), ...rows].map((r) => {
+                const h = r.host;
+                return (
+                  <tr key={r.id} className={r === total ? "sum-row" : undefined}>
+                    <td className="nowrap">
+                      <Link href={r.href}>
+                        <strong>{r.id}</strong>
+                      </Link>
+                      {h && (
+                        <span className="muted small">
+                          {" "}
+                          {[r.arch && (r.arch === "arm64" ? "Arm" : "x86"), format(o.cores, { cpus: h.cpus })].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <Cell value={r.limit > 0 ? `${f.gb(r.sold)} / ${f.gb(r.limit)}` : f.gb(r.sold)} share={r.limit > 0 ? r.sold / r.limit : undefined} />
+                    </td>
+                    {h ? (
+                      <>
+                        <td>
+                          <Cell
+                            value={`${f.gb(h.memoryTotalMb - h.memoryAvailableMb)} / ${f.gb(h.memoryTotalMb)}`}
+                            share={1 - h.memoryAvailableMb / h.memoryTotalMb}
+                          />
+                        </td>
+                        <td>
+                          <Cell
+                            value={`${f.gb(r.split.paidUsed)} / ${f.gb(r.split.freeUsed)}`}
+                            share={r.split.paidUsed + r.split.freeUsed > 0 ? r.split.paidUsed / (r.split.paidUsed + r.split.freeUsed) : undefined}
+                            plain
+                          />
+                          <span className="muted small nowrap">
+                            {format(o.paidFreeOn, { paid: r.split.paidOn, free: r.split.freeOn })}
+                          </span>
+                        </td>
+                        <td>
+                          <Cell
+                            value={`${f.gb(h.diskTotalMb - h.diskFreeMb)} / ${f.gb(h.diskTotalMb)}`}
+                            share={h.diskTotalMb > 0 ? 1 - h.diskFreeMb / h.diskTotalMb : undefined}
+                          />
+                        </td>
+                        <td>
+                          <Cell value={`${h.load.map(f.number).join(" · ")}`} share={h.load[1] / h.cpus} />
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={4} className="over">
+                        {t.machineDown}
+                      </td>
+                    )}
+                    <td className="num nowrap">
+                      <strong>{r.online}</strong> <span className="muted">/ {r.servers}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </RememberFold>
     </>
   );
 }
@@ -629,13 +696,9 @@ async function Signups() {
   );
 }
 
-/**
- * Machine prices against the last 30 days' sales, and when each machine is paid for next. The header shows what's left
- * and the nearest payment; the form to change prices and dates is inside.
- */
-async function Costs() {
-  const [{ t, f }, costs, rates, paid] = await Promise.all([texts(), db.machineCost.findMany(), nbpRates(), paidLast31()]);
-  const c = t.costs;
+/** What the machines cost a month and what the last 30 days' sales leave after them; shown in a tile and in "Koszty". */
+const balance = cache(async () => {
+  const [costs, rates, paid] = await Promise.all([db.machineCost.findMany(), nbpRates(), paidLast31()]);
   const today = warsawToday(now());
   // Each machine's monthly price (net) in złoty at today's NBP rate, against the last 30 days' sales without VAT.
   // Machines are bought on different days, so both sides are counted per 30 days, not per calendar month.
@@ -658,6 +721,16 @@ async function Costs() {
   const last30 = paid.filter((p) => p.paidAt! >= new Date(now().getTime() - 30 * DAY) && !isTestPayment(p));
   const revenueNet = Math.round(last30.map((p) => toPln(p.amount, p.currency, rates)).reduce<number>((sum, v) => sum + (v ?? 0), 0) / (1 + VAT));
   const profit = revenueNet - costPln;
+  return { machines, rates, costPln, costMissing, revenueNet, profit };
+});
+
+/**
+ * Machine prices against the last 30 days' sales, and when each machine is paid for next. The header shows what's left
+ * and the nearest payment; the form to change prices and dates is inside.
+ */
+async function Costs() {
+  const [{ t, f }, { machines, rates, costPln, costMissing, revenueNet, profit }] = await Promise.all([texts(), balance()]);
+  const c = t.costs;
   // How many more Starter servers a month would cover the machines (its price without VAT).
   const starterNet = Math.round((plans.find((p) => p.id === "STARTER")!.price.PLN * 100) / (1 + VAT));
   const starters = profit < 0 ? Math.ceil(-profit / starterNet) : 0;

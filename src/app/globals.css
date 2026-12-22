@@ -1224,6 +1224,16 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
 .kpi .meter { height: 5px; margin-top: 2px; }
 .has-hint { text-decoration: underline dotted var(--border-strong); text-underline-offset: 3px; cursor: help; }
 .kpi-value.long { font-size: 0.95rem; }
+/* The overview's numbers: six small tiles beside the chart, which is as tall as both their rows. */
+@media (min-width: 1000px) {
+  .kpis.main { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); }
+  .kpis.main > .kpi.card.revenue-chart { grid-column: 4; grid-row: 1 / span 2; }
+}
+@media (max-width: 999px) { .kpis.main > .kpi.card.revenue-chart { order: -1; grid-column: 1 / -1; } }
+.activity-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 8px; align-items: start; }
+.admin-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; }
+.admin-head form { flex: 0 1 340px; min-width: min(100%, 240px); }
+.admin-head input { width: 100%; }
 /* Revenue per day: a double tile in the number row; bars are buttons that open the day's purchases. */
 .kpi.card.revenue-chart { grid-column: span 2; min-height: 74px; gap: 4px; }
 @media (max-width: 360px) { .kpi.card.revenue-chart { grid-column: auto; } }
