@@ -1,3 +1,4 @@
+import { cleanPromoFiles } from "@/lib/promoFiles";
 import "server-only";
 import { logServerEvent } from "./serverEvents";
 import { handOverLate } from "./supportBot";
@@ -739,6 +740,9 @@ export async function runBillingJob(now = new Date()) {
     console.error("automatic payment help failed", err);
     return 0;
   });
+
+  // Our own films put up for Metricool: gone a day after they were published (promoFiles.ts).
+  await cleanPromoFiles(now.getTime()).catch((err) => console.error("promo files not cleaned", err));
 
   // The admin's Hytale sign-in lapses after 30 days unused (hytale.ts).
   await keepHytaleAlive().catch((err) => console.error("hytale keep-alive failed", err));

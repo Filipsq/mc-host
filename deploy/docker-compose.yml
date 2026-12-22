@@ -75,6 +75,9 @@ services:
       AUTH_URL: https://${DOMAIN}
       GAME_DOMAIN: ${DOMAIN}
       GAME_HOST: ${DOMAIN}
+    volumes:
+      # Our own films waiting for Metricool to publish them (src/lib/promoFiles.ts).
+      - promo:/promo
     depends_on:
       db:
         condition: service_healthy
@@ -111,5 +114,6 @@ volumes:
   agent-state:
   backups:
     name: mchost-backups
+  promo:
   caddy-data:
   caddy-config:
