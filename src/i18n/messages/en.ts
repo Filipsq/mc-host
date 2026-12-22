@@ -2378,7 +2378,8 @@ const en: Messages = {
       footer: "Sent to the admins of {brand}. If the problem goes on, we'll remind you in a day.",
     },
     title: "Admin panel",
-    nav: { overview: "Overview", servers: "Servers", users: "Users", payments: "Payments", support: "Chat", chat: "Players' chat", announcement: "Announcement", reviews: "Reviews", hytale: "Hytale" },
+    nav: { overview: "Overview", servers: "Servers", users: "Users", payments: "Payments", support: "Chat", chat: "Players' chat", announcement: "Announcement", reviews: "Reviews", hytale: "Hytale", more: "More" },
+    quickSearch: { placeholder: "Find a customer or server", results: 'Results for "{q}"', none: "Nothing found. Type part of an email, a server name or its address." },
     history: {
       title: "History",
       empty: "No changes recorded yet. History is kept from this update on; payments show from the start.",
@@ -2568,6 +2569,14 @@ const en: Messages = {
     },
     overview: {
       checking: "Checking the machines…",
+      andMore: "and {n} more",
+      left: "Left after costs",
+      leftHint: "30 days without VAT, machines {costs}",
+      leftNoCosts: "Enter machine prices in Costs below.",
+      playing: "Playing now",
+      playingOn: "on {n} running servers",
+      machinesSummary: "{n} working · RAM {ram}% · disk {disk}% · CPU {cpu}%",
+      machinesDown: "not answering: {n} ·",
       loading: "Loading…",
       machines: "Machines",
       total: "Total",
@@ -2666,6 +2675,7 @@ const en: Messages = {
     aiOff: "Off (no API key)",
     aiCost: "Estimated cost: {usd}. Change the limit in deploy/.env (AI_MONTHLY_LIMIT).",
     activity: {
+      noRefusals: "Nobody was turned away in the last 30 days.",
       title: "Recent days",
       traffic: "Activity",
       refusals: "Refusals",

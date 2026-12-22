@@ -22,7 +22,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ]);
   return (
     <main className="stack admin">
-      <h1>{t.title}</h1>
+      <header className="admin-head">
+        <h1>{t.title}</h1>
+        <form action="/admin/search" role="search">
+          <input name="q" type="search" placeholder={t.quickSearch.placeholder} aria-label={t.search} />
+        </form>
+      </header>
       <SupportWatch />
       <AdminNav labels={t.nav} counts={{ support: waiting, reviews: unchecked, chat: reports }} />
       {stripeTestMode() && <p className="notice warn">{t.testMode}</p>}
