@@ -27,6 +27,7 @@ import {
   syncHostAliases,
   syncPeerRoutes,
   worldTooNew,
+  wrongContainer,
 } from "@/lib/servers";
 import { MAIN_NODE } from "@/lib/nodes";
 import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
@@ -781,7 +782,8 @@ async function startServer(id: string): Promise<{ error?: ServerErrorCode; queue
   try {
     // Plugins changed while it ran: rebuild it with the new list on the way up.
     // Hytale: a new container brings a new game session (src/lib/hytale.ts).
-    if (server.pluginsPending || server.edition === "HYTALE") await agent.recreateServer(agentSpec(server));
+    // A container of another type (its rebuild failed after a type change) is made again too.
+    if (server.pluginsPending || server.edition === "HYTALE" || (await wrongContainer(server))) await agent.recreateServer(agentSpec(server));
     else
       await agent.startServer(server.id).catch(async (err) => {
         // Nothing on its machine (e.g. moved there before its container was built): build it now.
@@ -897,13 +899,10 @@ export async function saveLoaderVersionAction(id: string, build: string): Promis
     if (build !== before && onHost(server) && planById(server.plan).backupsKept > 0) {
       await agent.createBackup(server.id).catch((err) => console.error("pre-loader-change backup failed", server.id, err));
     }
-    if (onHost(updated)) {
-      const made = await agent.recreateServer(agentSpec(updated), { keepStopped: true });
-      if (updated.pluginsPending) await db.server.update({ where: { id: server.id }, data: { pluginsPending: false } });
-      if (build && made.loaderVersion !== build) {
-        console.error("the machine's agent is too old for a loader version, run update-nodes.sh", server.id, server.node);
-        return { error: "oldMachine" };
-      }
+    const made = await applyToHost(updated);
+    if (made && build && made.loaderVersion !== build) {
+      console.error("the machine's agent is too old for a loader version, run update-nodes.sh", server.id, server.node);
+      return { error: "oldMachine" };
     }
   } catch (err) {
     console.error("apply loader version failed", server.id, err);

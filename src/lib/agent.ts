@@ -166,6 +166,7 @@ export type AgentState = {
   missingLibs?: { mod: string; lib: string }[]; // crashed: mods whose library the server couldn't get (agent/moddeps.go)
   diskMb?: number; // what its files take, as last measured
   diskLimitMb?: number;
+  type?: string; // the server type its container was made for: PAPER, NEOFORGE, MODRINTH...
 };
 
 /**
