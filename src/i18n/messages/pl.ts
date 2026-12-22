@@ -1165,6 +1165,7 @@ const pl = {
     rename: "Zmień nazwę",
     newName: "Nowa nazwa",
     renameHint: "Ścieżka ze znakiem / przenosi plik, licząc od folderu głównego, np. plugins/stary.jar",
+    renamed: "Gotowe. Plik jest teraz tutaj: {name}",
     save: "Zapisz",
     delete: "Usuń",
     unzip: "Rozpakuj",

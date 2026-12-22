@@ -1166,6 +1166,7 @@ const en: Messages = {
     rename: "Rename",
     newName: "New name",
     renameHint: "A path with / moves it, starting from the top folder, e.g. plugins/old.jar",
+    renamed: "Done. It's now at {name}",
     save: "Save",
     delete: "Delete",
     unzip: "Unpack",

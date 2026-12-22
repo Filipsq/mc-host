@@ -23,10 +23,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const form = await req.formData().catch(() => null);
   const dir = String(form?.get("dir") ?? "").slice(0, 1024);
+  const q = String(form?.get("q") ?? "").slice(0, 100); // ticked in search results: go back to them
   const back = (error: string) =>
     new Response(null, {
       status: 303,
-      headers: { Location: `/dashboard/servers/${server.id}/files?${new URLSearchParams({ ...(dir && { path: dir }), zip: error })}` },
+      headers: { Location: `/dashboard/servers/${server.id}/files?${new URLSearchParams({ ...(dir && { path: dir }), ...(q && { q }), zip: error })}` },
     });
   let paths: unknown;
   try {
