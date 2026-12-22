@@ -2,11 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/session";
 import { START_PACK_COOKIE, startPackQuery } from "@/lib/startPack";
 
-// A mod pack's "Utwórz serwer" on the home page: signed in, straight to the create
-// page with the pack picked; signed out, to sign-up, keeping the pack for after.
+// A mod pack's "Utwórz serwer" or a plan's "Wybierz plan" on the home page: signed in,
+// straight to the create page with it picked; signed out, to sign-up, keeping it for after.
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
-  const value = params.get("cf") ? `cf:${params.get("cf")}` : `pack:${params.get("pack") ?? ""}`;
+  const kind = params.has("plan") ? "plan" : params.get("cf") ? "cf" : "pack";
+  const value = `${kind}:${params.get(kind) ?? ""}`;
   const query = startPackQuery(value);
   const session = await getSession();
   if (session?.user?.id) return NextResponse.redirect(new URL(query ? `/dashboard/new?${query}` : "/dashboard/new", req.url));

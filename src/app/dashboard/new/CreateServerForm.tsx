@@ -48,6 +48,7 @@ type Props = {
   plans: PlanOption[];
   addonOptions: AddonOption[];
   defaultPlan: Plan;
+  chosenPlan?: Plan; // a paid plan picked in the home page's price list
   domain: string;
   money: { locale: string; currency: string };
   initialGame?: GameId; // a game or pack picked on the home page or the empty panel
@@ -106,7 +107,7 @@ function slugify(name: string) {
   return toAddress(name).replace(/-+$/, "");
 }
 
-export default function CreateServerForm({ title, t, paidAddons, terraria, gameShort, otherGames, valheimPassword, initialEdition, settings, versions, billing, legal, plans, addonOptions, defaultPlan, domain, money, initialGame, sale, halloween, initialPack, initialPackLink, packIcons, cfPacks, cfPicked, curseforge, admin, forUser, cashbill, creator, gift, ai }: Props) {
+export default function CreateServerForm({ title, t, paidAddons, terraria, gameShort, otherGames, valheimPassword, initialEdition, settings, versions, billing, legal, plans, addonOptions, defaultPlan, chosenPlan, domain, money, initialGame, sale, halloween, initialPack, initialPackLink, packIcons, cfPacks, cfPicked, curseforge, admin, forUser, cashbill, creator, gift, ai }: Props) {
   const [state, action, pending] = useActionState(createServerAction, {});
   const [testing, setTesting] = useState(false);
   const v = state.values ?? {};
@@ -114,6 +115,13 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
   const [subdomain, setSubdomain] = useState(v.subdomain ?? "");
   const [subdomainEdited, setSubdomainEdited] = useState(!!v.subdomain);
   const [plan, setPlan] = useState<Plan>((v.plan as Plan | undefined) ?? defaultPlan);
+  // The plan picked in the home page's price list: the players slider and the game never
+  // go below it, until another plan is picked here.
+  const [wished, setWished] = useState(chosenPlan);
+  function choosePlan(id: Plan) {
+    setWished(undefined);
+    setPlan(id);
+  }
   const [game, setGame] = useState<GameId>(isGameId(v.game) ? v.game : (initialGame ?? "survival"));
   const [pack, setPack] = useState(v.pack ?? initialPack ?? CURATED_PACKS[0].slug);
   const [name, setName] = useState(v.name ?? "");
@@ -203,7 +211,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
     const pick = plans.find((p) => planAtLeast(p.id, want) && !p.disabledNote)?.id ?? want;
     setStep(i);
     setFloor(want);
-    setPlan(gift && planAtLeast(gift.plan, want) ? gift.plan : pick);
+    const keep = gift?.plan ?? wished;
+    setPlan(keep && planAtLeast(keep, want) ? keep : pick);
   }
   // On a fresh form the slider's starting answer picks the plan too (not over a gift or a form sent back).
   useEffect(() => {
@@ -229,7 +238,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
     const charged = s.edition === "JAVA" && (s.game === "mods" || s.game === "modpack");
     const minimum = s.game === "modpack" ? packPlan(s.pack ?? pack) : MODPACK_MIN_PLAN;
     const selected = charged && !planAtLeast(s.plan, minimum) ? minimum : s.plan;
-    setPlan(selected === "FREE" && plans.find(p => p.id === "FREE")?.disabledNote ? "STARTER" : selected);
+    choosePlan(selected === "FREE" && plans.find(p => p.id === "FREE")?.disabledNote ? "STARTER" : selected);
     setStep(0);
     setFloor(null);
     setPeriod(DEFAULT_PERIOD);
@@ -406,7 +415,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         </>}
         {freeOk && !ai?.open && !gift && !forUser && <button className="wizard-fast" type="button" onClick={()=>{
           setEdition("JAVA");setGame("survival");setCrossplay(true);setNonPremium(false);setPaperVersion("LATEST");
-          setStep(0);setFloor(null);setPlan("FREE");setAddons([]);setAiRound(x=>x+1);go(3);
+          setStep(0);setFloor(null);choosePlan("FREE");setAddons([]);setAiRound(x=>x+1);go(3);
         }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img alt="" src="/art/games/survival.svg" width="48" height="58"/>
@@ -649,7 +658,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
       </div>
       <aside className="wizard-side">
       <div className="wizard-plans stack" hidden={stage!==2}>
-      {freeOk && plan!=="FREE" && !gifted && <button type="button" className="secondary" onClick={()=>setPlan("FREE")}>{w.free}</button>}
+      {freeOk && plan!=="FREE" && !gifted && <button type="button" className="secondary" onClick={()=>choosePlan("FREE")}>{w.free}</button>}
       {/* The free plan has no tile: with none of the paid ones ticked, the form sends this. */}
       {plan === "FREE" && <input type="hidden" name="plan" value="FREE" />}
       {plan === "FREE" && freeOk && (
@@ -668,7 +677,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         periodLabels={{ days: billing.periodDays, off: billing.periodOff }}
         labels={{ plan: plan === "FREE" ? t.paidPlans : t.plan, period: t.period, total: billing.total, perDay: t.perDay }}
         formatMoney={money}
-        onPlanChange={setPlan}
+        onPlanChange={choosePlan}
         defaultDays={period}
         onDaysChange={setPeriod}
         onTotalChange={setTotal}

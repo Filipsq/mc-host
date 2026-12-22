@@ -15,11 +15,10 @@ type Props = {
   planNames: Record<Plan, string>;
   prices: Record<Plan, string>; // formatted, per 30 days
   locale: string;
-  start: string; // where "create a server" leads
 };
 
 /** Two questions, then how much RAM and which plan. */
-export default function RamCalculator({ t, planNames, prices, locale, start }: Props) {
+export default function RamCalculator({ t, planNames, prices, locale }: Props) {
   const [use, setUse] = useState<RamUse>("plugins");
   const [players, setPlayers] = useState<PlayerGroup>(10);
   const gb = ramNeeded(use, players);
@@ -90,7 +89,7 @@ export default function RamCalculator({ t, planNames, prices, locale, start }: P
               : format(t.ramPlan, { plan: planNames[plan], price: prices[plan] })}
         </p>
         <p className="muted small">{t.ramNote}</p>
-        <Link className="button" href={start}>
+        <Link className="button" href={plan ? `/graj?plan=${plan}` : "/graj"} prefetch={false}>
           {t.ramStart}
         </Link>
       </div>

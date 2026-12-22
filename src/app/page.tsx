@@ -356,7 +356,7 @@ export default async function Home() {
                       {p.backupsKept === 0 ? t.plans.noBackups : format(t.plans.backups, { n: p.backupsKept })}
                     </li>
                   </ul>
-                  <Link className={`button${recommended ? "" : " secondary"}`} href={start}>
+                  <Link className={`button${recommended ? "" : " secondary"}`} href={`/graj?plan=${p.id}`} prefetch={false}>
                     {p.id === "FREE" ? h.startFree : h.choosePlan}
                   </Link>
                 </li>
@@ -374,7 +374,6 @@ export default async function Home() {
             planNames={t.plans}
             prices={Object.fromEntries(plans.map((p) => [p.id, formatPrice(p.price[currency], currency, locale)])) as Record<Plan, string>}
             locale={locale}
-            start={start}
           />
         </div>
       </section>

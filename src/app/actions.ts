@@ -36,7 +36,7 @@ async function afterSignIn(form: FormData) {
   const opis = String(form.get("opis") ?? "").trim().slice(0, 500);
   if (opis) return `/dashboard/new?opis=${encodeURIComponent(opis)}`;
   const jar = await cookies();
-  // Picked a mod pack on the home page before signing up: the create page with it.
+  // Picked a mod pack or a plan on the home page before signing up: the create page with it.
   const pack = startPackQuery(jar.get(START_PACK_COOKIE)?.value);
   if (pack) {
     jar.delete(START_PACK_COOKIE);
