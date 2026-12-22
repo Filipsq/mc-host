@@ -40,7 +40,6 @@ type Ctx = { server: Server; steps: string[]; t: (typeof pl)["assistant"] };
 type ToolDef = { name: string; description: string; input_schema: Record<string, unknown>; run: (input: Record<string, unknown>, ctx: Ctx) => Promise<string> };
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
-const isRedirect = (err: unknown) => typeof (err as { digest?: unknown })?.digest === "string" && (err as { digest: string }).digest.startsWith("NEXT_REDIRECT");
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** A fresh copy of the server, after a tool changed it. */
@@ -88,6 +87,7 @@ function settingsForm(s: Server, change: Record<string, unknown>) {
   if (view != null) form.set("viewDistance", String(view));
   const players = Array.isArray(v.whitelistPlayers) ? v.whitelistPlayers.filter((p): p is string => typeof p === "string") : s.whitelistPlayers;
   form.set("players", players.join("\n"));
+  form.set("now", "on"); // saved and rebuilt before the assistant goes on
   return form;
 }
 
@@ -169,11 +169,7 @@ const TOOLS: ToolDef[] = [
     run: async (input, ctx) => {
       ctx.steps.push(ctx.t.steps.settings);
       await reload(ctx);
-      // On success the action sends the browser to the overview (a redirect, thrown): here that means saved.
-      const r = await saveSettingsAction(ctx.server.id, {}, settingsForm(ctx.server, input)).catch((err: unknown) => {
-        if (isRedirect(err)) return {} as Awaited<ReturnType<typeof saveSettingsAction>>;
-        throw err;
-      });
+      const r = await saveSettingsAction(ctx.server.id, {}, settingsForm(ctx.server, input));
       if (r.error) return `Not saved: ${pl.settings.errors[r.error] ?? r.error}${r.player ? ` (${r.player})` : ""}`;
       await reload(ctx);
       return `Saved. Settings now:\n${settingsLine(ctx.server)}`;

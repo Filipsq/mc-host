@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { Archive, Download, RotateCcw, Trash2 } from "lucide-react";
-import { createBackupAction, deleteBackupsAction, restoreBackupAction } from "../actions";
+import { deleteBackupsAction, restoreBackupAction, startBackupAction } from "../actions";
+import { useServerJob } from "./JobProvider";
 import { format, type Messages } from "@/i18n/messages";
 
 // Texts that name the backup come ready-made, so the dictionaries stay on the server.
@@ -12,7 +13,6 @@ export type BackupRow = {
   size: string;
   bytes: number;
   confirm: string;
-  restored: string;
   deleteConfirm: string;
   deleted: string;
 };
@@ -33,6 +33,8 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
   const [busy, setBusy] = useState<"backingUp" | "restoring" | "deleting" | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
+  const { job, watch } = useServerJob();
+
   function run(
     kind: "backingUp" | "restoring" | "deleting",
     action: () => Promise<{ error?: keyof Messages["server"]["errors"] }>,
@@ -44,6 +46,8 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
       const result = await action();
       setBusy(null);
       if (result.error) setMessage({ text: t.errors[result.error], error: true });
+      // A backup or a restore goes on in its window; deleting is done.
+      else if (kind !== "deleting") watch();
       else if (done) setMessage({ text: done, error: false });
     });
   }
@@ -61,7 +65,7 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
     <div className="stack">
       {canChange && (
         <div className="row wrap">
-          <button className="secondary" disabled={pending} onClick={() => run("backingUp", () => createBackupAction(id))}>
+          <button className="secondary" disabled={pending || !!job} onClick={() => run("backingUp", () => startBackupAction(id))}>
             <Archive size={16} aria-hidden /> {t.backups.backUpNow}
           </button>
           {older.length > 0 && (
@@ -84,7 +88,12 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
               <Trash2 size={16} aria-hidden /> {format(t.backups.deleteOld, { n: KEEP_NEWEST })}
             </button>
           )}
-          {busy && <span className="muted small">{t.backups[busy]}</span>}
+          {busy && busy !== "restoring" && <span className="muted small">{t.backups[busy]}</span>}
+          {!busy && job?.kind === "backup" && (
+            <span className="muted small">
+              {t.backups.backingUp} {job.percent}%
+            </span>
+          )}
         </div>
       )}
       {message && <p className={message.error ? "error" : "notice success"}>{message.text}</p>}
@@ -104,10 +113,10 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
                 {canChange && (
                   <button
                     className="secondary small"
-                    disabled={pending}
+                    disabled={pending || !!job}
                     onClick={() => {
                       if (!confirm(b.confirm)) return;
-                      run("restoring", () => restoreBackupAction(id, b.name), b.restored);
+                      run("restoring", () => restoreBackupAction(id, b.name));
                     }}
                   >
                     <RotateCcw size={15} aria-hidden /> {t.backups.restore}

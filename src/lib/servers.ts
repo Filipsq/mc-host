@@ -432,9 +432,27 @@ export const onHost = (s: Pick<Server, "status">) => ["RUNNING", "STOPPED", "SLE
  */
 export async function applyToHost(server: Server) {
   if (!onHost(server)) return;
-  await recreateServer(agentSpec(server), { keepStopped: true });
+  // Marked until it's done: if the rebuild fails (or the site restarts meanwhile), the
+  // next start rebuilds it instead of starting the old container (famuliada ran Paper
+  // while the panel said NeoForge, 2026-12-22).
+  await db.server.update({ where: { id: server.id }, data: { pluginsPending: true } });
+  const made = await recreateServer(agentSpec(server), { keepStopped: true });
   // The rebuild brought the plugin list up to date too.
-  if (server.pluginsPending) await db.server.update({ where: { id: server.id }, data: { pluginsPending: false } });
+  await db.server.update({ where: { id: server.id }, data: { pluginsPending: false } });
+  return made;
+}
+
+/** The server type the agent makes a Java server's container for (agent/main.go gameSpec). */
+function containerType(s: Pick<Server, "kind" | "modpackSource">) {
+  if (s.kind === "modpack") return s.modpackSource?.startsWith("curseforge") ? "AUTO_CURSEFORGE" : "MODRINTH";
+  return isModLoader(s.kind) ? s.kind.toUpperCase() : "PAPER";
+}
+
+/** Whether the server's container was made for another type than the panel has: it must be rebuilt, not started. */
+export async function wrongContainer(server: Server) {
+  if (server.edition !== "JAVA") return false;
+  const type = (await getServerState(server.id).catch(() => null))?.type;
+  return !!type && type !== containerType(server);
 }
 
 /**

@@ -95,6 +95,21 @@ func (a *agent) listBackups(id string) ([]backupInfo, error) {
 	return list, nil
 }
 
+// backupMaking is how many bytes the backup being written has so far, 0 when
+// none is: a partial file nothing has written to for a minute was left behind.
+func (a *agent) backupMaking(id string) int64 {
+	entries, _ := os.ReadDir(a.backupPath(id))
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".partial") {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) < time.Minute {
+			return fi.Size()
+		}
+	}
+	return 0
+}
+
 // backup copies the server's world into a new backup, then drops the oldest
 // ones beyond what its plan keeps.
 func (a *agent) backup(ctx context.Context, id string) (backupInfo, error) {
@@ -429,7 +444,7 @@ func (a *agent) backupsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, skipped := a.noBackup.Load(id)
-	writeJSON(w, http.StatusOK, map[string]any{"keep": keep, "backups": list, "noSpace": skipped})
+	writeJSON(w, http.StatusOK, map[string]any{"keep": keep, "backups": list, "noSpace": skipped, "making": a.backupMaking(id)})
 }
 
 func (a *agent) backupsCreate(w http.ResponseWriter, r *http.Request) {

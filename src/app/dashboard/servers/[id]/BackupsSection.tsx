@@ -64,7 +64,7 @@ export default async function BackupsSection({ server }: { server: Pick<Server, 
 function backupRows(
   backups: { name: string; size: number; createdAt: string }[],
   locale: string,
-  t: { restoreConfirm: string; restored: string; deleteConfirm: string; deleted: string },
+  t: { restoreConfirm: string; deleteConfirm: string; deleted: string },
 ): BackupRow[] {
   // Times are shown in Polish time: that's where the servers and players are.
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Warsaw" });
@@ -79,7 +79,6 @@ function backupRows(
       size,
       bytes: b.size,
       confirm: format(t.restoreConfirm, { date }),
-      restored: format(t.restored, { date }),
       deleteConfirm: format(t.deleteConfirm, { date }),
       deleted: format(t.deleted, { date }),
     };

@@ -834,19 +834,23 @@ func (a *agent) recreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer a.lockServer(req.ID)() // not mid-backup or mid-restore
+	// Finish even if the panel stops waiting (it restarts on an update): the panel has
+	// already saved the change, so the server must not stay in its old container.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), startRunMax)
+	defer cancel()
 	name := containerName(req.ID)
 	// ?start=if-running keeps a stopped or sleeping server off (new settings);
 	// otherwise the server starts (a plan was just paid for).
 	start := true
 	if r.URL.Query().Get("start") == "if-running" {
-		info, err := a.docker.InspectContainer(r.Context(), name)
+		info, err := a.docker.InspectContainer(ctx, name)
 		if err != nil && !errors.Is(err, errNotFound) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		start = err == nil && (info.State.Status == "running" || info.State.Status == "restarting")
 	}
-	if a.handleDockerErr(w, a.rebuild(r.Context(), req, start)) {
+	if a.handleDockerErr(w, a.rebuild(ctx, req, start)) {
 		return
 	}
 	// Said back, so the panel can tell a machine whose agent is too old to know the setting.
@@ -1272,6 +1276,12 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 		"startedAt":    info.State.StartedAt,
 		"exitCode":     info.State.ExitCode,
 		"restartCount": info.RestartCount,
+	}
+	// What the container runs (PAPER, NEOFORGE...), so the panel notices one that isn't what it has saved.
+	for _, e := range info.Config.Env {
+		if t, ok := strings.CutPrefix(e, "TYPE="); ok {
+			resp["type"] = t
+		}
 	}
 	if info.State.Status != "running" && info.State.Status != "restarting" {
 		reason := a.stopReason(id, info)

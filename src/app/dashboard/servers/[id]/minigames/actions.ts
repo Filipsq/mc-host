@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { applyToHost, onHost } from "@/lib/servers";
-import { planById } from "@/lib/plans";
+import { startJob, wantsBackup } from "@/lib/serverJob";
 import { offeredVersions } from "@/lib/addonVersions";
 import { activeLevel, nextWorldName, randomSeed } from "@/lib/worlds";
 import { MINIGAMES_FROM, minigamesBack, type MinigamesBack } from "@/lib/minigamesSwitch";
@@ -24,15 +24,12 @@ async function ownServer(id: string) {
 
 const page = (id: string, done: string) => `/dashboard/servers/${id}/minigames?done=${done}`;
 
-/** Turns Minigames on: the world played until now stays in Worlds, and what the server ran is remembered. */
-export async function enableMinigamesAction(id: string) {
+/** Turns Minigames on: the world played until now stays in Worlds, and what the server ran is remembered. The work goes on after the answer (src/lib/serverJob.ts). */
+export async function enableMinigamesAction(id: string, backup: boolean): Promise<void> {
   const server = await ownServer(id);
   if (!MINIGAMES_FROM.includes(server.kind)) redirect(`/dashboard/servers/${id}`);
   if (!onHost(server)) redirect(page(id, "notOnHost"));
-  try {
-    if (planById(server.plan).backupsKept > 0) {
-      await agent.createBackup(server.id).catch((err) => console.error("pre-minigames backup failed", server.id, err));
-    }
+  await startJob(server.id, "minigames", { backup: wantsBackup(server, backup), steps: ["files", "rebuild"] }, async (next) => {
     let level = server.minigamesLevel;
     let seed: string | undefined;
     if (!level) {
@@ -63,23 +60,21 @@ export async function enableMinigamesAction(id: string) {
         minigamesLevel: level,
       },
     });
+    next("rebuild");
     await applyToHost(updated);
     await logServerEvent(server, "minigamesOn", `z ${server.kind}`);
-  } catch (err) {
-    console.error("enable minigames failed", server.id, err);
-    redirect(page(id, "failed"));
-  }
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  redirect(page(id, "on"));
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return page(id, "on");
+  });
 }
 
 /** Goes back to what the server ran before Minigames, on its old world. The minigames world stays for next time. */
-export async function leaveMinigamesAction(id: string) {
+export async function leaveMinigamesAction(id: string): Promise<void> {
   const server = await ownServer(id);
   const back = minigamesBack(server);
   if (server.kind !== "minigames" || !back) redirect(`/dashboard/servers/${id}`);
   if (!onHost(server)) redirect(page(id, "notOnHost"));
-  try {
+  await startJob(server.id, "minigames", { steps: ["rebuild"] }, async () => {
     const updated = await db.server.update({
       where: { id: server.id },
       data: {
@@ -96,10 +91,7 @@ export async function leaveMinigamesAction(id: string) {
     });
     await applyToHost(updated);
     await logServerEvent(server, "minigamesOff", `na ${back.kind}`);
-  } catch (err) {
-    console.error("leave minigames failed", server.id, err);
-    redirect(page(id, "failed"));
-  }
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  redirect(page(id, "off"));
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return page(id, "off");
+  });
 }

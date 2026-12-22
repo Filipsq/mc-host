@@ -27,10 +27,12 @@ import {
   syncHostAliases,
   syncPeerRoutes,
   worldTooNew,
+  wrongContainer,
 } from "@/lib/servers";
 import { MAIN_NODE } from "@/lib/nodes";
 import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
 import { adminWorking } from "@/lib/adminWork";
+import { JobFailed, jobBlocks, startJob, wantsBackup } from "@/lib/serverJob";
 import { planById } from "@/lib/plans";
 import { startCheckout, syncDiskLimits } from "@/lib/billing";
 import { payMethod } from "@/lib/payMethod";
@@ -734,6 +736,8 @@ export async function setAutoRenewAction(id: string, on: boolean) {
 async function serverOrThrow(id: string, need: ServerNeed) {
   const access = await getServerAccess(id, (await requireUser()).id);
   if (!access || !allows(access, need)) throw new Error("Server not found");
+  // A change to it is under way (src/lib/serverJob.ts): its window covers the panel, this holds a click from another tab.
+  if (jobBlocks(id)) throw new Error("The server is being changed");
   // While an admin works on it (src/lib/adminWork.ts) the owner waits; the window says so, this holds a click that got past it.
   if (access.role !== "admin" && adminWorking(access.server)) throw new Error("An admin is working on this server");
   return access.server;
@@ -781,7 +785,8 @@ async function startServer(id: string): Promise<{ error?: ServerErrorCode; queue
   try {
     // Plugins changed while it ran: rebuild it with the new list on the way up.
     // Hytale: a new container brings a new game session (src/lib/hytale.ts).
-    if (server.pluginsPending || server.edition === "HYTALE") await agent.recreateServer(agentSpec(server));
+    // A container of another type (its rebuild failed after a type change) is made again too.
+    if (server.pluginsPending || server.edition === "HYTALE" || (await wrongContainer(server))) await agent.recreateServer(agentSpec(server));
     else
       await agent.startServer(server.id).catch(async (err) => {
         // Nothing on its machine (e.g. moved there before its container was built): build it now.
@@ -881,36 +886,33 @@ export async function reinstallLoaderAction(id: string): Promise<{ error?: Serve
 /**
  * Puts the server on another build of its mod loader ("" for the automatic one),
  * keeping its Minecraft version, world and mods. A running server restarts with
- * it; paid plans get a backup first.
+ * it; paid plans get a backup first unless the owner skips it. The work goes on
+ * after the answer (src/lib/serverJob.ts).
  */
-export async function saveLoaderVersionAction(id: string, build: string): Promise<{ error?: keyof Messages["settings"]["loaderVersion"]["errors"] }> {
+export async function saveLoaderVersionAction(
+  id: string,
+  build: string,
+  backup: boolean,
+): Promise<{ error?: keyof Messages["settings"]["loaderVersion"]["errors"]; started?: boolean }> {
   const server = await serverOrThrow(id, "settings");
   const loader = pickableLoader(server);
   if (!loader || typeof build !== "string") return { error: "failed" };
   const before = pinnedLoader(server) ?? "";
   // The same build again rebuilds the server with it, for one that didn't take it the first time.
   if (build && build !== before && !(await loaderBuilds(server)).includes(build)) return { error: "notOffered" };
-  const updated = await db.server.update({ where: { id: server.id }, data: { loaderVersion: build ? loaderPin(server, build) : null } });
-  const name = (b: string) => b || "automatycznie";
-  await logServerEvent(server, "settings", `${LOADER_NAMES[loader]}: ${build === before ? `${name(build)} jeszcze raz` : change(name(before), name(build))}`);
-  try {
-    if (build !== before && onHost(server) && planById(server.plan).backupsKept > 0) {
-      await agent.createBackup(server.id).catch((err) => console.error("pre-loader-change backup failed", server.id, err));
+  await startJob(server.id, "loader", { backup: onHost(server) && wantsBackup(server, backup), steps: ["rebuild"] }, async () => {
+    const updated = await db.server.update({ where: { id: server.id }, data: { loaderVersion: build ? loaderPin(server, build) : null } });
+    const name = (b: string) => b || "automatycznie";
+    await logServerEvent(server, "settings", `${LOADER_NAMES[loader]}: ${build === before ? `${name(build)} jeszcze raz` : change(name(before), name(build))}`);
+    const made = await applyToHost(updated);
+    if (made && build && made.loaderVersion !== build) {
+      console.error("the machine's agent is too old for a loader version, run update-nodes.sh", server.id, server.node);
+      throw new JobFailed("oldMachine");
     }
-    if (onHost(updated)) {
-      const made = await agent.recreateServer(agentSpec(updated), { keepStopped: true });
-      if (updated.pluginsPending) await db.server.update({ where: { id: server.id }, data: { pluginsPending: false } });
-      if (build && made.loaderVersion !== build) {
-        console.error("the machine's agent is too old for a loader version, run update-nodes.sh", server.id, server.node);
-        return { error: "oldMachine" };
-      }
-    }
-  } catch (err) {
-    console.error("apply loader version failed", server.id, err);
-    return { error: "applyFailed" };
-  }
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  return {};
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return `/dashboard/servers/${id}/settings?loader=saved`;
+  });
+  return { started: true };
 }
 
 /** Gives up a free server's place in the line for room to start. */
@@ -968,17 +970,35 @@ export async function createBackupAction(id: string): Promise<BackupResult> {
   return {};
 }
 
+/** The same from the panel's button: the backup goes on after the answer, with the panel free to use meanwhile. */
+export async function startBackupAction(id: string): Promise<BackupResult> {
+  const server = await serverOrThrow(id, "backups");
+  if (!backupsAllowed(server)) return { error: "backupFailed" };
+  const last = (await agent.listBackups(server.id).catch(() => null))?.backups[0];
+  if (last && Date.now() - Date.parse(last.createdAt) < BACKUP_COOLDOWN_MS) return { error: "tooSoon" };
+  await startJob(server.id, "backup", { steps: ["backup"], background: true }, async () => {
+    await agent.createBackup(server.id).catch((err) => {
+      console.error("backup failed", server.id, err);
+      throw new JobFailed("backupOnly");
+    });
+    await logServerEvent(server, "backup");
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+  });
+  return {};
+}
+
+/** Puts a backup back over the server's files; the work goes on after the answer (src/lib/serverJob.ts). */
 export async function restoreBackupAction(id: string, name: string): Promise<BackupResult> {
   const server = await serverOrThrow(id, "backups");
   if (!backupsAllowed(server) || !BACKUP_NAME.test(name)) return { error: "restoreFailed" };
-  try {
-    await agent.restoreBackup(server.id, name);
-  } catch (err) {
-    console.error("restore failed", server.id, name, err);
-    return { error: "restoreFailed" };
-  }
-  await logServerEvent(server, "restore", name);
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
+  await startJob(server.id, "restore", { steps: ["restore"] }, async () => {
+    await agent.restoreBackup(server.id, name).catch((err) => {
+      console.error("restore failed", server.id, name, err);
+      throw new JobFailed("restore");
+    });
+    await logServerEvent(server, "restore", name);
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+  });
   return {};
 }
 
@@ -1012,7 +1032,7 @@ export async function deleteBackupsAction(id: string, names: string[]): Promise<
   return {};
 }
 
-export type SettingsState = { error?: keyof Messages["settings"]["errors"]; player?: string };
+export type SettingsState = { started?: boolean; error?: keyof Messages["settings"]["errors"]; player?: string };
 
 const settingsSchema = z.object({
   version: z.string().optional(),
@@ -1036,9 +1056,15 @@ const settingsSchema = z.object({
   crossplay: z.literal("on").optional(),
   hubLink: z.literal("on").optional(),
   alphaMods: z.literal("on").optional(),
+  backup: z.string().optional(), // "off" to skip the backup before another version
+  now: z.literal("on").optional(), // the AI assistant waits for the end instead of watching the window
 });
 
-/** Saves the game settings and rebuilds the server with them (a running one restarts). */
+/**
+ * Saves the game settings and rebuilds the server with them (a running one
+ * restarts). What can be refused is checked here; the work goes on after the
+ * answer (src/lib/serverJob.ts), with a backup before another version.
+ */
 export async function saveSettingsAction(id: string, _: SettingsState, form: FormData): Promise<SettingsState> {
   const server = await serverOrThrow(id, "settings");
   const parsed = settingsSchema.safeParse(Object.fromEntries(form));
@@ -1063,94 +1089,96 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
   // Names without a Minecraft account are fine too: the agent lists them by
   // their offline ID (agent/whitelist.go), so the server still starts.
   const nonPremium = canRunNonPremium({ ...server, version }) && s.nonPremium === "on";
-  // An older version can't open a world a newer one saved (the server would keep stopping),
-  // so the server gets a fresh world for it. The old one stays under Worlds, and
-  // "Cofnij zmianę" puts both the version and the world back.
-  let newWorld: string | null = null;
-  // On Fabric, Forge and NeoForge the mods change with the version (other builds, some dropped),
-  // and a world their old builds made rarely survives that, so it starts fresh too.
-  if (onHost(server) && version !== server.version && (isModLoader(server.kind) || (await worldTooNew(server, activeLevel(server), version)))) {
-    const { entries } = await agent.listFiles(server.id, ".").catch(() => ({ entries: [] as { name: string }[] }));
-    newWorld = nextWorldName([...entries.map((e) => e.name), activeLevel(server)]);
-  }
-  // Plugins and mods with nothing for the new version leave the list, and jars the panel
-  // downloaded (CurseForge, Hangar, SpigotMC) are picked again for it (src/lib/addonVersions.ts).
-  let plugins = server.plugins;
-  let dropped: string[] = [];
-  if (version !== server.version) {
-    const fitted = await fitAddonsToVersion(server, version);
-    if (!fitted) return { error: "curseforgeUnavailable" };
-    ({ plugins, dropped } = fitted);
-  }
-
   // Checked on the version saved now; kept as it was where there's no checkbox (mods).
   const hubLink = canHubLink({ ...server, version }) ? s.hubLink === "on" : server.hubLink;
+  const newVersion = version !== server.version;
 
-  const updated = await db.server.update({
-    where: { id: server.id },
-    data: {
-      version,
-      plugins,
-      gameMode: s.gameMode,
-      difficulty: s.difficulty,
-      motd: s.motd,
-      pvp: java ? s.pvp === "on" : server.pvp,
-      // The plan's limit is kept as no pick, so a bigger plan raises it.
-      maxPlayers: s.maxPlayers === undefined || s.maxPlayers === limit ? null : s.maxPlayers,
-      allowFlight: java ? s.allowFlight === "on" : server.allowFlight,
-      hardcore: java ? s.hardcore === "on" : server.hardcore,
-      commandBlocks: java ? s.commandBlocks === "on" : server.commandBlocks,
-      allowNether: java ? s.allowNether === "on" : server.allowNether,
-      allowEnd: java ? s.allowEnd === "on" : server.allowEnd,
-      forceGamemode: java ? s.forceGamemode === "on" : server.forceGamemode,
-      spawnMonsters: java ? s.spawnMonsters === "on" : server.spawnMonsters,
-      spawnProtection: java ? (s.spawnProtection ?? server.spawnProtection) : server.spawnProtection,
-      // The plan's default is kept as no pick, so changing plans moves it.
-      viewDistance: !java || s.viewDistance === undefined ? server.viewDistance : s.viewDistance === viewDistanceDefault(server.plan) ? null : s.viewDistance,
-      whitelist,
-      whitelistPlayers: players,
-      // On the version saved now: a mod server's login mod runs only on some.
-      onlineMode: !nonPremium,
-      // We add no login plugin: owners add one in Plugins if they want. A server that already
-      // runs non-premium with our AuthMe keeps it (its players have passwords there).
-      // A version our login mod doesn't run on leaves it to the owner too.
-      ownLogin: server.onlineMode || !ourLoginRuns({ ...server, version }) ? true : server.ownLogin,
-      // Kept as it was on a mod server, which has no checkbox for it.
-      crossplay: canCrossplay(server) ? s.crossplay === "on" : server.crossplay,
-      hubLink,
-      // Only mod loaders have the checkbox.
-      alphaMods: isModLoader(server.kind) ? s.alphaMods === "on" : server.alphaMods,
-      // Made once and kept: players' return tickets stay valid while the link is on.
-      ...(hubLink && !server.hubLinkPrivateKey && hubLinkKeys()),
-      // A new version can be taken back with "Cofnij zmianę" (src/lib/undoChange.ts).
-      ...(version !== server.version && { undoChange: undoSnapshot(server, "version", activeLevel(server)) }),
-      // Made on the next start, by the version picked now.
-      ...(newWorld && { level: newWorld, levelSeed: randomSeed(), levelType: "normal" }),
+  const failed = await startJob(
+    server.id,
+    newVersion ? "version" : "settings",
+    { backup: newVersion && onHost(server) && wantsBackup(server, s.backup), steps: newVersion ? ["files", "rebuild"] : ["rebuild"], now: s.now === "on" },
+    async (next) => {
+      // An older version can't open a world a newer one saved (the server would keep stopping),
+      // so the server gets a fresh world for it. The old one stays under Worlds, and
+      // "Cofnij zmianę" puts both the version and the world back.
+      let newWorld: string | null = null;
+      // On Fabric, Forge and NeoForge the mods change with the version (other builds, some dropped),
+      // and a world their old builds made rarely survives that, so it starts fresh too.
+      if (onHost(server) && version !== server.version && (isModLoader(server.kind) || (await worldTooNew(server, activeLevel(server), version)))) {
+        const { entries } = await agent.listFiles(server.id, ".").catch(() => ({ entries: [] as { name: string }[] }));
+        newWorld = nextWorldName([...entries.map((e) => e.name), activeLevel(server)]);
+      }
+      // Plugins and mods with nothing for the new version leave the list, and jars the panel
+      // downloaded (CurseForge, Hangar, SpigotMC) are picked again for it (src/lib/addonVersions.ts).
+      let plugins = server.plugins;
+      let dropped: string[] = [];
+      if (version !== server.version) {
+        const fitted = await fitAddonsToVersion(server, version);
+        if (!fitted) throw new JobFailed("curseforge");
+        ({ plugins, dropped } = fitted);
+      }
+
+      const updated = await db.server.update({
+        where: { id: server.id },
+        data: {
+          version,
+          plugins,
+          gameMode: s.gameMode,
+          difficulty: s.difficulty,
+          motd: s.motd,
+          pvp: java ? s.pvp === "on" : server.pvp,
+          // The plan's limit is kept as no pick, so a bigger plan raises it.
+          maxPlayers: s.maxPlayers === undefined || s.maxPlayers === limit ? null : s.maxPlayers,
+          allowFlight: java ? s.allowFlight === "on" : server.allowFlight,
+          hardcore: java ? s.hardcore === "on" : server.hardcore,
+          commandBlocks: java ? s.commandBlocks === "on" : server.commandBlocks,
+          allowNether: java ? s.allowNether === "on" : server.allowNether,
+          allowEnd: java ? s.allowEnd === "on" : server.allowEnd,
+          forceGamemode: java ? s.forceGamemode === "on" : server.forceGamemode,
+          spawnMonsters: java ? s.spawnMonsters === "on" : server.spawnMonsters,
+          spawnProtection: java ? (s.spawnProtection ?? server.spawnProtection) : server.spawnProtection,
+          // The plan's default is kept as no pick, so changing plans moves it.
+          viewDistance: !java || s.viewDistance === undefined ? server.viewDistance : s.viewDistance === viewDistanceDefault(server.plan) ? null : s.viewDistance,
+          whitelist,
+          whitelistPlayers: players,
+          // On the version saved now: a mod server's login mod runs only on some.
+          onlineMode: !nonPremium,
+          // We add no login plugin: owners add one in Plugins if they want. A server that already
+          // runs non-premium with our AuthMe keeps it (its players have passwords there).
+          // A version our login mod doesn't run on leaves it to the owner too.
+          ownLogin: server.onlineMode || !ourLoginRuns({ ...server, version }) ? true : server.ownLogin,
+          // Kept as it was on a mod server, which has no checkbox for it.
+          crossplay: canCrossplay(server) ? s.crossplay === "on" : server.crossplay,
+          hubLink,
+          // Only mod loaders have the checkbox.
+          alphaMods: isModLoader(server.kind) ? s.alphaMods === "on" : server.alphaMods,
+          // Made once and kept: players' return tickets stay valid while the link is on.
+          ...(hubLink && !server.hubLinkPrivateKey && hubLinkKeys()),
+          // A new version can be taken back with "Cofnij zmianę" (src/lib/undoChange.ts).
+          ...(version !== server.version && { undoChange: undoSnapshot(server, "version", activeLevel(server)) }),
+          // Made on the next start, by the version picked now.
+          ...(newWorld && { level: newWorld, levelSeed: randomSeed(), levelType: "normal" }),
+        },
+      });
+
+      if (version !== server.version) {
+        const notes = [newWorld && `nowy świat ${newWorld}`, dropped.length && `bez: ${dropped.join(", ")}`].filter(Boolean);
+        await logServerEvent(server, "version", change(server.version, version) + (notes.length ? ` (${notes.join("; ")})` : ""));
+      }
+      const changed = SETTING_FIELDS.filter((k) => JSON.stringify(server[k]) !== JSON.stringify(updated[k]));
+      if (changed.length) await logServerEvent(server, "settings", changed.map((k) => settingText(k, updated[k])).join(", "));
+      next("rebuild");
+      await applyToHost(updated);
+      revalidatePath(`/dashboard/servers/${id}`, "layout");
+      const params = new URLSearchParams({
+        settings: "saved",
+        ...(newWorld && { newWorld }),
+        ...(dropped.length && { dropped: dropped.join(", ").slice(0, 300) }),
+      });
+      return `/dashboard/servers/${id}?${params}`;
     },
-  });
-
-  if (version !== server.version) {
-    const notes = [newWorld && `nowy świat ${newWorld}`, dropped.length && `bez: ${dropped.join(", ")}`].filter(Boolean);
-    await logServerEvent(server, "version", change(server.version, version) + (notes.length ? ` (${notes.join("; ")})` : ""));
-  }
-  const changed = SETTING_FIELDS.filter((k) => JSON.stringify(server[k]) !== JSON.stringify(updated[k]));
-  if (changed.length) await logServerEvent(server, "settings", changed.map((k) => settingText(k, updated[k])).join(", "));
-  try {
-    if (onHost(server) && version !== server.version && planById(server.plan).backupsKept > 0) {
-      await agent.createBackup(server.id).catch((err) => console.error("pre-update backup failed", server.id, err));
-    }
-    await applyToHost(updated);
-  } catch (err) {
-    console.error("apply settings failed", server.id, err);
-    return { error: "applyFailed" };
-  }
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  const params = new URLSearchParams({
-    settings: "saved",
-    ...(newWorld && { newWorld }),
-    ...(dropped.length && { dropped: dropped.join(", ").slice(0, 300) }),
-  });
-  redirect(`/dashboard/servers/${id}?${params}`);
+  );
+  return failed ? { error: "applyFailed" } : { started: true };
 }
 
 // Settings worth a line on the server's history when they change (src/lib/serverEvents.ts).

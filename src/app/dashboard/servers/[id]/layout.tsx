@@ -45,6 +45,8 @@ import AdminWorkToggle from "./AdminWorkToggle";
 import AdminWorkDialog from "./AdminWorkDialog";
 import { adminWorking } from "@/lib/adminWork";
 import { questsFor } from "@/lib/quests";
+import JobProvider from "./JobProvider";
+import { runningJob } from "@/lib/serverJob";
 
 // Every page of a server's panel sits in one frame: the server's name, state
 // and Start/Stop buttons on top, and its menu down the left. Someone opening
@@ -241,10 +243,14 @@ export default async function ServerLayout({ children, params }: { children: Rea
     </>
   );
 
+  const job = runningJob(id);
+  const jobShown = job ? (job.background ? "hidden" : "window") : null;
+
   // The classic look, for those who found it easier: no menu, everything on the
   // overview with a card for each section, and a way back on every other page.
   if (classic) {
     return (
+      <JobProvider id={id} initial={jobShown} t={all.serverJob}>
       <main className="stack classic-panel">
         {banners}
         <div className="row classic-top">
@@ -286,6 +292,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
         <div className="classic-content">{children}</div>
         {(live === "starting" || live === "restarting") && <AutoRefresh />}
       </main>
+      </JobProvider>
     );
   }
 
@@ -297,6 +304,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
   const side = quests.length > 0 || sideAd;
 
   return (
+    <JobProvider id={id} initial={jobShown} t={all.serverJob}>
     <main className={["server-panel", side && "with-side", quests.length > 0 && "has-quests"].filter(Boolean).join(" ")}>
       {banners}
       {/* The view switch sits in the same spot as in the classic look, so switching back and forth stays under the cursor.
@@ -367,6 +375,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
       </div>
       {(live === "starting" || live === "restarting") && <AutoRefresh />}
     </main>
+    </JobProvider>
   );
 }
 

@@ -166,6 +166,7 @@ export type AgentState = {
   missingLibs?: { mod: string; lib: string }[]; // crashed: mods whose library the server couldn't get (agent/moddeps.go)
   diskMb?: number; // what its files take, as last measured
   diskLimitMb?: number;
+  type?: string; // the server type its container was made for: PAPER, NEOFORGE, MODRINTH...
 };
 
 /**
@@ -464,8 +465,8 @@ export async function openLogStream(id: string, signal: AbortSignal) {
 
 export type Backup = { name: string; size: number; createdAt: string };
 
-/** The server's backups, newest first, how many its plan keeps, and whether new ones are skipped because the machine's disk is nearly full. */
-export async function listBackups(id: string): Promise<{ keep: number; backups: Backup[]; noSpace?: boolean }> {
+/** The server's backups, newest first, how many its plan keeps, whether new ones are skipped because the machine's disk is nearly full, and how many bytes the one being made has so far. */
+export async function listBackups(id: string): Promise<{ keep: number; backups: Backup[]; noSpace?: boolean; making?: number }> {
   const res = await agentFetch(`/servers/${id}/backups`, { timeoutMs: 5_000 });
   return res.json();
 }
