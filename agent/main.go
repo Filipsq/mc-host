@@ -265,6 +265,7 @@ type agent struct {
 	repairSeen sync.Map           // container ID -> true: a stop auto-repair has looked at and left (autorepair.go)
 	udpPorts   sync.Map           // container ID -> the Bedrock port it publishes, 0 for none (bedrock.go)
 	boundPorts sync.Map           // container ID -> the host ports it publishes (ports.go)
+	realIP     sync.Map           // server ID -> whether it reads players' real addresses (realip.go)
 }
 
 func main() {
@@ -366,7 +367,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("game listener: %v", err)
 	}
-	rt := &router{lookup: a.lookupRoute, wake: a.wake, dial: dialTCP, progress: a.startProgress}
+	rt := &router{lookup: a.lookupRoute, wake: a.wake, dial: dialTCP, progress: a.startProgress,
+		peerHeader: os.Getenv("PEER_REAL_IP") == "on"}
 	go func() { log.Fatal(rt.serve(ln)) }()
 	log.Printf("routing Java players on %s", gameAddr)
 

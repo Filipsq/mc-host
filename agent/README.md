@@ -23,6 +23,7 @@ go test ./...
 | `AGENT_ADDR` | `:8081` | Listen address. Keep it private (firewall or VPN), never public |
 | `DOCKER_SOCKET` | `/var/run/docker.sock` | |
 | `GAME_ADDR` | `:25565` | Public Java port the router listens on |
+| `PEER_REAL_IP` | `off` | `on`: the main machine's router passes players' real addresses on to the other machines' routers (realip.go). Turn on only after every machine runs this agent |
 | `IDLE_SECONDS` | `100` | How long a free server may sit empty before sleeping |
 | `STATE_DIR` | `./state` | Remembers which servers were stopped by their owner (so players can't wake them) |
 | `BACKUP_DIR` | `./backups` | Where backups are kept: `<server id>/<UTC time>.tar.gz` |
@@ -85,6 +86,10 @@ A Java server runs the world `level` (default `world`; Bedrock `Bedrock level`),
 `onlineMode: false` (any Java kind) the server takes non-premium players. Without `ownLogin` the agent
 adds the login addon (AuthMe on Paper, EasyAuth/EasyLogin on the mod loader versions in agent/login.go),
 so players `/register` and `/login` with a password; with `ownLogin` the owner brings their own, on any version.
+Real player addresses (realip.go): a Paper server with `proxies.proxy-protocol: true` in
+`config/paper-global.yml` gets a PROXY protocol v2 header with each player's address from the router
+(read again on every start), and there AuthMe's sessions may stay on, since a session then only lets a
+player back in from the same computer. Every other server sees all players at the router's address.
 With `crossplay: true` (Paper kinds only) Bedrock players join too: the image downloads Geyser and
 Floodgate from GeyserMC (`PLUGINS`, always set on Paper so turning it off removes just those two)
 and ViaVersion from Modrinth (for servers older than the newest version), and the container's
