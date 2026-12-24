@@ -3663,7 +3663,7 @@ const en: Messages = {
     inviteTitle: "Add a friend",
     email: "Your friend's email",
     emailPlaceholder: "friend@example.com",
-    emailHint: "We'll send them an invitation. If they don't have an account yet, they get access once they sign up with this address.",
+    emailHint: "We'll send them an invitation. Use the address your friend has an account on or will sign up with. If they haven't confirmed it yet, the panel asks them to, and shows the server after that.",
     permsTitle: "What they can do",
     always: "Always: see the server, turn it on and off.",
     perms: {
@@ -3680,7 +3680,7 @@ const en: Messages = {
     count: "{n} of {max}",
     empty: "Nobody else has access yet.",
     joined: "Has an account",
-    waiting: "Waiting for sign-up",
+    waiting: "Waiting for them to sign up or confirm their email",
     save: "Save",
     saved: "Saved",
     remove: "Remove",
