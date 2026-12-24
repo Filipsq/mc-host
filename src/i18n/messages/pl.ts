@@ -3663,7 +3663,7 @@ const pl = {
     inviteTitle: "Dodaj znajomego",
     email: "Adres e-mail znajomego",
     emailPlaceholder: "kolega@example.com",
-    emailHint: "Wyślemy na ten adres zaproszenie. Jeśli ta osoba nie ma jeszcze konta, dostanie dostęp, gdy je założy na ten adres.",
+    emailHint: "Wyślemy na ten adres zaproszenie. Podaj ten sam adres, na który znajomy ma albo założy konto. Jeśli nie potwierdził jeszcze adresu, panel poprosi go o to i dopiero wtedy pokaże mu serwer.",
     permsTitle: "Co może robić",
     always: "Zawsze: widzi serwer, włącza go i wyłącza.",
     perms: {
@@ -3680,7 +3680,7 @@ const pl = {
     count: "{n} z {max}",
     empty: "Nikt poza Tobą nie ma jeszcze dostępu.",
     joined: "Ma konto",
-    waiting: "Czeka na założenie konta",
+    waiting: "Czeka, aż znajomy założy konto lub potwierdzi e-mail",
     save: "Zapisz",
     saved: "Zapisano",
     remove: "Usuń",
