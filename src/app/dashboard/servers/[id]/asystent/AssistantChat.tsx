@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Mic, MicOff, SendHorizontal, Trash2 } from "lucide-react";
+import { Check, Mic, MicOff, SendHorizontal, Square, Trash2 } from "lucide-react";
 import type { Messages } from "@/i18n/messages";
-import { askAssistantAction, clearAssistantAction, startAiTaskAction } from "./actions";
+import { askAssistantAction, clearAssistantAction, startAiTaskAction, stopAssistantAction } from "./actions";
 
 type Line = { id: string; role: "user" | "assistant"; text: string; steps: string[] };
 
@@ -13,6 +13,8 @@ type Props = {
   ready: boolean; // paid for with budget left
   locale: string;
   initial: Line[];
+  /** It's still on an earlier request (the page was reloaded meanwhile). */
+  working: boolean;
   /** "Utwórz z AI": the description the assistant builds the new server from, sent once on arrival. */
   task?: string;
   t: Messages["assistant"]["chat"];
@@ -37,13 +39,29 @@ function recognitionCtor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+function Steps({ steps }: { steps: string[] }) {
+  return (
+    <ul className="assistant-steps muted small">
+      {steps.map((s, i) => (
+        <li key={i}>
+          <Check size={14} aria-hidden /> <span>{s}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The chat with the assistant: type or say what to do; it answers with what it did. */
-export default function AssistantChat({ serverId, ready, locale, initial, task, t }: Props) {
+export default function AssistantChat({ serverId, ready, locale, initial, working, task, t }: Props) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(initial);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [starting, startTransition] = useTransition();
+  const [busy, setBusy] = useState(working);
+  const [steps, setSteps] = useState<string[]>([]);
+  const [stopping, setStopping] = useState(false);
+  const pending = starting || busy;
   const [listening, setListening] = useState(false);
   const [canSpeak, setCanSpeak] = useState(false);
   const recognition = useRef<Recognition | null>(null);
@@ -64,7 +82,42 @@ export default function AssistantChat({ serverId, ready, locale, initial, task, 
   }, [task, ready]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [lines.length, pending]);
+  }, [lines.length, pending, steps.length]);
+
+  // The work goes on by itself on the server; this follows it, also after a reload.
+  useEffect(() => {
+    if (!busy) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = async () => {
+      try {
+        const res = await fetch(`/api/servers/${serverId}/assistant`, { cache: "no-store" });
+        if (res.ok) {
+          const p = (await res.json()) as { working: boolean; steps?: string[]; reply?: { id: string; text: string; steps: string[] } };
+          if (gone) return;
+          if (!p.working) {
+            const reply = p.reply;
+            if (reply) setLines((l) => (l.some((x) => x.id === reply.id) ? l : [...l, { ...reply, role: "assistant" }]));
+            else setError(t.errors.interrupted); // the site restarted meanwhile
+            setBusy(false);
+            setSteps([]);
+            setStopping(false);
+            router.refresh(); // the budget bar and the server's state
+            return;
+          }
+          setSteps(p.steps ?? []);
+        }
+      } catch {
+        // Offline for a moment: ask again.
+      }
+      if (!gone) timer = setTimeout(look, 2000);
+    };
+    void look();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [busy, serverId, router, t.errors.interrupted]);
 
   const toggleMic = () => {
     if (listening) {
@@ -107,8 +160,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, task, 
         setError(t.errors[r.error]);
         return;
       }
-      setLines((l) => [...l, { id: `local-${Date.now()}-a`, role: "assistant", text: r.text, steps: r.steps }]);
-      router.refresh(); // the budget bar
+      setBusy(true);
     });
   };
 
@@ -137,19 +189,28 @@ export default function AssistantChat({ serverId, ready, locale, initial, task, 
         )}
         {lines.map((l) => (
           <div key={l.id} className={`assistant-line ${l.role}`}>
-            {l.steps.length > 0 && (
-              <ul className="assistant-steps muted small">
-                {l.steps.map((s, i) => (
-                  <li key={i}>
-                    <Check size={14} aria-hidden /> {s}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {l.steps.length > 0 && <Steps steps={l.steps} />}
             <p>{l.text}</p>
           </div>
         ))}
-        {pending && <p className="assistant-line assistant muted">{t.working}</p>}
+        {pending && (
+          <div className="assistant-line assistant">
+            {steps.length > 0 && <Steps steps={steps} />}
+            <p className="muted">{stopping ? t.stopping : t.working}</p>
+            {busy && !stopping && (
+              <button
+                type="button"
+                className="secondary small assistant-stop"
+                onClick={() => {
+                  setStopping(true);
+                  void stopAssistantAction(serverId);
+                }}
+              >
+                <Square size={14} aria-hidden /> {t.stop}
+              </button>
+            )}
+          </div>
+        )}
         <div ref={end} />
       </div>
 

@@ -1,0 +1,92 @@
+// Rules for the files the AI assistant reads and changes on a server
+// (src/app/dashboard/servers/[id]/asystent/fileTools.ts).
+
+/** Where the assistant keeps the earlier version of every file it changes. */
+export const COPIES_DIR = "kopie-asystenta";
+
+/** What stands in for a password or key the assistant must not see. */
+export const HIDDEN = "[hidden]";
+
+/** A path inside the server's folder, tidied, or null when it leads outside or isn't one. */
+export function cleanFilePath(input: string): string | null {
+  const parts = input.trim().replaceAll("\\", "/").split("/").filter((p) => p && p !== ".");
+  if (parts.includes("..") || /\p{Cc}/u.test(input)) return null;
+  const path = parts.join("/");
+  return path.length <= 1024 ? path || "." : null;
+}
+
+/** Keys and logins the platform keeps on the server; not for the assistant at all. */
+export const isPrivateFile = (path: string) => /^plugins\/MchostingLink(\/|$)/i.test(path) || /^\.mchost/i.test(path) || /^\.rcon-cli/i.test(path);
+
+const TEXT_FILE = /\.(ya?ml|json5?|toml|conf|cfg|ini|properties|txt|sk|lang|mcfunction|mcmeta|hocon|js|zs|snbt|csv|md)$/i;
+
+/** Why the assistant may not change a file, or null when it may. */
+export function whyNotWritable(path: string): string | null {
+  if (path === ".") return "That's the server's top folder, not a file.";
+  if (isPrivateFile(path)) return "That file belongs to the hosting platform.";
+  if (path === "server.properties") return "The panel writes server.properties itself on every start; use change_settings.";
+  if (path === COPIES_DIR || path.startsWith(`${COPIES_DIR}/`)) return "Those are the copies of earlier versions; leave them.";
+  if (!TEXT_FILE.test(path)) return "Only text files (configs, scripts, data packs) can be changed.";
+  return null;
+}
+
+const SECRET = /^(\s*(?:[-"'\w.]*(?:password|passwd|secret|token|api[-_]?key|private[-_]?key|webhook)[-\w.]*["']?)\s*[:=]\s*)(?!\s*(?:["']{2}|true|false|null|\d{1,3})\s*,?\s*$)\S.*$/i;
+
+/** The text with the values of passwords, tokens and keys taken out. */
+export const hideSecrets = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.replace(SECRET, (_, key: string) => `${key}${HIDDEN}`))
+    .join("\n");
+
+const SHOWN_CHARS = 10_000;
+
+/**
+ * The part of a file the assistant asked for: the lines around each match of
+ * `find`, or from a line on, as much as fits in one answer.
+ */
+export function filePart(text: string, { find, fromLine }: { find?: string; fromLine?: number }): string {
+  const lines = hideSecrets(text.replaceAll("\r\n", "\n")).split("\n");
+  if (find) {
+    const q = find.toLowerCase();
+    const hits = lines.flatMap((l, i) => (l.toLowerCase().includes(q) ? [i] : []));
+    if (!hits.length) return `No line has "${find}" (${lines.length} lines in the file).`;
+    const parts: string[] = [];
+    let shownTo = -1;
+    let chars = 0;
+    for (const hit of hits) {
+      if (hit <= shownTo) continue;
+      const from = Math.max(shownTo + 1, hit - 6);
+      const to = Math.min(lines.length - 1, hit + 14);
+      const part = `--- lines ${from + 1}-${to + 1}\n${lines.slice(from, to + 1).join("\n")}`;
+      if (parts.length && chars + part.length > SHOWN_CHARS) {
+        parts.push(`--- more matches further on; use from_line ${hit + 1}`);
+        break;
+      }
+      parts.push(part);
+      chars += part.length;
+      shownTo = to;
+    }
+    return parts.join("\n").slice(0, SHOWN_CHARS + 500);
+  }
+  const start = Math.min(Math.max(1, Math.trunc(fromLine ?? 1)), lines.length) - 1;
+  let end = start;
+  let chars = 0;
+  while (end < lines.length && (end === start || chars + lines[end].length < SHOWN_CHARS)) chars += lines[end++].length + 1;
+  const body = lines.slice(start, end).join("\n").slice(0, SHOWN_CHARS + 500);
+  const head = `--- lines ${start + 1}-${end} of ${lines.length}`;
+  return end < lines.length ? `${head}\n${body}\n--- the file goes on; use from_line ${end + 1}, or find` : `${head}\n${body}`;
+}
+
+/** Replaces the one place `old` stands at, keeping the file's line endings; or says why it can't. */
+export function replaceOnce(text: string, old: string, next: string): { text: string } | { problem: string } {
+  if (!old) return { problem: "old_text is empty." };
+  if (old.includes(HIDDEN) || next.includes(HIDDEN)) return { problem: `${HIDDEN} stands for a password or key; pick text without that line.` };
+  const crlf = text.includes("\r\n");
+  const fit = (s: string) => (crlf ? s.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n") : s);
+  const from = fit(old);
+  const at = text.indexOf(from);
+  if (at < 0) return { problem: "old_text isn't in the file exactly like that. Read that part again and copy it with its spaces." };
+  if (text.indexOf(from, at + 1) >= 0) return { problem: "old_text is in the file more than once. Add the lines around it so it's only one place." };
+  return { text: text.slice(0, at) + fit(next) + text.slice(at + from.length) };
+}
