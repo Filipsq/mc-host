@@ -29,21 +29,29 @@ const monthlyLimit = () => Number(process.env.AI_MONTHLY_LIMIT) || 1000;
 
 // Models that accept server-side fallbacks, which retry a declined request on
 // another model instead of failing it. Haiku has none.
-const FALLBACK_MODELS = /^claude-(opus-5|sonnet-5-5|fable-5)/;
+const FALLBACK_MODELS = /^claude-(opus-5|sonnet-5-[56]|fable-5)/;
 
 /** Per million tokens in USD, for the admin panel's cost estimate. */
-const PRICES: Record<string, { input: number; output: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20 },
-  "claude-sonnet-5-5": { input: 2, output: 10 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+type Price = { input: number; cacheRead: number; output: number; long?: Price }; // long: for prompts over LONG_PROMPT
+const LONG_PROMPT = 100_000;
+const OPUS: Price = { input: 4, cacheRead: 0.2, output: 20 };
+const SONNET: Price = { input: 2, cacheRead: 0.1, output: 10 };
+// platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-24.
+const PRICES: Record<string, Price> = {
+  "claude-opus-5-6": OPUS,
+  "claude-opus-5-5": OPUS,
+  "claude-sonnet-5-6": SONNET,
+  "claude-sonnet-5-5": SONNET,
+  "claude-haiku-5-5": { input: 0.1, cacheRead: 0.01, output: 0.5, long: { input: 0.5, cacheRead: 0.05, output: 2.5 } },
 };
 
 /** Estimated USD cost of a call from its usage, by list prices. */
 export function estimateCostUsd(model: string, u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
-  const price = PRICES[model] ?? PRICES["claude-opus-5-5"];
   const cacheRead = u.cache_read_input_tokens ?? 0;
   const cacheWrite = u.cache_creation_input_tokens ?? 0;
-  return (u.input_tokens * price.input + cacheRead * price.input * 0.1 + cacheWrite * price.input * 1.25 + u.output_tokens * price.output) / 1_000_000;
+  const base = PRICES[model] ?? OPUS;
+  const price = base.long && u.input_tokens + cacheRead + cacheWrite > LONG_PROMPT ? base.long : base;
+  return (u.input_tokens * price.input + cacheRead * price.cacheRead + cacheWrite * price.input * 1.25 + u.output_tokens * price.output) / 1_000_000;
 }
 
 const PLUGIN_NOTES: Record<KnownPlugin, string> = {
@@ -145,9 +153,10 @@ export async function suggestServer(
   if (text.length > DESCRIPTION_MAX) return { ok: false, error: "tooLong" };
 
   const now = Date.now();
+  // Only this creator: the paid assistant and the help chat have limits of their own.
   const [today, month] = await Promise.all([
-    db.aiUsage.count({ where: { userId, createdAt: { gte: new Date(now - 24 * 60 * 60 * 1000) } } }),
-    db.aiUsage.count({ where: { createdAt: { gte: monthStart(new Date(now)) } } }),
+    db.aiUsage.count({ where: { kind: "create", userId, createdAt: { gte: new Date(now - 24 * 60 * 60 * 1000) } } }),
+    db.aiUsage.count({ where: { kind: "create", createdAt: { gte: monthStart(new Date(now)) } } }),
   ]);
   if (month >= monthlyLimit()) return { ok: false, error: "monthlyLimit" };
   if (today >= aiDailyLimit()) return { ok: false, error: "dailyLimit" };
@@ -173,7 +182,6 @@ export async function suggestServer(
     const u = response.usage;
     const cacheRead = u.cache_read_input_tokens ?? 0;
     const cacheWrite = u.cache_creation_input_tokens ?? 0;
-    const price = PRICES[response.model] ?? PRICES[usedModel] ?? PRICES["claude-opus-5-5"];
     await db.aiUsage.create({
       data: {
         userId,
@@ -181,8 +189,7 @@ export async function suggestServer(
         model: response.model ?? usedModel,
         inputTokens: u.input_tokens + cacheRead + cacheWrite,
         outputTokens: u.output_tokens,
-        // Cache reads cost a tenth of the input price and cache writes a quarter more.
-        costUsd: (u.input_tokens * price.input + cacheRead * price.input * 0.1 + cacheWrite * price.input * 1.25 + u.output_tokens * price.output) / 1_000_000,
+        costUsd: estimateCostUsd(response.model ?? usedModel, u),
         ok: response.stop_reason !== "refusal" && !!response.parsed_output,
       },
     });
@@ -240,12 +247,12 @@ function monthStart(d: Date) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 }
 
-/** This month's AI use for the admin panel: calls and a rough cost in USD. */
+/** This month's AI use for the admin panel: the creator's calls against its limit, and a rough cost of all AI in USD. */
 export async function aiUsageThisMonth() {
-  const sum = await db.aiUsage.aggregate({
-    where: { createdAt: { gte: monthStart(new Date()) } },
-    _count: { _all: true },
-    _sum: { costUsd: true },
-  });
-  return { calls: sum._count._all, usd: sum._sum.costUsd ?? 0, limit: monthlyLimit() };
+  const createdAt = { gte: monthStart(new Date()) };
+  const [sum, calls] = await Promise.all([
+    db.aiUsage.aggregate({ where: { createdAt }, _sum: { costUsd: true } }),
+    db.aiUsage.count({ where: { kind: "create", createdAt } }),
+  ]);
+  return { calls, usd: sum._sum.costUsd ?? 0, limit: monthlyLimit() };
 }

@@ -2,7 +2,7 @@ import { cleanPromoFiles } from "@/lib/promoFiles";
 import "server-only";
 import { logServerEvent } from "./serverEvents";
 import { handOverLate } from "./supportBot";
-import type { Payment, Plan, Prisma, Server, ServerStatus, User } from "@prisma/client";
+import type { AiLevel, Payment, Plan, Prisma, Server, ServerStatus, User } from "@prisma/client";
 import { db } from "./db";
 import { stripe, stripeTestMode } from "./stripe";
 import { cashbillEnabled, createCashbillPayment } from "./cashbill";
@@ -14,7 +14,7 @@ import { periodPrice, type PeriodDays } from "./periods";
 import { canSellMemory, heldMemoryMb } from "./capacity";
 import { diskLimitMb } from "./disk";
 import { addonList, domainPaidFor, domainUntilAfter, hasOwnDomain, monthlyWithAddons, type AddonId } from "./addons";
-import { aiUntilAfter, assistantCreditUsd } from "./assistant";
+import { assistantAfter } from "./assistant";
 import {
   FREE_IDLE_DAYS,
   FREE_IDLE_FROM,
@@ -60,6 +60,9 @@ async function renewCodeFits(serverId: string, code: string) {
   return !!s && isRenewCodeFor(s, code);
 }
 
+/** The AI assistant in an order: days of a level with its budget for Claude, or only budget (a top-up: no days or level). */
+export type AssistantOrder = { days: number; amount: number; level?: AiLevel; creditUsd: number };
+
 /** Creates a pending payment and its payment page (CashBill, or Stripe Checkout outside PLN); returns the page URL. */
 export async function startCheckout(opts: {
   user: Pick<User, "id" | "email">;
@@ -77,8 +80,8 @@ export async function startCheckout(opts: {
   addonsOnly?: { amount: number }; // add-ons bought for the time left (addonCost); days is 0
   xbox?: { days: number; amount: number }; // console joining for a free server (xbox.ts); days is 0 and nothing else changes
   domain?: { days: number; amount: number }; // an own domain for a free server (DOMAIN_DAYS in addons.ts); the same
-  ai?: { days: number; amount: number }; // the AI assistant for any server (assistant.ts); the same
-  withAi?: { days: number; amount: number }; // the AI assistant bought together with a new server's plan ("Utwórz z AI"); no code takes money off it
+  ai?: AssistantOrder; // the AI assistant for any server, or a top-up of its budget (assistant.ts); the same
+  withAi?: AssistantOrder; // the AI assistant bought together with a new server's plan ("Utwórz z AI"); no code takes money off it
   creatorId?: string; // a creator code was entered (creator.ts): a new server's first payment costs less
   promoCode?: string; // seasonal code for a new server's first payment
   renewCode?: string; // the server's renewal code (renewCode.ts): a fifth off extending it, at most a month's worth
@@ -143,7 +146,9 @@ export async function startCheckout(opts: {
       addonsOnly: !!addonsOnly,
       xboxDays: xbox?.days ?? 0,
       domainDays: domain?.days ?? 0,
-      aiDays: ai?.days ?? withAi?.days ?? 0,
+      aiDays: (ai ?? withAi)?.days ?? 0,
+      aiLevel: (ai ?? withAi)?.level,
+      aiCreditUsd: (ai ?? withAi)?.creditUsd ?? 0,
       creatorId,
       promoCode: sale ? BLACK_FRIDAY_CODE : (promoCode ?? renewCode ?? startOffer),
       paysafecard,
@@ -151,9 +156,9 @@ export async function startCheckout(opts: {
   });
 
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
-  // With the assistant, the buyer lands where it starts building the server.
+  // With the assistant, the buyer lands on its page (where it starts building a new server).
   const home = `${appUrl}/dashboard/servers/${server.id}`;
-  const back = `${home}${withAi ? "/asystent" : ""}`;
+  const back = `${home}${ai || withAi ? "/asystent" : ""}`;
   if (adminTest) {
     // Marked like a Stripe test checkout, so it counts as a test payment (not revenue) and can be deleted in the admin panel.
     await db.payment.update({ where: { id: payment.id }, data: { stripeSessionId: `cs_test_admin_${payment.id}` } });
@@ -246,6 +251,8 @@ export async function fulfillPayment(paymentId: string) {
     // More backups are kept by the container, so it's rebuilt for them; disk and domain are sent below.
     const backupsChanged = server.addons.includes("backups") !== payment.addons.includes("backups");
     addonsChanged = addonList(server.addons).join() !== addonList(payment.addons).join();
+    // The AI assistant bought with the plan ("Utwórz z AI").
+    if (payment.aiDays > 0) await addAssistant(tx, server, payment, now);
     const needsHost = planChanged || backupsChanged || server.status === "AWAITING_PAYMENT" || server.status === "SUSPENDED";
     return tx.server.update({
       where: { id: server.id },
@@ -261,8 +268,6 @@ export async function fulfillPayment(paymentId: string) {
         // Paid with its renewal code: used up.
         ...(payment.promoCode && payment.promoCode === server.renewCode && { renewCodeUsedAt: now }),
         ...(needsHost && { status: "PROVISIONING" }),
-        // The AI assistant bought with the plan ("Utwórz z AI").
-        ...(payment.aiDays > 0 && { aiUntil: aiUntilAfter(server, payment.aiDays, now), aiCreditUsd: { increment: assistantCreditUsd() } }),
       },
       include: OWNER,
     });
@@ -330,23 +335,30 @@ async function fulfillDomainPayment(paymentId: string): Promise<boolean> {
   return true;
 }
 
+/** Adds what a payment bought of the AI assistant to its server: days, level and budget. */
+async function addAssistant(tx: Prisma.TransactionClient, server: Server, payment: Pick<Payment, "aiDays" | "aiLevel" | "aiCreditUsd">, now: Date) {
+  const { add, data } = assistantAfter(server, payment, now);
+  // Added, not set: the assistant may be spending from it right now.
+  const { aiCreditUsd } = await tx.server.update({ where: { id: server.id }, data: { ...data, aiCreditUsd: { increment: add } } });
+  return tx.server.update({ where: { id: server.id }, data: { aiCreditFull: aiCreditUsd } });
+}
+
 /**
- * A payment for the AI assistant: adds its days and one purchase's budget for
- * Claude (assistant.ts). Safe to call more than once.
+ * A payment for the AI assistant: its days, level and budget for Claude, or
+ * only budget (a top-up). Safe to call more than once.
  */
 async function fulfillAssistantPayment(paymentId: string): Promise<boolean> {
-  const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { aiDays: true, days: true, serverId: true } });
-  if (payment.aiDays <= 0 || payment.days > 0) return false;
+  const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { aiDays: true, aiLevel: true, aiCreditUsd: true, days: true, serverId: true } });
+  if ((payment.aiDays <= 0 && payment.aiCreditUsd <= 0) || payment.days > 0) return false;
   const now = new Date();
-  const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
-  if (claimed.count === 0) return true;
-  const server = payment.serverId ? await db.server.findUnique({ where: { id: payment.serverId } }) : null;
-  if (!server) return true; // deleted before the payment went through
-  const updated = await db.server.update({
-    where: { id: server.id },
-    data: { aiUntil: aiUntilAfter(server, payment.aiDays, now), aiCreditUsd: { increment: assistantCreditUsd() } },
+  // Together, so a failure halfway leaves the payment to be applied on the next try.
+  const updated = await db.$transaction(async (tx) => {
+    const claimed = await tx.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
+    const server = claimed.count && payment.serverId ? await tx.server.findUnique({ where: { id: payment.serverId } }) : null;
+    return server && addAssistant(tx, server, payment, now);
   });
-  console.info("assistant paid", server.id, payment.aiDays, "days, until", updated.aiUntil?.toISOString(), "budget", updated.aiCreditUsd.toFixed(3));
+  if (!updated) return true; // applied already, or the server was deleted before the payment went through
+  console.info("assistant paid", updated.id, updated.aiLevel, payment.aiDays, "days, until", updated.aiUntil?.toISOString(), "budget", updated.aiCreditUsd.toFixed(3));
   return true;
 }
 

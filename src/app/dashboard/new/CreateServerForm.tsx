@@ -84,7 +84,7 @@ type Props = {
     initialPrompt?: string;
     /** "Utwórz z AI": the creator is shown, and its pick comes with the paid assistant. Otherwise only a link to it. */
     open: boolean;
-    assistant: { price: string; days: number };
+    assistant: { days: number; levels: { id: string; name: string; for: string; price: string }[] };
   };
 };
 
@@ -223,6 +223,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
   // "Utwórz z AI": the description the assistant builds from, and whether it's bought with the server.
   const [aiTask, setAiTask] = useState("");
   const [withAssistant, setWithAssistant] = useState(false);
+  const [levelId, setLevelId] = useState(ai?.assistant.levels[0].id);
+  const assistant = ai && { days: ai.assistant.days, price: (ai.assistant.levels.find((l) => l.id === levelId) ?? ai.assistant.levels[0]).price };
   const assistantFits = edition === "JAVA" || edition === "BEDROCK"; // Minecraft only
   const assistantOn = !!ai?.open && !!aiTask && withAssistant && assistantFits;
 
@@ -318,7 +320,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         <Link className="button secondary" href="?ai=1">
           <Sparkles size={18} aria-hidden /> {ai.t.openCreator}
         </Link>
-        <span className="muted small">{format(ai.t.openCreatorHint, ai.assistant)}</span>
+        <span className="muted small">{format(ai.t.openCreatorHint, { price: ai.assistant.levels[0].price, days: ai.assistant.days })}</span>
       </p>
     )}
     {ai?.open && (
@@ -760,16 +762,32 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           <input type="checkbox" name="withAssistant" checked={withAssistant} onChange={(e) => setWithAssistant(e.target.checked)} />
           <span className="stack-tight">
             <span>
-              <Sparkles size={16} aria-hidden /> {format(ai.t.withAssistant, ai.assistant)}
+              <Sparkles size={16} aria-hidden /> {format(ai.t.withAssistant, assistant!)}
             </span>
-            <span className="muted small">{plan === "FREE" ? ai.t.withAssistantFree : format(ai.t.withAssistantHint, ai.assistant)}</span>
+            <span className="muted small">{plan === "FREE" ? ai.t.withAssistantFree : format(ai.t.withAssistantHint, assistant!)}</span>
           </span>
         </label>
+      )}
+      {/* A free server's assistant is bought on its own page, with the levels there. */}
+      {assistantOn && paying && (
+        <div className="stack-tight ai-levels" role="radiogroup" aria-label={ai!.t.withAssistantLevel}>
+          {ai!.assistant.levels.map((l) => (
+            <label key={l.id} className="choice plan-choice">
+              <input type="radio" name="assistantLevel" value={l.id} checked={l.id === levelId} onChange={() => setLevelId(l.id)} />
+              <span className="stack-tight">
+                <strong>
+                  {l.name} · +{l.price}
+                </strong>
+                <span className="muted small">{l.for}</span>
+              </span>
+            </label>
+          ))}
+        </div>
       )}
       {/* Pinned to the bottom of the side card (on phones, of the screen) so it's always in sight. */}
       <div className="new-submit">
         {state.error && <p className="error">{t.errors[state.error]}</p>}
-        {plan === "FREE" && assistantOn && <p className="notice">{format(ai!.t.payPlus,{price:ai!.assistant.price})}</p>}
+        {plan === "FREE" && assistantOn && <p className="notice">{format(ai!.t.payPlus, { price: assistant!.price })}</p>}
         {plan === "FREE" ? (
           <button type="submit" name="plan" value="FREE" formNoValidate disabled={pending} className="free-button">
             {pending && !testing ? t.creating : forUser ? forUser.submit : t.createFree}
@@ -782,7 +800,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
             {paying && total && !pending && (
               <span className="new-submit-total">
                 {total}
-                {assistantOn && ` ${format(ai!.t.payPlus, { price: ai!.assistant.price })}`}
+                {assistantOn && ` ${format(ai!.t.payPlus, { price: assistant!.price })}`}
               </span>
             )}
           </span>

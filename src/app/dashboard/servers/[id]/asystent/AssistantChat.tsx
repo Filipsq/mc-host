@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Mic, MicOff, SendHorizontal, Square, Trash2 } from "lucide-react";
-import type { Messages } from "@/i18n/messages";
+import { format, type Messages } from "@/i18n/messages";
+import type { Brain } from "@/lib/assistant";
 import { askAssistantAction, clearAssistantAction, startAiTaskAction, stopAssistantAction } from "./actions";
 
-type Line = { id: string; role: "user" | "assistant"; text: string; steps: string[] };
+type Line = { id: string; role: "user" | "assistant"; text: string; steps: string[]; usedPercent?: number | null };
 
 type Props = {
   serverId: string;
@@ -17,6 +18,9 @@ type Props = {
   working: boolean;
   /** "Utwórz z AI": the description the assistant builds the new server from, sent once on arrival. */
   task?: string;
+  /** The modes of the server's level, cheapest first. */
+  brains: readonly Brain[];
+  names: Messages["assistant"]["brains"];
   t: Messages["assistant"]["chat"];
 };
 
@@ -52,10 +56,12 @@ function Steps({ steps }: { steps: string[] }) {
 }
 
 /** The chat with the assistant: type or say what to do; it answers with what it did. */
-export default function AssistantChat({ serverId, ready, locale, initial, working, task, t }: Props) {
+export default function AssistantChat({ serverId, ready, locale, initial, working, task, brains, names, t }: Props) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(initial);
   const [text, setText] = useState("");
+  const [picked, setPicked] = useState<Brain>();
+  const brain = picked && brains.includes(picked) ? picked : brains[brains.length - 1]; // the level's best, also right after moving up a level
   const [error, setError] = useState<string | null>(null);
   const [starting, startTransition] = useTransition();
   const [busy, setBusy] = useState(working);
@@ -93,7 +99,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
       try {
         const res = await fetch(`/api/servers/${serverId}/assistant`, { cache: "no-store" });
         if (res.ok) {
-          const p = (await res.json()) as { working: boolean; steps?: string[]; reply?: { id: string; text: string; steps: string[] } };
+          const p = (await res.json()) as { working: boolean; steps?: string[]; reply?: { id: string; text: string; steps: string[]; usedPercent: number | null } };
           if (gone) return;
           if (!p.working) {
             const reply = p.reply;
@@ -155,7 +161,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
     if (!fromTask) setText("");
     setLines((l) => [...l, { id: `local-${Date.now()}`, role: "user", text: trimmed, steps: [] }]);
     startTransition(async () => {
-      const r = fromTask ? await startAiTaskAction(serverId) : await askAssistantAction(serverId, trimmed);
+      const r = fromTask ? await startAiTaskAction(serverId) : await askAssistantAction(serverId, trimmed, brain);
       if ("error" in r) {
         setError(t.errors[r.error]);
         return;
@@ -191,6 +197,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
           <div key={l.id} className={`assistant-line ${l.role}`}>
             {l.steps.length > 0 && <Steps steps={l.steps} />}
             <p>{l.text}</p>
+            {l.usedPercent != null && <p className="muted small assistant-used">{l.usedPercent < 1 ? t.usedLittle : format(t.used, { percent: Math.round(l.usedPercent) })}</p>}
           </div>
         ))}
         {pending && (
@@ -214,6 +221,20 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
         <div ref={end} />
       </div>
 
+      {brains.length > 1 && (
+        <fieldset className="assistant-brains" disabled={!ready || pending}>
+          <legend className="small">{t.mode}</legend>
+          <div>
+            {brains.map((b) => (
+              <label key={b}>
+                <input type="radio" name="brain" value={b} checked={b === brain} onChange={() => setPicked(b)} />
+                <span>{names[b].name}</span>
+              </label>
+            ))}
+          </div>
+          <p className="muted small">{names[brain].hint}</p>
+        </fieldset>
+      )}
       <form
         className="assistant-form"
         onSubmit={(e) => {

@@ -12,7 +12,7 @@ export const CHART_DAYS = 30;
 
 export type RevenuePayment = Pick<
   Payment,
-  "id" | "plan" | "days" | "amount" | "currency" | "paidAt" | "upgradeFrom" | "renewal" | "addons" | "addonsOnly" | "xboxDays" | "domainDays" | "aiDays" | "paysafecard"
+  "id" | "plan" | "days" | "amount" | "currency" | "paidAt" | "upgradeFrom" | "renewal" | "addons" | "addonsOnly" | "xboxDays" | "domainDays" | "aiDays" | "aiLevel" | "aiCreditUsd" | "paysafecard"
 > & {
   user: { id: string; email: string };
   server: { id: string; name: string } | null;
@@ -46,12 +46,15 @@ export function describePayment(p: RevenuePayment, all: Messages) {
   const r = t.revenueChart;
   const addonNames = p.addons.filter((a): a is AddonId => (ADDONS as readonly string[]).includes(a)).map((a) => all.paidAddons.names[a]);
   if (p.mcoinOrder) return format(t.mcoinPayment, { n: p.mcoinOrder.mcoins, nick: p.mcoinOrder.nick });
-  if (p.aiDays > 0) return format(r.ai, { n: p.aiDays });
+  // Bought together with a plan, it's named after it below.
+  const ai = p.aiDays > 0 ? format(r.ai, { level: all.assistant.levels[p.aiLevel ?? "STANDARD"].name, n: p.aiDays }) : p.aiCreditUsd > 0 ? r.aiTopup : "";
+  if (ai && !p.days) return ai;
   if (p.xboxDays > 0) return format(r.xbox, { n: p.xboxDays });
   if (p.domainDays > 0) return format(r.domain, { n: p.domainDays });
   if (p.addonsOnly) return format(r.addons, { names: addonNames.join(", ") });
   const base = p.upgradeFrom ? format(t.upgradeRow, { from: all.plans[p.upgradeFrom], plan: all.plans[p.plan] }) : format(t.paidDays, { plan: all.plans[p.plan], n: p.days });
-  const withAddons = addonNames.length > 0 && !p.upgradeFrom ? `${base} + ${addonNames.join(", ")}` : base;
+  const extras = [...addonNames, ...(ai ? [ai] : [])];
+  const withAddons = extras.length > 0 && !p.upgradeFrom ? `${base} + ${extras.join(", ")}` : base;
   return p.gift ? format(r.gift, { what: withAddons }) : withAddons;
 }
 

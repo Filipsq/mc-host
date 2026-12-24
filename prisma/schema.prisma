@@ -174,6 +174,7 @@ model AiMessage {
   role      String // "user" or "assistant"
   text      String
   steps     String[] @default([])
+  usedPercent Float? // the assistant's answer: how much of the limit the request used up
   createdAt DateTime @default(now())
 
   @@index([serverId, createdAt])
@@ -333,7 +334,9 @@ model Server {
   // The AI assistant (src/lib/assistant.ts): paid until when, and how much of its
   // bought budget for Claude is left, in USD. Bought ASSISTANT_DAYS at a time.
   aiUntil              DateTime?
+  aiLevel              AiLevel        @default(STANDARD) // which models it may use
   aiCreditUsd          Float          @default(0)
+  aiCreditFull         Float          @default(0) // the budget right after the last purchase: 100% on the limit bar
   aiTask               String? // "Utwórz z AI": the description the assistant builds from once paid
   aiMessages           AiMessage[]
   // Java only: players may go to the Nether, everyone joins in the server's game mode
@@ -546,6 +549,13 @@ model ServerMember {
   @@index([email])
 }
 
+// Levels of the paid AI assistant (src/lib/assistant.ts).
+enum AiLevel {
+  STANDARD
+  PRO
+  MAX
+}
+
 enum PaymentStatus {
   PENDING
   PAID
@@ -589,6 +599,10 @@ model Payment {
   domainDays            Int           @default(0)
   // Days of the AI assistant bought for a server (src/lib/assistant.ts): nothing else changes, and days is 0.
   aiDays                Int           @default(0)
+  // The assistant's level these days are for, and the budget for Claude (USD) the payment adds.
+  // A budget with aiDays 0 is a top-up.
+  aiLevel               AiLevel?
+  aiCreditUsd           Float         @default(0)
   // Bought with this user's creator code, so CREATOR_DISCOUNT percent cheaper (src/lib/creator.ts).
   creatorId             String?
   // Bought with a promo code (src/lib/halloween.ts) or the start offer ("start", src/lib/startOffer.ts), so cheaper.
