@@ -11,6 +11,7 @@ import { formatPrice } from "@/lib/plans";
 import { isMinecraft } from "@/lib/otherGames";
 import { paysafecardEnabled } from "@/lib/cashbill";
 import { ASSISTANT_DAYS, ASSISTANT_PRICE, assistantPaid, assistantReady, creditPercent } from "@/lib/assistant";
+import { isWorking } from "@/lib/assistantWork";
 import AssistantChat from "./AssistantChat";
 import BuyAssistantForm from "./BuyAssistantForm";
 import AutoRefresh from "@/components/AutoRefresh";
@@ -35,7 +36,7 @@ export default async function AssistantPage({
   const paid = assistantPaid(server);
   const ready = assistantReady(server);
   const adminTest = server.adminTest && (await isAdmin(session.user.id));
-  const history = paid ? await db.aiMessage.findMany({ where: { serverId: server.id }, orderBy: { createdAt: "asc" }, take: 60 }) : [];
+  const history = paid ? await db.aiMessage.findMany({ where: { serverId: server.id }, orderBy: { createdAt: "desc" }, take: 60 }).then((m) => m.reverse()) : [];
   const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(d);
   const percent = creditPercent(server);
   // Back from paying for "Utwórz z AI" before the payment is confirmed: wait for it here.
@@ -77,6 +78,7 @@ export default async function AssistantPage({
           ready={ready}
           locale={locale}
           initial={history.map((m) => ({ id: m.id, role: m.role === "assistant" ? "assistant" : "user", text: m.text, steps: m.steps }))}
+          working={isWorking(server.id)}
           task={ready && server.aiTask ? server.aiTask : undefined}
           t={t.chat}
         />
