@@ -121,6 +121,12 @@ export default function PrivacyEn({ site }: { site: string }) {
           are and gives us your email address and Google account ID; we never see your Google password.
         </li>
         <li>
+          <strong>Google Ireland Limited</strong> (Ireland), Google AdSense: ads on the Service’s public pages. Your
+          browser then connects to Google, which receives data such as your IP address, browser details and the address
+          of the page you visit (see section 7). We do not give Google your email address or server data for advertising.
+          Google may transfer data to Google LLC in the USA under the EU-US Data Privacy Framework.
+        </li>
+        <li>
           <strong>Microsoft Ireland Operations Limited</strong> (Ireland), the Xbox Live service: only when a server’s owner
           turns on console joining. The owner signs the server’s Xbox account in with Microsoft directly (we never see the
           password), and the program next to the server keeps only the sign-in token and the gamertags and Xbox IDs of players
@@ -185,7 +191,7 @@ export default function PrivacyEn({ site }: { site: string }) {
       </p>
 
       <h2>7. Cookies</h2>
-      <p>We only use cookies the Service needs to work:</p>
+      <p>Our own cookies are ones the Service needs to work:</p>
       <ul>
         <li><code>authjs.session-token</code>: keeps you logged in (up to 30 days);</li>
         <li><code>authjs.csrf-token</code>, <code>authjs.callback-url</code>, <code>authjs.pkce.code_verifier</code>: protect logging in (also with Google);</li>
@@ -193,9 +199,30 @@ export default function PrivacyEn({ site }: { site: string }) {
         <li><code>push</code>: once you turn on notifications, tells which device stops getting them when you log out (1 year).</li>
       </ul>
       <p>
-        We use no analytics or advertising cookies. Stripe’s payment page sets its own cookies, described in Stripe’s
-        privacy policy.
+        We use no analytics cookies. Stripe’s payment page sets its own cookies, described in Stripe’s privacy policy.
       </p>
+      <p>
+        <strong>Google ads.</strong> The Service uses Google AdSense. Third-party vendors, including Google, use cookies
+        (and similar technologies) to serve ads based on a user’s prior visits to this Service or other websites.
+        Google’s advertising cookies let Google and its partners choose ads, limit how often they appear, measure them
+        and detect abuse. The legal basis is your consent (Art. 6(1)(a) GDPR) where the law requires it. You can refuse
+        or withdraw it, and the Service works the same.
+      </p>
+      <ul>
+        <li>
+          Turn off personalised ads in{" "}
+          <a href="https://adssettings.google.com" target="_blank" rel="noreferrer">Google’s Ads Settings</a>, and ads
+          from other vendors at{" "}
+          <a href="https://www.youronlinechoices.com" target="_blank" rel="noreferrer">youronlinechoices.com</a>.
+        </li>
+        <li>
+          How Google uses this data:{" "}
+          <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">
+            policies.google.com/technologies/partner-sites
+          </a>.
+        </li>
+        <li>You can also delete or block cookies in your browser’s settings.</li>
+      </ul>
 
       <h2>8. Players on servers</h2>
       <p>

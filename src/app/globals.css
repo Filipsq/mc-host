@@ -949,13 +949,12 @@ main.compare { max-width: 1080px; }
 .invite-days { gap: 14px; flex-wrap: nowrap; }
 .invite-days > svg { color: var(--accent); flex: none; }
 .invite-card { justify-content: space-between; }
-/* Not "ad-…": ad blockers hide those class names, and the admin's note should still show. */
-.thanks-card { overflow: hidden; }
-.thanks-card .adsbygoogle { min-height: 90px; }
-.thanks-card .adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
-/* A free server's panel: a tall ad in a third column, only where the screen has room for it. */
-.side-ad { display: none; }
-/* The right column (Księga questów, and a free server's ad): above the page's content until the
+/* The ad under a guide: no space and no label until Google fills it. */
+.content-promo > p { display: none; }
+.content-promo:has(.adsbygoogle[data-ad-status="filled"]) { margin: 32px 0; }
+.content-promo:has(.adsbygoogle[data-ad-status="filled"]) > p { display: block; margin: 0 0 6px; }
+.content-promo .adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
+/* The right column (Księga questów): above the page's content until the
    screen is wide enough for a third column. */
 .panel-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .panel-side:not(:has(.quest-book, .quest-reopen)) { display: none; }
@@ -970,9 +969,6 @@ main.compare { max-width: 1080px; }
   .with-side .server-nav { grid-row: 1; grid-column: 1; }
   .with-side .server-content { grid-row: 1; grid-column: 2; }
   .with-side .panel-side { grid-row: 1; grid-column: 3; position: sticky; top: 84px; display: flex; }
-  .with-side .side-ad { display: block; }
-  .thanks-card.side { padding: 14px 16px; }
-  .thanks-card.side .adsbygoogle { min-height: 600px; }
 }
 .app-card { gap: 12px; }
 .app-card > p { margin: 0; }

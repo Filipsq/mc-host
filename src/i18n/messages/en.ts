@@ -336,8 +336,6 @@ const en: Messages = {
     },
   },
   dashboard: {
-    adLabel: "Ad · this helps support our business, thank you! ~ admin",
-    adBlocked: "Your ad blocker is on. Turn it off for mchosting.pl to help us keep free servers running. Thank you!",
     playersOnline: "{n} online",
     copyAddress: "Copy address",
     title: "Your servers",
@@ -3811,7 +3809,7 @@ const en: Messages = {
       { name: "Starts without a queue", cells: [["yes", "No queue"], ["no", "Queue after you click Start"], ["some", "A start queue is possible"], ["some", "When no slots are free, the start waits"]] },
       { name: "Starts when a player joins", cells: [["yes", "Yes, on Java (start Bedrock from the panel)"], ["some", "Only through the Dawn launcher with autostart on"], ["no", "No, start it in the panel or on the Start Server page"], ["info", "Doesn't sleep while you keep renewing the timer"]] },
       { name: "No \"are you still playing\" clicks", cells: [["yes", "Nothing to click"], ["some", "Confirm the start in the queue"], ["no", "An \"are you there?\" check at most every 3 hours"], ["no", "Renew every 8 hours or the server turns off"]] },
-      { name: "No ads", cells: [["yes", "No ads"], ["no", "Ads, ad blocker must be off"], ["no", "Ads, ad blocker must be off"], ["yes", "No ads"]] },
+      { name: "No ads", cells: [["yes", "No ads in the panel or on the server"], ["no", "Ads, ad blocker must be off"], ["no", "Ads, ad blocker must be off"], ["yes", "No ads"]] },
       { name: "Java and Bedrock crossplay", cells: [["yes", "On from the start"], ["some", "Install Geyser in the panel"], ["some", "Pick Geyser in the version changer"], ["info", "Not mentioned on their site"]] },
       { name: "Live statistics", cells: [["yes", "RAM, CPU, TPS and player charts for 24 hours, player list"], ["some", "TPS, RAM and player count"], ["some", "Live CPU, RAM and disk, player count; TPS through the spark plugin"], ["info", "Live console; their site says nothing about statistics"]] },
       { name: "Access for friends", cells: [["yes", "Up to {members} people, with permissions"], ["yes", "Yes"], ["yes", "Yes, 14 permission groups"], ["no", "Not on the free plan"]] },

@@ -335,8 +335,6 @@ const pl = {
     },
   },
   dashboard: {
-    adLabel: "Reklamka · dzięki temu wspieracie nasz biznes, dziękuję! ~ admin",
-    adBlocked: "Masz włączoną blokadę reklam. Wyłącz ją na mchosting.pl, a pomożesz nam utrzymać darmowe serwery. Dziękuję!",
     playersOnline: "{n} online",
     copyAddress: "Kopiuj adres",
     title: "Twoje serwery",
@@ -3812,7 +3810,7 @@ const pl = {
       { name: "Start bez kolejki", cells: [["yes", "Bez kolejki"], ["no", "Kolejka po kliknięciu Start"], ["some", "Możliwa kolejka przy starcie"], ["some", "Gdy brak wolnych miejsc, start czeka"]] },
       { name: "Włącza się, gdy gracz wchodzi", cells: [["yes", "Tak, na Javie (Bedrock włączysz w panelu)"], ["some", "Tylko przez launcher Dawn z włączonym autostartem"], ["no", "Nie, start w panelu lub na stronie Start Server"], ["info", "Nie usypia, dopóki przedłużasz licznik"]] },
       { name: "Bez potwierdzania, że grasz", cells: [["yes", "Nic nie trzeba klikać"], ["some", "Potwierdzenie startu w kolejce"], ["no", "Pytanie „czy jesteś?” najwyżej co 3 godziny"], ["no", "Przedłużanie co 8 godzin, inaczej serwer się wyłącza"]] },
-      { name: "Bez reklam", cells: [["yes", "Bez reklam"], ["no", "Reklamy, adblock trzeba wyłączyć"], ["no", "Reklamy, adblock trzeba wyłączyć"], ["yes", "Bez reklam"]] },
+      { name: "Bez reklam", cells: [["yes", "Bez reklam w panelu i na serwerze"], ["no", "Reklamy, adblock trzeba wyłączyć"], ["no", "Reklamy, adblock trzeba wyłączyć"], ["yes", "Bez reklam"]] },
       { name: "Crossplay Java i Bedrock", cells: [["yes", "Włączony od razu"], ["some", "Geyser do zainstalowania w panelu"], ["some", "Geyser do wybrania w zmianie wersji"], ["info", "Strona o tym nie pisze"]] },
       { name: "Statystyki na żywo", cells: [["yes", "Wykresy RAM, CPU, TPS i graczy z 24 godzin, lista graczy"], ["some", "TPS, RAM i liczba graczy"], ["some", "CPU, RAM i dysk na żywo, liczba graczy; TPS przez plugin spark"], ["info", "Konsola na żywo; o statystykach strona nie pisze"]] },
       { name: "Dostęp dla znajomych", cells: [["yes", "Do {members} osób, z uprawnieniami"], ["yes", "Tak"], ["yes", "Tak, 14 grup uprawnień"], ["no", "Nie w planie darmowym"]] },

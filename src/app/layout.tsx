@@ -91,7 +91,7 @@ export default async function RootLayout({
           }}
         />
         <ServiceWorker />
-        {/* AdSense: shows Google's cookie consent message and fills the panel's ad box. */}
+        {/* AdSense: shows Google's cookie consent message and fills the ad under the guides. */}
         <Script
           async
           src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
