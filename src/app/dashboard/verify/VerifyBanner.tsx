@@ -6,7 +6,7 @@ import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 
 /** On the server list while friends' invitations wait for the address to be confirmed. */
-export default function VerifyBanner({ t, email, count }: { t: Messages["emailVerify"]; email: string; count: number }) {
+export default function VerifyBanner({ t, email, count, google }: { t: Messages["emailVerify"]; email: string; count: number; google: boolean }) {
   const [state, action, pending] = useActionState(sendVerifyLinkAction, {});
   return (
     <div className="card stack">
@@ -22,6 +22,7 @@ export default function VerifyBanner({ t, email, count }: { t: Messages["emailVe
           </button>
         </form>
       )}
+      {google && (state.sent || state.error) && <p className="muted small">{format(t.noMail, { email })}</p>}
     </div>
   );
 }

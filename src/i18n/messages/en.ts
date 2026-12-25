@@ -2895,7 +2895,7 @@ const en: Messages = {
     },
     resetLink: {
       title: "Password link",
-      hint: "When the reset email doesn't arrive: create a link and send it to the customer in the chat. They set a new password themselves. The link works for {hours} hours, once.",
+      hint: "When the reset email doesn't arrive: create a link and send it to the customer in the chat. They set a new password themselves. The link works for {hours} hours, once. It also confirms their email, so servers friends shared with them show up.",
       submit: "Create link",
       copy: "Copy link",
       copied: "Copied",
@@ -2905,6 +2905,11 @@ const en: Messages = {
     version: "Version",
     reminderSent: "Reminder sent",
     termsAccepted: "Accepted the terms",
+    emailConfirmed: "Email confirmed",
+    emailNotConfirmed: "no",
+    sharedJoined: "sees this server",
+    sharedWaiting: "can't see it: email not confirmed",
+    sharedNone: "Nobody has added {email} to their server. If the customer says they were let in, their friend may have mistyped the address.",
     openPanel: "Open the server's panel",
     payments: "Payments",
     announcement: {
@@ -3854,6 +3859,7 @@ const en: Messages = {
     sending: "Sending…",
     sent: "We sent a link to {email}. Click it in the email.",
     tooMany: "We already sent the link. Check your inbox (and spam) or try again in an hour.",
+    noMail: "No email after a few minutes? Check spam, or sign out and sign in with the Google button as {email}. That confirms the address right away.",
     doneTitle: "Address confirmed",
     done: "Thanks! The servers your friends shared with you are on your list now.",
     badTitle: "This link doesn't work",
