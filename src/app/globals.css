@@ -705,6 +705,44 @@ button.stop:hover:not(:disabled) { background: rgb(248 113 113 / 0.1); color: va
   color: var(--fg); text-decoration: none; overflow-wrap: anywhere;
 }
 .server-switch-list a:hover { background: var(--surface); }
+.server-top, .server-nav-top { display: flex; flex-direction: column; min-width: 0; }
+.server-top { gap: 18px; }
+.server-nav-top { gap: 14px; }
+/* On a computer the menu starts at the top, beside the server's name, and always fits the window:
+   its rows (--rows, set in ServerNav) share the height that is left, so there is nothing to scroll in it. */
+@media (min-width: 901px) {
+  .server-body { grid-template-rows: auto 1fr; }
+  .server-top { grid-column: 2 / -1; grid-row: 1; }
+  .server-nav { grid-column: 1; grid-row: 1 / -1; }
+  .server-content { grid-column: 2; grid-row: 2; }
+  .server-nav-body {
+    --row: clamp(24px, calc((100dvh - 84px - 12px - var(--nav-rest)) / var(--rows)), 40px);
+    --nav-rest: 250px; /* everything but the rows: padding, switcher, search, group titles, gaps */
+    gap: 12px;
+  }
+  .server-nav-top { gap: 8px; }
+  .server-nav-group { gap: 0; }
+  .server-nav-group a { height: var(--row); padding-block: 0; font-size: clamp(0.86rem, calc(var(--row) * 0.46), 1rem); }
+}
+/* Laptops: a thin line instead of each group's title. */
+@media (min-width: 901px) and (max-height: 860px) {
+  .server-nav-body { --nav-rest: 160px; padding: 8px; gap: 8px; }
+  .server-nav-title { height: 0; margin: 0; padding: 0; overflow: hidden; }
+  .server-nav-group + .server-nav-group { padding-top: 7px; border-top: 1px solid var(--border); }
+  .server-nav-top .server-switch summary, .server-nav-top .server-switch-back { padding: 5px 10px; }
+  .server-nav-top .panel-search-menu { padding: 5px 10px; min-height: 0; }
+}
+/* Small windows: the server's name and the search share one line. */
+@media (min-width: 901px) and (max-height: 720px) {
+  .server-nav-body { --nav-rest: 114px; padding-block: 5px; }
+  .server-nav-top { flex-direction: row; }
+  .server-nav-top > :first-child { flex: 1; min-width: 0; }
+  .server-nav-top .panel-search-menu span, .server-nav-top .panel-search-menu kbd { display: none; }
+}
+/* Only a window too low for even the tightest rows scrolls the menu itself. */
+@media (min-width: 901px) and (max-height: 600px) {
+  .server-nav-body { max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
 /* The classic panel (src/lib/panelView.ts): one page, no menu on the left. */
 /* As wide as the menu look, so the switch between the two stays in one spot. */
 main.classic-panel { max-width: 1240px; }
@@ -721,7 +759,8 @@ main.classic-panel { max-width: 1240px; }
 .danger-zone { border-color: rgb(248 113 113 / 0.3); }
 .danger-zone > span { min-width: 0; flex: 1 1 260px; }
 @media (max-width: 900px) {
-  .server-body { grid-template-columns: 1fr; gap: 14px; }
+  .server-body { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .server-top { gap: 14px; }
   .server-nav { position: relative; top: 0; z-index: 6; }
   .server-nav-toggle { display: flex; width: 100%; justify-content: flex-start; }
   .server-nav-toggle span { flex: 1; text-align: left; }
@@ -959,16 +998,14 @@ main.compare { max-width: 1080px; }
 .panel-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .panel-side:not(:has(.quest-book, .quest-reopen)) { display: none; }
 @media (min-width: 901px) and (max-width: 1279px) {
-  .has-quests .server-nav { grid-row: 1 / span 2; }
-  .has-quests .panel-side { grid-column: 2; grid-row: 1; }
-  .has-quests .server-content { grid-column: 2; grid-row: 2; }
+  .has-quests .server-body { grid-template-rows: auto auto 1fr; }
+  .has-quests .panel-side { grid-column: 2; grid-row: 2; }
+  .has-quests .server-content { grid-row: 3; }
 }
 @media (min-width: 1280px) {
   main.server-panel.with-side { max-width: 1460px; }
   .with-side .server-body { grid-template-columns: 240px minmax(0, 1fr) 236px; }
-  .with-side .server-nav { grid-row: 1; grid-column: 1; }
-  .with-side .server-content { grid-row: 1; grid-column: 2; }
-  .with-side .panel-side { grid-row: 1; grid-column: 3; position: sticky; top: 84px; display: flex; }
+  .with-side .panel-side { grid-row: 2; grid-column: 3; position: sticky; top: 84px; display: flex; }
 }
 .app-card { gap: 12px; }
 .app-card > p { margin: 0; }
@@ -2478,10 +2515,10 @@ button.pay-button { display: flex; flex-wrap: wrap; align-items: center; justify
 .panel-search-menu:hover:not(:disabled) span { color: var(--fg); }
 /* The top one is for phones only; on a computer the view switch keeps its place on the right. */
 .panel-search-phone { display: none; }
-.server-panel > .classic-top { justify-content: flex-end; }
+.server-top > .classic-top { justify-content: flex-end; }
 @media (max-width: 900px) {
   .panel-search-phone { display: inline-flex; }
-  .server-panel > .classic-top { justify-content: space-between; }
+  .server-top > .classic-top { justify-content: space-between; }
   .server-nav-search { display: none; }
 }
 @media (hover: none), (max-width: 640px) {

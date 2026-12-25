@@ -302,6 +302,9 @@ export default async function ServerLayout({ children, params }: { children: Rea
   return (
     <JobProvider id={id} initial={jobShown} t={all.serverJob}>
     <main className={["server-panel", side && "with-side", quests.length > 0 && "has-quests"].filter(Boolean).join(" ")}>
+      <div className="server-body">
+      {/* First in the page for phones; on a computer it sits right of the menu, which then starts at the very top and never moves. */}
+      <div className="server-top">
       {banners}
       {/* The view switch sits in the same spot as in the classic look, so switching back and forth stays under the cursor.
           The search lives in the menu above "Przegląd" on a computer; this one is for phones, where the menu is folded away. */}
@@ -339,7 +342,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
         </div>
         <ServerControls id={server.id} live={live} t={t} />
       </header>
-      <div className="server-body">
+      </div>
         <ServerNav
           id={server.id}
           name={server.name}
