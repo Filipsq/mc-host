@@ -100,6 +100,14 @@ export function assistantAfter(s: Pick<Server, "aiUntil" | "aiLevel" | "aiCredit
   return { add: p.aiCreditUsd || assistantLevel(bought).creditUsd, data: { aiUntil: aiUntilAfter(s, p.aiDays, now), aiLevel } };
 }
 
+/** What adding `percent` of the level's limit for free changes on the server; like a top-up, it turns an ended assistant on for a few days. */
+export function giftCredit(s: Pick<Server, "aiUntil" | "aiLevel" | "aiCreditUsd" | "aiCreditFull">, percent: number, now = new Date()) {
+  const whole = assistantLevel(s.aiLevel).creditUsd;
+  const add = (whole * percent) / 100;
+  // Unlike a purchase, it doesn't move the bar's 100%, unless there's more now than that.
+  return { add, data: { ...(!assistantPaid(s, now) && { aiUntil: aiUntilAfter(s, TOPUP_GRACE_DAYS, now) }), aiCreditFull: Math.max(s.aiCreditFull || whole, s.aiCreditUsd + add) } };
+}
+
 /** `usd` as a share of the full limit, 0-100. */
 export const limitShare = (usd: number, full: number) => Math.max(0, Math.min(100, (usd / (full || ASSISTANT_LEVELS[0].creditUsd)) * 100));
 

@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { KeyRound, Trash2 } from "lucide-react";
-import { adminAddonsAction, adminChangePlanAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, moveServerAdminAction, playerSlotsAction, type AddonsState, type DeployKeyState, type GiftState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
+import { adminAddonsAction, adminChangePlanAction, aiLimitAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, moveServerAdminAction, playerSlotsAction, type AddonsState, type AiLimitState, type DeployKeyState, type GiftState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 import type { AddonId } from "@/lib/addons";
@@ -85,6 +85,23 @@ export function SlotsForm({ id, slots, t }: { id: string; slots: number | null; 
       </div>
       {state.error && <p className={state.error === "failed" ? "notice warn" : "error"}>{t.errors[state.error]}</p>}
       {state.saved && !state.error && <p className="notice success">{t.done}</p>}
+    </form>
+  );
+}
+
+export function AiLimitForm({ id, t }: { id: string; t: Messages["admin"]["aiLimit"] }) {
+  const [state, action, pending] = useActionState<AiLimitState, FormData>(aiLimitAction.bind(null, id), {});
+  return (
+    <form action={action} className="stack">
+      <div className="row gift-row">
+        <label>
+          {t.percent}
+          <input name="percent" type="number" min={1} max={500} defaultValue={50} required />
+        </label>
+        <button disabled={pending}>{t.submit}</button>
+      </div>
+      {state.error && <p className="error">{t.invalid}</p>}
+      {state.percent !== undefined && <p className="notice success">{format(t.done, { percent: state.percent })}</p>}
     </form>
   );
 }

@@ -22,6 +22,7 @@ import { sendPaymentHelp } from "@/lib/paymentHelp";
 import { deleteAccount } from "@/lib/accountDeletion";
 import type { DeleteAccountState } from "@/components/DeleteAccountForm";
 import { startServerAction } from "@/app/dashboard/servers/actions";
+import { creditPercent, giftCredit } from "@/lib/assistant";
 import { newDeployKey } from "@/lib/deployKey";
 import { PAYMENT_PERIODS, parseDay } from "@/lib/machinePayments";
 
@@ -112,6 +113,23 @@ export async function playerSlotsAction(id: string, _: SlotsState, form: FormDat
     }
   }
   return { saved: true };
+}
+
+export type AiLimitState = { error?: "invalid"; percent?: number };
+
+/** Adds a share of the AI assistant's limit without a payment (Fiq asked 2026-12-25: one plugin ate half of a customer's). */
+export async function aiLimitAction(id: string, _: AiLimitState, form: FormData): Promise<AiLimitState> {
+  await requireAdmin();
+  const percent = Number(form.get("percent"));
+  const before = await db.server.findUnique({ where: { id } });
+  if (!before || !Number.isInteger(percent) || percent < 1 || percent > 500) return { error: "invalid" };
+  const { add, data } = giftCredit(before, percent);
+  // Added, not set: the assistant may be spending from it right now.
+  const server = await db.server.update({ where: { id }, data: { ...data, aiCreditUsd: { increment: add } } });
+  console.info("admin added assistant limit", id, percent);
+  await logServerEvent(server, "aiLimit", `+${percent}%`);
+  revalidatePath(`/admin/servers/${id}`);
+  return { percent: creditPercent(server) };
 }
 
 export type AddonsState = { error?: "free" | "failed"; saved?: boolean };

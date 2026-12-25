@@ -3,7 +3,7 @@ import type { Server } from "@prisma/client";
 import * as agent from "@/lib/agent";
 import { AgentError } from "@/lib/agent";
 import { canChangeFiles, EDIT_MAX_BYTES, fileError } from "@/lib/files";
-import { COPIES_DIR, cleanFilePath, filePart, HIDDEN, isPrivateFile, replaceOnce, whyNotWritable } from "@/lib/assistantFiles";
+import { brokenBy, COPIES_DIR, cleanFilePath, type Edit, filePart, HIDDEN, isPrivateFile, replaceEach, whyNotWritable } from "@/lib/assistantFiles";
 import { logServerEvent } from "@/lib/serverEvents";
 
 // The assistant's hands in the server's files: it reads and changes the text
@@ -70,6 +70,8 @@ export async function readFileText(server: Server, input: string, part: { find?:
 /** Saves the text, with the file's earlier version kept first; returns what to tell the model. */
 async function save(server: Server, path: string, before: string | null, text: string, stamp: string) {
   if (before === text) return "Nothing to change: the file already is like that.";
+  const broken = brokenBy(path, before, text);
+  if (broken) return `Not saved, nothing changed: the file wouldn't be valid any more, so the plugin couldn't read it. ${broken}`;
   try {
     if (before !== null) {
       const copy = `${COPIES_DIR}/${stamp}/${path}`;
@@ -96,13 +98,15 @@ function writable(server: Server, input: string): { path: string } | { problem: 
   return no ? { problem: no } : { path };
 }
 
-export async function editFileText(server: Server, input: string, old: string, next: string, stamp: string) {
+export async function editFileText(server: Server, input: string, edits: Edit[], stamp: string) {
   const at = writable(server, input);
   if ("problem" in at) return at.problem;
+  if (!edits.length) return "Not changed: no edits given.";
   const got = await readText(server.id, at.path);
   if ("problem" in got) return got.problem;
-  const changed = replaceOnce(got.text, old, next);
-  return "problem" in changed ? `Not changed: ${changed.problem}` : save(server, at.path, got.text, changed.text, stamp);
+  const { text, made, problems } = replaceEach(got.text, edits);
+  const left = problems.length ? `\nNot made:\n${problems.join("\n")}` : "";
+  return made ? `${await save(server, at.path, got.text, text, stamp)}${left}` : `Not changed.${left}`;
 }
 
 export async function writeFileText(server: Server, input: string, text: string, stamp: string) {

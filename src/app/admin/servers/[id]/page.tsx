@@ -8,9 +8,11 @@ import { isServerKind } from "@/lib/modpacks";
 import { diskLimitMb } from "@/lib/disk";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { formats } from "../../format";
+import { format } from "@/i18n/messages";
 import { EDITION_NAMES } from "@/lib/editions";
 import PaymentTable from "../../PaymentTable";
-import { AddonsForm, DeleteButton, DeployKeyForm, GiftForm, MoveForm, PlanChangeForm, SlotsForm } from "./AdminServerActions";
+import { AddonsForm, AiLimitForm, DeleteButton, DeployKeyForm, GiftForm, MoveForm, PlanChangeForm, SlotsForm } from "./AdminServerActions";
+import { creditPercent } from "@/lib/assistant";
 import { nodes } from "@/lib/nodes";
 import { plans } from "@/lib/plans";
 import { ADDONS, addonFits } from "@/lib/addons";
@@ -145,6 +147,14 @@ export default async function AdminServer({ params }: Props) {
             <SlotsForm id={server.id} slots={server.playerSlots} t={t.slots} />
           </section>
         )}
+        <section className="card stack">
+          <h3>{t.aiLimit.title}</h3>
+          <p className="muted small">{t.aiLimit.hint}</p>
+          {server.aiUntil && (
+            <p className="small">{format(t.aiLimit.left, { percent: creditPercent(server), level: all.assistant.levels[server.aiLevel].name, date: f.dateTime(server.aiUntil) })}</p>
+          )}
+          <AiLimitForm id={server.id} t={t.aiLimit} />
+        </section>
         {server.edition === "JAVA" && (
           <section className="card stack">
             <h3>{t.deployKey.title}</h3>

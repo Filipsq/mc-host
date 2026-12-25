@@ -2495,6 +2495,7 @@ const pl = {
         planChange: "Plan zmieniony przez admina",
         addons: "Dodatki zmienione przez admina",
         slots: "Sloty graczy",
+        aiLimit: "Limit asystenta AI dodany przez admina",
         minigamesOn: "Minigry włączone",
         minigamesOff: "Minigry wyłączone",
         xboxOn: "Konsole włączone",
@@ -2941,6 +2942,15 @@ const pl = {
         free: "Darmowy serwer nie ma dodatków. Najpierw zmień plan.",
         failed: "Zapisano, ale maszyna nie przyjęła zmiany. Zrestartuj serwer.",
       },
+    },
+    aiLimit: {
+      title: "Limit asystenta AI",
+      hint: "Dokłada limit bez płatności, np. gdy asystent zużył go za dużo. 100% to cały limit z zakupu poziomu, który ma serwer. Jeśli asystent jest wyłączony, włączy się na 7 dni.",
+      left: "Zostało {percent}% limitu, poziom {level}, do {date}.",
+      percent: "Ile procent dodać",
+      submit: "Dodaj limit",
+      done: "Dodano. Teraz zostało {percent}% limitu.",
+      invalid: "Podaj liczbę od 1 do 500.",
     },
     slots: {
       title: "Sloty graczy",
@@ -4024,6 +4034,7 @@ const pl = {
       editFile: "Zmieniam plik",
       writeFile: "Zapisuję plik",
       restoreFile: "Przywracam plik",
+      advisor: "Pytam o radę mądrzejszą AI",
     },
     chat: {
       empty: "Napisz, co mam zrobić, albo kliknij przykład:",
