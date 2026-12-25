@@ -25,8 +25,6 @@ import { takesBedrockPlayers } from "@/lib/xbox";
 import { takesBedrockAddons } from "@/lib/bedrockAddons";
 import EditionIcon from "@/components/EditionIcon";
 import AutoRefresh from "@/components/AutoRefresh";
-import AdBox from "@/components/AdBox";
-import { ADSENSE_SLOT } from "@/lib/ads";
 import LeaveButton from "./LeaveButton";
 import ServerControls from "./ServerControls";
 import QueueNotice from "./QueueNotice";
@@ -296,12 +294,10 @@ export default async function ServerLayout({ children, params }: { children: Rea
     );
   }
 
-  // Free servers get a tall ad right of the panel on wide screens; paid ones never see ads.
-  const sideAd = !!ADSENSE_SLOT && server.plan === "FREE" && !server.adminTest;
   // The Księga questów: the owner's own first steps only (not a friend's, not an admin helping).
   const q = all.quests;
   const quests = access.role === "owner" ? questsFor(groups, addons, q.items) : [];
-  const side = quests.length > 0 || sideAd;
+  const side = quests.length > 0;
 
   return (
     <JobProvider id={id} initial={jobShown} t={all.serverJob}>
@@ -363,11 +359,6 @@ export default async function ServerLayout({ children, params }: { children: Rea
                 running={live === "online"}
                 t={q}
               />
-            )}
-            {sideAd && (
-              <div className="side-ad">
-                <AdBox label={all.dashboard.adLabel} blockedLabel={all.dashboard.adBlocked} variant="side" />
-              </div>
             )}
           </aside>
         )}

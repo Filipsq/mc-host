@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import AuthForm from "../AuthForm";
 import GoogleButton from "../GoogleButton";
@@ -7,6 +8,10 @@ import { logIn } from "../actions";
 import { getMessages } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { Sparkles } from "lucide-react";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).auth.logInTitle, robots: { index: false } };
+}
 
 type Props = { searchParams: Promise<{ opis?: string; error?: string }> };
 
