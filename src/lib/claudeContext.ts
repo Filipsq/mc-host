@@ -13,7 +13,7 @@ import { historyText, serverHistory } from "./serverEvents";
 // facts, live state, plugins, console and the chat) as text, so Fiq pastes it into
 // his Claude project instead of copying each part from the panel by hand.
 
-const ANSI = /\u001b?\[[0-9;]*m/g;
+export const ANSI = /\u001b?\[[0-9;]*m/g;
 const CHAT_MESSAGES = 20;
 const CONSOLE_LINES = 150;
 

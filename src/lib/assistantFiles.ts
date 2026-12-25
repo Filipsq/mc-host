@@ -1,3 +1,5 @@
+import { parseDocument } from "yaml";
+
 // Rules for the files the AI assistant reads and changes on a server
 // (src/app/dashboard/servers/[id]/asystent/fileTools.ts).
 
@@ -89,4 +91,56 @@ export function replaceOnce(text: string, old: string, next: string): { text: st
   if (at < 0) return { problem: "old_text isn't in the file exactly like that. Read that part again and copy it with its spaces." };
   if (text.indexOf(from, at + 1) >= 0) return { problem: "old_text is in the file more than once. Add the lines around it so it's only one place." };
   return { text: text.slice(0, at) + fit(next) + text.slice(at + from.length) };
+}
+
+export type Edit = { old: string; next: string };
+
+/** Makes the edits one after another; those that can't be made are left out, with the reason. */
+export function replaceEach(text: string, edits: Edit[]): { text: string; made: number; problems: string[] } {
+  let made = 0;
+  const problems: string[] = [];
+  edits.forEach((e, i) => {
+    const r = replaceOnce(text, e.old, e.next);
+    if ("problem" in r) problems.push(`edit ${i + 1}: ${r.problem}`);
+    else {
+      text = r.text;
+      made++;
+    }
+  });
+  return { text, made, problems };
+}
+
+/** What's wrong with a YAML or JSON text, without quoting it (a password may stand there); null when it's fine or another kind of file. */
+function syntaxProblem(path: string, text: string): string | null {
+  if (/\.ya?ml$/i.test(path)) {
+    const err = parseDocument(text, { version: "1.1", logLevel: "silent", prettyErrors: false }).errors[0];
+    return err ? `YAML error ${err.code} at line ${text.slice(0, err.pos[0]).split("\n").length}.` : null;
+  }
+  if (/\.json$/i.test(path)) {
+    try {
+      JSON.parse(text);
+    } catch {
+      return "It's not valid JSON.";
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a change would break a config, so the plugin wouldn't load; null when it
+ * wouldn't. A file that was already odd (some plugins read their own flavour)
+ * isn't held to it.
+ */
+export function brokenBy(path: string, before: string | null, after: string): string | null {
+  const problem = syntaxProblem(path, after);
+  return problem && (before === null || !syntaxProblem(path, before)) ? problem : null;
+}
+
+const START = /Starting minecraft server version|Loading Minecraft \S+ with/i;
+const PROBLEM = /Could not load|Error occurred while enabling|Failed to (load|enable|start)|InvalidConfiguration|YAMLException|ScannerException|ParserException|Cannot load|[\s/](ERROR|SEVERE)\]|\] Disabling \S+ v/i;
+
+/** The console's lines about something that went wrong since the server's last start. */
+export function startProblems(lines: string[]): string[] {
+  const from = lines.findLastIndex((l) => START.test(l));
+  return [...new Set(lines.slice(from + 1).filter((l) => PROBLEM.test(l)).map((l) => l.trim().slice(0, 250)))].slice(0, 12);
 }

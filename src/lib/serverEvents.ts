@@ -44,6 +44,7 @@ export const EVENT_KINDS = [
   "giftDays",
   "planChange",
   "slots",
+  "aiLimit",
   "addons",
   "minigamesOn",
   "minigamesOff",

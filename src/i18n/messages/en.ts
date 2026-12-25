@@ -2495,6 +2495,7 @@ const en: Messages = {
         planChange: "Plan changed by an admin",
         addons: "Add-ons changed by an admin",
         slots: "Player slots",
+        aiLimit: "AI assistant limit added by an admin",
         minigamesOn: "Minigames on",
         minigamesOff: "Minigames off",
         xboxOn: "Consoles on",
@@ -2941,6 +2942,15 @@ const en: Messages = {
         free: "A free server has no add-ons. Change its plan first.",
         failed: "Saved, but the machine didn't take the change. Restart the server.",
       },
+    },
+    aiLimit: {
+      title: "AI assistant limit",
+      hint: "Adds limit without a payment, e.g. when the assistant used up too much. 100% is the whole limit that buying the server's level gives. If the assistant is off, it turns on for 7 days.",
+      left: "{percent}% of the limit left, level {level}, until {date}.",
+      percent: "Percent to add",
+      submit: "Add limit",
+      done: "Added. {percent}% of the limit is left now.",
+      invalid: "Enter 1 to 500.",
     },
     slots: {
       title: "Player slots",
@@ -4020,6 +4030,7 @@ const en: Messages = {
       editFile: "Changing",
       writeFile: "Saving",
       restoreFile: "Putting back",
+      advisor: "Asking a smarter AI for advice",
     },
     chat: {
       empty: "Tell me what to do, or click an example:",
