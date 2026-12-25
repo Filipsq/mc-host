@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { Prisma, type Plan, type Server, type ServerStatus } from "@prisma/client";
+import { Prisma, type AiLevel, type Plan, type Server, type ServerStatus } from "@prisma/client";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
@@ -78,9 +78,10 @@ import { getPluginInfos, uninstallableProjects } from "@/lib/modrinth";
 import { type PackChoice, packFields, packNamed, resolvePackChoice } from "@/lib/packChoice";
 import { OTHER_GAME_MIN_PLAN, VALHEIM_PRESETS, isMinecraft, isOtherGame, valheimPasswordOk } from "@/lib/otherGames";
 import { DESCRIPTION_MAX, aiEnabled } from "@/lib/ai";
-import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
+import { ASSISTANT_DAYS, ASSISTANT_TOPUPS, assistantLevel, assistantPaid, levelsToBuy, parseLevel } from "@/lib/assistant";
 import { SERVER_PASSWORD, TERRARIA_KINDS, TMOD_MIN_PLAN, requiredArch, WORLD_DIFFICULTIES, WORLD_SEED, WORLD_SIZES } from "@/lib/terraria";
 import { getMessages, getPreferences } from "@/i18n/server";
+import type { Currency } from "@/i18n/config";
 import { format, type Messages } from "@/i18n/messages";
 
 export type ServerErrorCode = keyof Messages["server"]["errors"];
@@ -162,7 +163,7 @@ async function checkoutUrl(
   adminTest = false,
   renewCode?: string,
   method: "card" | "cashbill" = "cashbill",
-  withAi = false,
+  withAi?: AiLevel,
 ) {
   const [{ locale, currency }, t] = await Promise.all([getPreferences(), getMessages()]);
   // Emails about this payment go out in the language it was made in.
@@ -184,8 +185,14 @@ async function checkoutUrl(
     adminTest,
     renewCode,
     method,
-    ...(withAi && { withAi: { days: ASSISTANT_DAYS, amount: ASSISTANT_PRICE[currency] } }),
+    ...(withAi && { withAi: assistantOrder(withAi, currency) }),
   });
+}
+
+/** ASSISTANT_DAYS of the AI assistant at a level, with its budget (src/lib/assistant.ts). */
+function assistantOrder(level: AiLevel, currency: Currency) {
+  const { price, creditUsd } = assistantLevel(level);
+  return { days: ASSISTANT_DAYS, amount: price[currency], level, creditUsd };
 }
 
 /** An admin's free test purchase (the "0 zł" button): only on their own test servers (Server.adminTest), never on a customer's. */
@@ -395,7 +402,7 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
   if (paying) {
     let url: string;
     try {
-      url = await checkoutUrl(user, server, plan, days, false, addons, creator?.creatorId, promoCode, false, undefined, payMethod(form), !!aiTask);
+      url = await checkoutUrl(user, server, plan, days, false, addons, creator?.creatorId, promoCode, false, undefined, payMethod(form), aiTask ? (parseLevel(form.get("assistantLevel")) ?? "STANDARD") : undefined);
     } catch (err) {
       console.error("checkout failed", server.id, err);
       await db.server.delete({ where: { id: server.id } });
@@ -663,7 +670,11 @@ export async function buyDomainAction(id: string, _: CheckoutState, form: FormDa
   redirect(url);
 }
 
-/** Buys ASSISTANT_DAYS of the AI assistant, with its budget for Claude, for any Minecraft server (src/lib/assistant.ts). */
+/**
+ * The AI assistant for any Minecraft server (src/lib/assistant.ts): the form's `buy` is
+ * a level (STANDARD, PRO, MAX: ASSISTANT_DAYS with its budget) or a top-up of the budget
+ * (`topup:<id>`), which needs paid days.
+ */
 export async function buyAssistantAction(id: string, _: CheckoutState, form: FormData): Promise<CheckoutState> {
   const user = await requireUser();
   const server = await getOwnedServer(id, user.id);
@@ -673,6 +684,11 @@ export async function buyAssistantAction(id: string, _: CheckoutState, form: For
   if (!adminTest && form.get("startNow") !== "on") return { error: "consentRequired" };
 
   const [{ locale, currency }, t] = await Promise.all([getPreferences(), getMessages()]);
+  const buy = String(form.get("buy") ?? "");
+  const topup = assistantPaid(server) ? ASSISTANT_TOPUPS.find((p) => buy === `topup:${p.id}`) : undefined;
+  const level = levelsToBuy(server).find((l) => l.id === buy)?.id;
+  // Not on offer any more, e.g. the days ran out while the page was open: it shows what is.
+  if (!topup && !level) redirect(`/dashboard/servers/${server.id}/asystent`);
   let url: string;
   try {
     await db.user.updateMany({ where: { id: user.id }, data: { locale } });
@@ -683,9 +699,11 @@ export async function buyAssistantAction(id: string, _: CheckoutState, form: For
       days: 0,
       currency,
       locale,
-      productName: format(t.assistant.productName, { days: ASSISTANT_DAYS, server: server.name }),
+      productName: level
+        ? format(t.assistant.productName, { level: t.assistant.levels[level].name, days: ASSISTANT_DAYS, server: server.name })
+        : format(t.assistant.topupProduct, { server: server.name }),
       startConsent: true,
-      ai: { days: ASSISTANT_DAYS, amount: ASSISTANT_PRICE[currency] },
+      ai: level ? assistantOrder(level, currency) : { days: 0, amount: topup!.price[currency], creditUsd: topup!.creditUsd },
       adminTest,
       method: payMethod(form),
     });

@@ -6,14 +6,13 @@ import PayBadges from "@/components/PayBadges";
 import CashbillButton from "@/components/CashbillButton";
 import PaymentConsent from "@/components/PaymentConsent";
 import AdminTestBuy from "@/components/AdminTestBuy";
-import { format, type Messages } from "@/i18n/messages";
+import type { Messages } from "@/i18n/messages";
 
-type Props = {
+/** One thing to buy: a level or a top-up. `value` is what buyAssistantAction reads. */
+export type BuyOption = { value: string; name: string; price: string; lines: string[] };
+
+export type BuyProps = {
   serverId: string;
-  price: string;
-  days: number;
-  again: boolean; // already bought: this adds days and budget
-  t: Messages["assistant"];
   billing: Messages["billing"];
   legal: Messages["legal"];
   errors: Messages["server"]["errors"];
@@ -21,21 +20,43 @@ type Props = {
   adminTest?: boolean;
 };
 
-/** Buys the AI assistant for `days`, like an own domain on a free server. */
-export default function BuyAssistantForm({ serverId, price, days, again, t, billing, legal, errors, cashbill, adminTest }: Props) {
+type Props = BuyProps & {
+  options: BuyOption[];
+  selected: string; // the option picked at first
+  note: string;
+  button: string;
+};
+
+/** Buys the AI assistant: one of its levels, or a top-up of its limit. */
+export default function BuyAssistantForm({ serverId, options, selected, note, button, billing, legal, errors, cashbill, adminTest }: Props) {
   const [state, action, pending] = useActionState(buyAssistantAction.bind(null, serverId), {});
   return (
     <form action={action} className="stack">
-      <p>
-        <strong>{format(again ? t.buyMore : t.buyTitle, { price, days })}</strong>
-      </p>
-      <p className="muted small">{t.buyNote}</p>
+      <div className="assistant-options">
+        {options.map((o) => (
+          <label key={o.value} className="choice plan-choice">
+            <input type="radio" name="buy" value={o.value} defaultChecked={o.value === selected} />
+            <span className="stack-tight">
+              <span className="assistant-option-head">
+                <strong>{o.name}</strong>
+                <strong className="assistant-option-price">{o.price}</strong>
+              </span>
+              {o.lines.map((line) => (
+                <span key={line} className="muted small">
+                  {line}
+                </span>
+              ))}
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="muted small">{note}</p>
       <p className="muted small">{cashbill ? billing.methodsSplit : billing.methods}</p>
       <PaymentConsent legal={legal} />
       {state.error && <p className="error">{errors[state.error]}</p>}
       <div className="pay-buttons">
         <button type="submit" className="pay-button" {...(cashbill && { name: "method", value: "card" })} disabled={pending}>
-          <span className="pay-label">{pending ? billing.redirecting : t.buy}</span>
+          <span className="pay-label">{pending ? billing.redirecting : button}</span>
           <PayBadges method={cashbill ? "cards" : "main"} />
         </button>
         {cashbill && <CashbillButton t={billing} disabled={pending} />}

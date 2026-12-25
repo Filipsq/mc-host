@@ -1,5 +1,6 @@
 import "server-only";
 import type { Server } from "@prisma/client";
+import { messages } from "@/i18n/messages";
 import { auth } from "@/auth";
 import { db } from "./db";
 
@@ -126,7 +127,7 @@ export async function serverHistory(serverId: string, take = 15): Promise<Histor
       where: { serverId, status: "PAID" },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, plan: true, days: true, amount: true, currency: true, upgradeFrom: true, paidAt: true, createdAt: true, redeemedGiftId: true, addonsOnly: true, xboxDays: true, domainDays: true, aiDays: true, renewal: true },
+      select: { id: true, plan: true, days: true, amount: true, currency: true, upgradeFrom: true, paidAt: true, createdAt: true, redeemedGiftId: true, addonsOnly: true, xboxDays: true, domainDays: true, aiDays: true, aiLevel: true, aiCreditUsd: true, renewal: true },
     }),
   ]);
   const list: HistoryEntry[] = events.map((e) => ({
@@ -145,11 +146,13 @@ export async function serverHistory(serverId: string, take = 15): Promise<Histor
         ? `Xbox ${p.xboxDays} dni`
         : p.domainDays
           ? `domena ${p.domainDays} dni`
-          : p.aiDays
-            ? `asystent AI ${p.aiDays} dni`
+          : p.aiDays && !p.days
+            ? `asystent AI ${messages.pl.assistant.levels[p.aiLevel ?? "STANDARD"].name} ${p.aiDays} dni`
+          : p.aiCreditUsd && !p.days
+            ? "doładowanie asystenta AI"
           : p.addonsOnly
             ? "dodatki"
-            : `${p.plan} ${p.days} dni${p.renewal ? " (auto)" : ""}`;
+            : `${p.plan} ${p.days} dni${p.renewal ? " (auto)" : ""}${p.aiDays ? " + asystent AI" : ""}`;
     list.push({
       id: p.id,
       at: p.paidAt ?? p.createdAt,

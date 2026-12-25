@@ -5,7 +5,7 @@ import type { AiMessage, Server } from "@prisma/client";
 import { after } from "next/server";
 import { db } from "@/lib/db";
 import { estimateCostUsd } from "@/lib/ai";
-import { assistantReady } from "@/lib/assistant";
+import { assistantLevel, assistantReady, limitShare, type Brain } from "@/lib/assistant";
 import { consoleBlock, describeServer } from "@/lib/claudeContext";
 import { addonType } from "@/lib/plugins";
 import { searchAddonMisses, searchAddons, versionSpan } from "@/lib/modrinth";
@@ -29,16 +29,28 @@ import {
 import { addPluginAction, applyPluginsAction, removePluginAction } from "../plugins/actions";
 import { editFileText, findFilesText, listFilesText, readFileText, restoreFileText, writeFileText } from "./fileTools";
 
-// The assistant's work for one request: a cheap model (Haiku) reads the server
-// and acts through the panel's own actions, as the owner would with buttons,
-// and asks a stronger model (the advisor tool) for the hard parts: a crash in
-// the console, which mods to pick. Every call's cost comes off the server's
-// budget (src/lib/assistant.ts). It can't delete, reset or pay for anything.
+// The assistant's work for one request: a model (Claude; which one depends on
+// the level and the owner's pick) reads the server and acts through the panel's
+// own actions, as the owner would with buttons, and asks a stronger one (the
+// advisor tool) for the hard parts: a crash in the console, which mods to pick.
+// Every call's cost comes off the server's budget (src/lib/assistant.ts). It can't delete, reset or pay for anything.
 // A request runs in the background (src/lib/assistantWork.ts) and waits out
 // restarts itself, so the owner needn't write again to have it go on.
 
-const MODEL = () => process.env.AI_ASSISTANT_MODEL || "claude-haiku-5-5";
-const ADVISOR = () => process.env.AI_ASSISTANT_ADVISOR || "claude-sonnet-5-5";
+/**
+ * Each brain's model, its advisor (none for the strongest) and room for one
+ * answer: the stronger ones think longer, so they get more tokens and time.
+ */
+const MODELS: Record<Brain, () => { model: string; advisor?: string; maxTokens: number; timeoutMs: number }> = {
+  fast: () => ({
+    model: process.env.AI_ASSISTANT_MODEL || "claude-haiku-5-5",
+    advisor: process.env.AI_ASSISTANT_ADVISOR || "claude-sonnet-5-6",
+    maxTokens: 12_000, // a whole config or script
+    timeoutMs: 120_000,
+  }),
+  smart: () => ({ model: "claude-sonnet-5-6", advisor: "claude-opus-5-6", maxTokens: 20_000, timeoutMs: 9 * 60_000 }),
+  top: () => ({ model: "claude-opus-5-6", maxTokens: 20_000, timeoutMs: 9 * 60_000 }),
+};
 const MAX_CALLS = 45; // model calls per request, tools included; the last one only writes the answer
 const MAX_MINUTES = 25; // for one request, restarts included
 const START_WAIT_MS = 6 * 60_000; // how long one tool call waits for the server to start
@@ -362,6 +374,8 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
+const ADVISOR_LINE = `- When a problem is hard (a crash you can't explain, which of many mods to pick, a conflict), ask the advisor before acting.
+`;
 const SYSTEM = `You are the AI assistant of a Minecraft server hosted on mchosting.pl, a Polish Minecraft host. The server's owner paid for you so they don't have to know how to set things up: you do it for them through the tools, which are the same actions as the panel's buttons.
 
 How to work:
@@ -376,8 +390,7 @@ How to work:
 - Make a backup before big changes (many plugins, a new world, building). A refused or failed backup doesn't stop small, reversible work.
 - Then say in a few short sentences what now works, where (coordinates, commands), and what to try in the game. No lists of options they didn't ask for.
 - For a crash or "server doesn't start", read the console, find the cause, and fix it if a tool can (remove the broken mod, fix a config, change a setting).
-- When a problem is hard (a crash you can't explain, which of many mods to pick, a conflict), ask the advisor before acting.
-- Files: you read and change text files (plugin configs, Skript scripts, data packs, commands.yml, permissions.yml). Read the part first, change as little as possible, then reload the plugin or restart, and check. Plugins that save their files when they stop (Multiverse, Citizens) lose edits made while they run: use their commands.
+${ADVISOR_LINE}- Files: you read and change text files (plugin configs, Skript scripts, data packs, commands.yml, permissions.yml). Read the part first, change as little as possible, then reload the plugin or restart, and check. Plugins that save their files when they stop (Multiverse, Citizens) lose edits made while they run: use their commands.
 - You can't delete the server, worlds or files, upload jars, restore whole-server backups, change the Minecraft version, change the server type or mod pack, or handle payments. For those, tell the owner where in the panel to do it (Ustawienia, Światy, Kopie zapasowe, Pliki, Płatności).
 
 A lobby in its own world (Paper). Check each plugin's own help when a command is refused:
@@ -417,15 +430,17 @@ The owner's description:`;
  * Takes one request from the owner and works on it once the click is answered;
  * saves it and the answer in the chat. One at a time per server.
  */
-export async function startAssistant(server: Server, userId: string, ask: string, locale: keyof typeof allMessages, firstBuild = false): Promise<AssistantReply> {
+export async function startAssistant(server: Server, userId: string, ask: string, locale: keyof typeof allMessages, wanted?: Brain, firstBuild = false): Promise<AssistantReply> {
   if (!process.env.ANTHROPIC_API_KEY) return { error: "disabled" };
   if (!assistantReady(server)) return { error: "notPaid" };
+  const { brains } = assistantLevel(server.aiLevel);
+  const brain = brains.find((b) => b === wanted) ?? brains[brains.length - 1];
   const work = beginWork(server.id);
   if (!work) return { error: "busy" };
   try {
     const earlier = await db.aiMessage.findMany({ where: { serverId: server.id }, orderBy: { createdAt: "desc" }, take: HISTORY });
     await db.aiMessage.create({ data: { serverId: server.id, role: "user", text: ask } });
-    after(() => runAssistant(server, userId, ask, earlier, locale, firstBuild, work));
+    after(() => runAssistant(server, userId, ask, earlier, locale, brain, firstBuild, work));
     return { started: true };
   } catch (err) {
     console.error("assistant didn't start", server.id, err);
@@ -434,7 +449,7 @@ export async function startAssistant(server: Server, userId: string, ask: string
   }
 }
 
-async function runAssistant(server: Server, userId: string, ask: string, earlier: AiMessage[], locale: keyof typeof allMessages, firstBuild: boolean, work: NonNullable<ReturnType<typeof beginWork>>) {
+async function runAssistant(server: Server, userId: string, ask: string, earlier: AiMessage[], locale: keyof typeof allMessages, brain: Brain, firstBuild: boolean, work: NonNullable<ReturnType<typeof beginWork>>) {
   const t = allMessages[locale].assistant;
   const ctx: Ctx = {
     server,
@@ -444,6 +459,7 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
     stopped: () => work.stop,
   };
   let text = "";
+  let spent = 0;
   try {
     // Earlier turns as plain text; the API wants them alternating, starting with the owner.
     const history: BetaMessageParam[] = [];
@@ -459,13 +475,12 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
     if (history.at(-1)?.role === "user") history.push({ role: "assistant", content: "(no answer)" });
     const msgs: BetaMessageParam[] = [...history, { role: "user", content: firstBuild ? `${FIRST_BUILD}\n${ask}` : ask }];
 
-    const client = new Anthropic({ timeout: 120_000, maxRetries: 1 });
-    const model = MODEL();
+    const { model, advisor, maxTokens, timeoutMs } = MODELS[brain]();
+    const client = new Anthropic({ timeout: timeoutMs, maxRetries: 1 });
     const tools: BetaToolUnion[] = [
       ...TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as { type: "object" }, strict: true })),
-      { type: "advisor_20260301", name: "advisor", model: ADVISOR(), max_uses: 2, caching: { type: "ephemeral", ttl: "5m" } },
+      ...(advisor ? [{ type: "advisor_20260301" as const, name: "advisor" as const, model: advisor, max_uses: 2, caching: { type: "ephemeral" as const, ttl: "5m" as const } }] : []),
     ];
-    let credit = server.aiCreditUsd;
     let done = false;
 
     for (let call = 0; call < MAX_CALLS && !work.stop; call++) {
@@ -476,10 +491,10 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
       try {
         res = await client.beta.messages.create({
           model,
-          max_tokens: 12_000, // room to write a whole config or script
-          betas: ["advisor-tool-2026-03-01"],
+          max_tokens: maxTokens,
+          ...(advisor && { betas: ["advisor-tool-2026-03-01"] }),
           cache_control: { type: "ephemeral" },
-          system: SYSTEM,
+          system: advisor ? SYSTEM : SYSTEM.replace(ADVISOR_LINE, ""),
           tools,
           messages: msgs,
           ...(last && { tool_choice: { type: "none" as const } }),
@@ -492,8 +507,8 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
         break;
       }
       const cost = callCost(model, res.usage);
-      credit -= cost;
-      await Promise.all([
+      spent += cost;
+      const [{ aiCreditUsd: credit }] = await Promise.all([
         db.server.update({ where: { id: server.id }, data: { aiCreditUsd: { decrement: cost } } }),
         db.aiUsage.create({
           data: { userId, serverId: server.id, kind: "assistant", model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costUsd: cost },
@@ -506,6 +521,8 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
         done = true;
         break;
       }
+      // A tool call that didn't match its form (the 5.6 models): the answer is thrown away and asked for again.
+      if ((res.stop_reason as string) === "schema_enforcement_failed") continue;
       msgs.push({ role: "assistant", content: res.content });
       if (res.stop_reason === "max_tokens") break; // cut off mid-answer or mid-file
       if (res.stop_reason === "pause_turn") continue; // the advisor's turn goes on
@@ -547,7 +564,7 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
     console.error("assistant failed", server.id, err);
     text = ctx.steps.length ? t.interrupted : t.failed;
   } finally {
-    const saved = await db.aiMessage.create({ data: { serverId: server.id, role: "assistant", text: text.slice(0, 8000), steps: ctx.steps.slice(0, STEPS_KEPT) } }).catch((err) => {
+    const saved = await db.aiMessage.create({ data: { serverId: server.id, role: "assistant", text: text.slice(0, 8000), steps: ctx.steps.slice(0, STEPS_KEPT), ...(spent > 0 && { usedPercent: limitShare(spent, server.aiCreditFull) }) } }).catch((err) => {
       console.error("assistant's answer wasn't saved", server.id, err);
       return null;
     });
@@ -561,6 +578,6 @@ export async function assistantProgress(serverId: string) {
   const work = currentWork(serverId);
   if (!work) return { working: false as const };
   if (!work.ended) return { working: true as const, steps: work.steps };
-  const reply = work.replyId ? await db.aiMessage.findUnique({ where: { id: work.replyId }, select: { id: true, text: true, steps: true } }) : null;
+  const reply = work.replyId ? await db.aiMessage.findUnique({ where: { id: work.replyId }, select: { id: true, text: true, steps: true, usedPercent: true } }) : null;
   return { working: false as const, reply: reply ?? undefined };
 }

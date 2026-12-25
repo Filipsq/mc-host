@@ -144,7 +144,8 @@ create it as usual. Until it's set up, the AI boxes are hidden.
 
 `AI_MODEL` picks the model of the free preview in "Utwórz z AI": `claude-haiku-5-5` (the default,
 well under a grosz a use) or `claude-opus-5-5` (better picks, roughly $0.02 a use). The paid AI
-assistant has its own `AI_ASSISTANT_*` settings (see `.env.example`). Each player may use it `AI_DAILY_LIMIT` times a day and
+assistant has its own `AI_ASSISTANT_*` settings (see `.env.example`); its levels, prices, budgets and
+top-ups are in `src/lib/assistant.ts`. Each player may use it `AI_DAILY_LIMIT` times a day and
 the whole site `AI_MONTHLY_LIMIT` times a month; the admin overview shows this month's use and an
 estimated cost.
 

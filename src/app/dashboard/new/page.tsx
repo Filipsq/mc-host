@@ -12,7 +12,7 @@ import { CURATED_PACKS, isModLoader, planForRam } from "@/lib/modpacks";
 import { OTHER_GAME_MIN_PLAN, newValheimPassword } from "@/lib/otherGames";
 import { isGameId } from "@/lib/games";
 import { DESCRIPTION_MAX, aiDailyLimit, aiEnabled } from "@/lib/ai";
-import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
+import { ASSISTANT_DAYS, ASSISTANT_LEVELS } from "@/lib/assistant";
 import { formatPrice } from "@/lib/plans";
 import { planFromLink } from "@/lib/startPack";
 import { isAdmin } from "@/lib/admin";
@@ -173,7 +173,10 @@ export default async function NewServerPage({ searchParams }: Props) {
                 initialPrompt: opis?.trim().slice(0, DESCRIPTION_MAX) || undefined,
                 // "Utwórz z AI" (home page button, or the link above the form): the creator with the paid assistant.
                 open: !forUser && (ai === "1" || !!opis?.trim()),
-                assistant: { price: formatPrice(ASSISTANT_PRICE[currency], currency, locale), days: ASSISTANT_DAYS },
+                assistant: {
+                  days: ASSISTANT_DAYS,
+                  levels: ASSISTANT_LEVELS.map((l) => ({ id: l.id, price: formatPrice(l.price[currency], currency, locale), ...t.assistant.levels[l.id] })),
+                },
               }
             : undefined
         }
