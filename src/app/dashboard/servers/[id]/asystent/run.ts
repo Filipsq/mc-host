@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import type { ContentBlock, MessageParam, Tool, Usage } from "@anthropic-ai/sdk/resources/messages/messages";
+import type { ContentBlock, Message, MessageParam, Tool, Usage } from "@anthropic-ai/sdk/resources/messages/messages";
 import type { AiMessage, Server } from "@prisma/client";
 import { after } from "next/server";
 import { db } from "@/lib/db";
@@ -46,22 +46,24 @@ const MODELS: Record<Brain, () => { model: string; advisor?: string; maxTokens: 
   fast: () => ({
     model: process.env.AI_ASSISTANT_MODEL || "claude-haiku-5-5",
     advisor: process.env.AI_ASSISTANT_ADVISOR || "claude-sonnet-5-6",
-    maxTokens: 12_000, // a whole config or script
-    timeoutMs: 120_000,
+    maxTokens: 32_000, // a whole config or long script
+    timeoutMs: 5 * 60_000,
   }),
-  smart: () => ({ model: "claude-sonnet-5-6", advisor: "claude-opus-5-6", maxTokens: 20_000, timeoutMs: 9 * 60_000 }),
-  top: () => ({ model: "claude-opus-5-6", maxTokens: 20_000, timeoutMs: 9 * 60_000 }),
+  smart: () => ({ model: "claude-sonnet-5-6", advisor: "claude-opus-5-6", maxTokens: 32_000, timeoutMs: 9 * 60_000 }),
+  top: () => ({ model: "claude-opus-5-6", maxTokens: 32_000, timeoutMs: 9 * 60_000 }),
 };
 const MAX_CALLS = 45; // model calls per request, tools included; the last one only writes the answer
 const MAX_MINUTES = 25; // for one request, restarts included
 const START_WAIT_MS = 6 * 60_000; // how long one tool call waits for the server to start
+const MAX_CUTS = 3; // answers too long for one call before the request gives up
+const RESULT_CHARS = 22_000; // of one tool's result
 const STEPS_KEPT = 150; // saved with an answer
 const HISTORY = 10; // earlier chat messages sent along
 // One request may use up at most this share of the full limit; then the owner says whether to go on.
 const REQUEST_SHARE = 0.25;
 // Every call sends the whole work so far, so it's swapped for a summary before
 // it gets long: Haiku costs five times more past 100k tokens, and a restart can outlast the cache.
-const SUMMARY_AT: Record<Brain, number> = { fast: 60_000, smart: 120_000, top: 120_000 };
+const SUMMARY_AT: Record<Brain, number> = { fast: 80_000, smart: 120_000, top: 120_000 };
 export const ASK_MAX = 1000; // characters in one request
 
 const pl = allMessages.pl;
@@ -372,11 +374,11 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: "write_file",
-    description: "Makes a text file (a config, script or data pack file; folders are made too) or replaces a small one as a whole. For an existing config use edit_file.",
-    input_schema: obj({ path: { type: "string" }, content: { type: "string" } }, ["path", "content"]),
+    description: "Makes a text file (a config, script or data pack file; folders are made too) or replaces a small one as a whole. To change an existing file use edit_file. Write a file longer than about 300 lines in parts: the first with this tool, each next one with append: true, which adds the content at the file's end.",
+    input_schema: obj({ path: { type: "string" }, content: { type: "string" }, append: { type: "boolean" } }, ["path", "content"]),
     run: async (input, ctx) => {
       ctx.steps.push(`${ctx.t.steps.writeFile} ${str(input.path).slice(0, 100)}`);
-      return writeFileText(ctx.server, str(input.path), str(input.content), ctx.stamp);
+      return writeFileText(ctx.server, str(input.path), str(input.content), input.append === true, ctx.stamp);
     },
   },
   {
@@ -423,7 +425,7 @@ How to work:
 - Make a backup before big changes (many plugins, a new world, building). A refused or failed backup doesn't stop small, reversible work.
 - Then say in a few short sentences what now works, where (coordinates, commands), and what to try in the game. No lists of options they didn't ask for.
 - For a crash or "server doesn't start", read the console, find the cause, and fix it if a tool can (remove the broken mod, fix a config, change a setting).
-${ADVISOR_LINE}- Files: you read and change text files (plugin configs, Skript scripts, data packs, commands.yml, permissions.yml). Read the part first, change as little as possible, then reload the plugin or restart, and check. If the plugin has errors or got disabled after your change, fix it or put the file back with restore_file; never leave a plugin that worked before broken. Plugins that save their files when they stop (Multiverse, Citizens) lose edits made while they run: use their commands.
+${ADVISOR_LINE}- Files: you read and change text files (plugin configs, Skript scripts, data packs, commands.yml, permissions.yml). In a long script change only the lines that need it with edit_file; never write the whole of it again. Read the part first, change as little as possible, then reload the plugin or restart, and check. If the plugin has errors or got disabled after your change, fix it or put the file back with restore_file; never leave a plugin that worked before broken. Plugins that save their files when they stop (Multiverse, Citizens) lose edits made while they run: use their commands.
 - You can't delete the server, worlds or files, upload jars, restore whole-server backups, change the Minecraft version, change the server type or mod pack, or handle payments. For those, tell the owner where in the panel to do it (Ustawienia, Światy, Kopie zapasowe, Pliki, Płatności).
 
 A lobby in its own world (Paper). Check each plugin's own help when a command is refused:
@@ -529,6 +531,7 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
     const most = (server.aiCreditFull || assistantLevel(server.aiLevel).creditUsd) * REQUEST_SHARE;
     let summing = false; // this call writes the summary the work goes on from
     let done = false;
+    let cuts = 0;
 
     for (let call = 0; call < MAX_CALLS && !work.stop; call++) {
       // Out of steps or time: this call only tells the owner where things stand.
@@ -544,18 +547,23 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
           role: "user",
           content: "(From the panel, not the owner: the conversation got long, so it starts afresh from your notes. Write them for yourself, not for the owner: what's done and checked, what's left to do, and the facts you'll need: file paths, exact setting names and values, commands that worked, copies made, what didn't work.)",
         });
-      let res;
+      let res: Message;
       try {
-        res = await client.messages.create({
-          model,
-          max_tokens: maxTokens,
-          cache_control: { type: "ephemeral" },
-          system: advisor ? SYSTEM : SYSTEM.replace(ADVISOR_LINE, ""),
-          tools,
-          messages: msgs,
-          ...((last || summing) && { tool_choice: { type: "none" as const } }),
-          output_config: { effort: "medium" },
-        });
+        // Streamed, because a long file takes longer to write than a plain request may last.
+        const stream = client.messages.stream(
+          {
+            model,
+            max_tokens: maxTokens,
+            cache_control: { type: "ephemeral" },
+            system: advisor ? SYSTEM : SYSTEM.replace(ADVISOR_LINE, ""),
+            tools,
+            messages: msgs,
+            ...((last || summing) && { tool_choice: { type: "none" as const } }),
+            output_config: { effort: "medium" },
+          },
+          { signal: AbortSignal.timeout(timeoutMs) },
+        );
+        res = await stream.finalMessage();
       } catch (err) {
         console.error("assistant call failed", server.id, err);
         await db.aiUsage.create({ data: { userId, serverId: server.id, kind: "assistant", model, ok: false } }).catch(() => {});
@@ -584,8 +592,16 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
         } else msgs.pop();
         continue;
       }
+      // Cut off mid-file: nothing of it was done. Left as it is, "dalej" would only bring the same cut again.
+      if (res.stop_reason === "max_tokens" && !last) {
+        if (++cuts > MAX_CUTS || credit <= 0) break;
+        msgs.push({
+          role: "user",
+          content: "(From the panel, not the owner: your last answer was too long, so it was cut off and nothing in it was done. Do it in smaller pieces: change only the lines that need it with edit_file, or write a long file in parts of at most 200 lines, the first with write_file and the next ones with append: true.)",
+        });
+        continue;
+      }
       msgs.push({ role: "assistant", content: res.content });
-      if (res.stop_reason === "max_tokens") break; // cut off mid-answer or mid-file
       if (res.stop_reason !== "tool_use" || last) {
         done = true;
         break;
@@ -604,7 +620,7 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
           out = "The panel couldn't do that right now.";
           failed = true;
         }
-        results.push({ type: "tool_result" as const, tool_use_id: use.id, content: out.slice(0, 12_000), ...(failed && { is_error: true }) });
+        results.push({ type: "tool_result" as const, tool_use_id: use.id, content: out.slice(0, RESULT_CHARS), ...(failed && { is_error: true }) });
       }
       if (work.stop) break;
       msgs.push({ role: "user", content: results });

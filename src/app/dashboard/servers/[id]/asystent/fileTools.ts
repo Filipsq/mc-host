@@ -109,14 +109,16 @@ export async function editFileText(server: Server, input: string, edits: Edit[],
   return made ? `${await save(server, at.path, got.text, text, stamp)}${left}` : `Not changed.${left}`;
 }
 
-export async function writeFileText(server: Server, input: string, text: string, stamp: string) {
+export async function writeFileText(server: Server, input: string, content: string, append: boolean, stamp: string) {
   const at = writable(server, input);
   if ("problem" in at) return at.problem;
-  if (text.length > WRITE_MAX) return "Not saved: too long.";
-  if (text.includes(HIDDEN)) return `Not saved: ${HIDDEN} stands for a password or key that would be lost. Use edit_file on the other lines.`;
+  if (content.length > WRITE_MAX) return "Not saved: too long.";
+  if (content.includes(HIDDEN)) return `Not saved: ${HIDDEN} stands for a password or key that would be lost. Use edit_file on the other lines.`;
   const got = await readText(server.id, at.path);
   if ("problem" in got && !got.missing) return `Not saved: ${got.problem}`;
-  return save(server, at.path, "text" in got ? got.text : null, text, stamp);
+  const before = "text" in got ? got.text : null;
+  const text = append && before ? `${before}${before.endsWith("\n") ? "" : "\n"}${content}` : content;
+  return save(server, at.path, before, text, stamp);
 }
 
 /** Puts back an earlier version kept by save(). */
