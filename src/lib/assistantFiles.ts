@@ -41,7 +41,8 @@ export const hideSecrets = (text: string) =>
     .map((line) => line.replace(SECRET, (_, key: string) => `${key}${HIDDEN}`))
     .join("\n");
 
-const SHOWN_CHARS = 10_000;
+const SHOWN_CHARS = 20_000; // from a line on: a long script in a few reads
+const FOUND_CHARS = 10_000; // around the matches of find
 
 /**
  * The part of a file the assistant asked for: the lines around each match of
@@ -61,7 +62,7 @@ export function filePart(text: string, { find, fromLine }: { find?: string; from
       const from = Math.max(shownTo + 1, hit - 6);
       const to = Math.min(lines.length - 1, hit + 14);
       const part = `--- lines ${from + 1}-${to + 1}\n${lines.slice(from, to + 1).join("\n")}`;
-      if (parts.length && chars + part.length > SHOWN_CHARS) {
+      if (parts.length && chars + part.length > FOUND_CHARS) {
         parts.push(`--- more matches further on; use from_line ${hit + 1}`);
         break;
       }
@@ -69,7 +70,7 @@ export function filePart(text: string, { find, fromLine }: { find?: string; from
       chars += part.length;
       shownTo = to;
     }
-    return parts.join("\n").slice(0, SHOWN_CHARS + 500);
+    return parts.join("\n").slice(0, FOUND_CHARS + 500);
   }
   const start = Math.min(Math.max(1, Math.trunc(fromLine ?? 1)), lines.length) - 1;
   let end = start;
@@ -80,6 +81,19 @@ export function filePart(text: string, { find, fromLine }: { find?: string; from
   return end < lines.length ? `${head}\n${body}\n--- the file goes on; use from_line ${end + 1}, or find` : `${head}\n${body}`;
 }
 
+/** The lines that look like the ones `old` was meant to be, so they needn't be read again; "" when nothing does. */
+function likely(text: string, old: string): string {
+  const lines = hideSecrets(text.replaceAll("\r\n", "\n")).split("\n");
+  const wanted = old.replaceAll("\r\n", "\n").split("\n");
+  for (const [i, w] of wanted.entries()) {
+    const at = w.trim().length > 3 ? lines.findIndex((l) => l.trim() === w.trim()) : -1;
+    if (at < 0) continue;
+    const from = Math.max(0, at - i);
+    return ` It has these lines instead, from line ${from + 1}:\n${lines.slice(from, from + Math.min(wanted.length, 40) + 1).join("\n").slice(0, 3000)}`;
+  }
+  return "";
+}
+
 /** Replaces the one place `old` stands at, keeping the file's line endings; or says why it can't. */
 export function replaceOnce(text: string, old: string, next: string): { text: string } | { problem: string } {
   if (!old) return { problem: "old_text is empty." };
@@ -88,7 +102,7 @@ export function replaceOnce(text: string, old: string, next: string): { text: st
   const fit = (s: string) => (crlf ? s.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n") : s);
   const from = fit(old);
   const at = text.indexOf(from);
-  if (at < 0) return { problem: "old_text isn't in the file exactly like that. Read that part again and copy it with its spaces." };
+  if (at < 0) return { problem: `old_text isn't in the file exactly like that.${likely(text, old) || " Read that part again and copy it with its spaces."}` };
   if (text.indexOf(from, at + 1) >= 0) return { problem: "old_text is in the file more than once. Add the lines around it so it's only one place." };
   return { text: text.slice(0, at) + fit(next) + text.slice(at + from.length) };
 }
