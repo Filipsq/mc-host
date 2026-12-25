@@ -2895,7 +2895,7 @@ const pl = {
     },
     resetLink: {
       title: "Link do ustawienia hasła",
-      hint: "Gdy e-mail z resetem nie dochodzi: utwórz link i wyślij go klientowi na czacie. Klient sam ustawi nowe hasło. Link działa {hours} godzin i tylko raz.",
+      hint: "Gdy e-mail z resetem nie dochodzi: utwórz link i wyślij go klientowi na czacie. Klient sam ustawi nowe hasło. Link działa {hours} godzin i tylko raz. Potwierdza też jego e-mail, więc pojawią się u niego serwery od znajomych.",
       submit: "Utwórz link",
       copy: "Kopiuj link",
       copied: "Skopiowano",
@@ -2905,6 +2905,11 @@ const pl = {
     version: "Wersja",
     reminderSent: "Przypomnienie wysłane",
     termsAccepted: "Zaakceptował regulamin",
+    emailConfirmed: "E-mail potwierdzony",
+    emailNotConfirmed: "nie",
+    sharedJoined: "widzi ten serwer",
+    sharedWaiting: "nie widzi: niepotwierdzony e-mail",
+    sharedNone: "Nikt nie dodał adresu {email} do swojego serwera. Jeśli klient mówi, że dostał dostęp, kolega mógł wpisać adres z literówką.",
     openPanel: "Otwórz panel serwera",
     payments: "Płatności",
     announcement: {
@@ -3856,6 +3861,7 @@ const pl = {
     sending: "Wysyłanie…",
     sent: "Wysłaliśmy link na {email}. Kliknij go w mailu.",
     tooMany: "Link już wysłaliśmy. Sprawdź skrzynkę (także spam) albo spróbuj za godzinę.",
+    noMail: "Mail nie przyszedł po kilku minutach? Sprawdź spam albo wyloguj się i zaloguj przyciskiem Google na {email}. To od razu potwierdza adres.",
     doneTitle: "Adres potwierdzony",
     done: "Dziękujemy! Serwery, które udostępnili Ci znajomi, są już na Twojej liście.",
     badTitle: "Link nie działa",

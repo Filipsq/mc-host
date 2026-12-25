@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Gift, KeyRound, MessageCircle, Plus, Shield } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
+import { googleEnabled } from "@/lib/googleAuth";
 import { db } from "@/lib/db";
 import { isAdminAccount } from "@/lib/admin";
 import { pendingInvites } from "@/lib/emailVerify";
@@ -115,7 +116,7 @@ export default async function DashboardPage({ searchParams }: Props) {
         </div>
       </header>
       {haslo === "zmienione" && <p className="notice success">{t.passwordChanged}</p>}
-      {me && waiting > 0 && <VerifyBanner t={all.emailVerify} email={me.email} count={waiting} />}
+      {me && waiting > 0 && <VerifyBanner t={all.emailVerify} email={me.email} count={waiting} google={googleEnabled} />}
       <TestPaymentNotice userId={session.user.id} all={all} locale={locale} />
       {reviewReply && <ReviewReply t={all.reviews} review={reviewReply} />}
       {servers.length === 0 ? (

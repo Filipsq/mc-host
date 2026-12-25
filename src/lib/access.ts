@@ -62,6 +62,19 @@ export function sharedServers(userId: string) {
   });
 }
 
+/** Friends' servers shared with this account or its address; `userId` is null while one waits for the address to be confirmed. */
+export function membershipsOf(user: { id: string; email: string }) {
+  return db.serverMember.findMany({
+    where: { OR: [{ userId: user.id }, { email: user.email, userId: null }] },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      userId: true,
+      server: { select: { id: true, name: true, subdomain: true, owner: { select: { id: true, email: true } } } },
+    },
+  });
+}
+
 /** Gives an account the servers its email was invited to, once the address is confirmed (src/lib/emailVerify.ts). */
 export async function linkInvites(userId: string, email: string) {
   await db.serverMember.updateMany({ where: { email, userId: null }, data: { userId } });

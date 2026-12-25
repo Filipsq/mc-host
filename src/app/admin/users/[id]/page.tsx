@@ -11,6 +11,7 @@ import ServerTable from "../../ServerTable";
 import ResetLink from "./ResetLink";
 import { format } from "@/i18n/messages";
 import { ADMIN_LINK_HOURS } from "@/lib/passwordReset";
+import { membershipsOf } from "@/lib/access";
 import { accountSummary } from "@/lib/accountDeletion";
 import DeleteAccountForm from "@/components/DeleteAccountForm";
 import { deleteAccountAdminAction } from "../../actions";
@@ -31,11 +32,12 @@ export default async function AdminUser({ params }: Props) {
     },
   });
   if (!user) notFound();
-  const [all, { locale }, stats, summary] = await Promise.all([
+  const [all, { locale }, stats, summary, shared] = await Promise.all([
     getMessages(),
     getPreferences(),
     user.servers.length > 0 ? machineStats() : null,
     accountSummary(user.id),
+    membershipsOf(user),
   ]);
   const td = all.accountDelete;
   const t = all.admin;
@@ -49,6 +51,7 @@ export default async function AdminUser({ params }: Props) {
     [t.columns.joined, f.dateTime(user.createdAt)],
     [t.columns.language, user.locale.toUpperCase()],
     [t.termsAccepted, user.termsAcceptedAt ? f.dateTime(user.termsAcceptedAt) : "–"],
+    [t.emailConfirmed, user.emailVerifiedAt ? f.dateTime(user.emailVerifiedAt) : t.emailNotConfirmed],
     [t.columns.paid, f.totals(paid) || "–"],
     ["ID", user.id],
   ];
@@ -98,6 +101,26 @@ export default async function AdminUser({ params }: Props) {
       <section className="stack">
         <h3>{t.nav.servers}</h3>
         <ServerTable rows={user.servers} live={liveStates(user.servers, stats)} all={all} f={f} showOwner={false} />
+      </section>
+      <section className="stack">
+        <h3>{all.access.dashboardTitle}</h3>
+        {shared.length === 0 ? (
+          <p className="muted">{format(t.sharedNone, { email: user.email })}</p>
+        ) : (
+          <ul className="friend-list stack tight">
+            {shared.map((m) => (
+              <li key={m.id} className="card stack tight">
+                <span className="row">
+                  <Link href={`/admin/servers/${m.server.id}`}>{m.server.name}</Link>
+                  <span className={m.userId ? "chip ok" : "chip bad"}>{m.userId ? t.sharedJoined : t.sharedWaiting}</span>
+                </span>
+                <span className="muted small break">
+                  {t.columns.owner}: <Link href={`/admin/users/${m.server.owner.id}`}>{m.server.owner.email}</Link>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section className="stack">
         <h3>{t.payments}</h3>
