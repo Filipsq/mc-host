@@ -13,8 +13,11 @@ import { HardDrive } from "lucide-react";
 import { canChangeFiles, EDIT_MAX_BYTES, type FileError } from "@/lib/files";
 import { supportsPlugins } from "@/lib/plugins";
 import FileBrowser, { type FileRow } from "./FileBrowser";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ path?: string; zip?: string; q?: string; show?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.files.title);
 
 export default async function FilesPage({ params, searchParams }: Props) {
   const session = await getSession();

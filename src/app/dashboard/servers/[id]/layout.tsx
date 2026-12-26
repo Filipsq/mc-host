@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import CopyForClaude from "@/components/CopyForClaude";
 import { Users } from "lucide-react";
@@ -50,6 +51,13 @@ import { adminWorking } from "@/lib/adminWork";
 import { questsFor } from "@/lib/quests";
 import JobProvider from "./JobProvider";
 import { runningJob } from "@/lib/serverJob";
+
+/** "Konsola · Ekipa SMP" in the browser tab; the name only for those let in. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const [session, { id }] = await Promise.all([getSession(), params]);
+  const access = session?.user?.id ? await getServerAccess(id, session.user.id) : null;
+  return access ? { title: { default: access.server.name, template: `%s · ${access.server.name}` } } : {};
+}
 
 // Every page of a server's panel sits in one frame: the server's name, state
 // and Start/Stop buttons on top, and its menu down the left. Someone opening

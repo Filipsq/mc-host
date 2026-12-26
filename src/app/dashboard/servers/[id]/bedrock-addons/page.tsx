@@ -11,8 +11,11 @@ import { canChangeFiles } from "@/lib/files";
 import { activeLevel } from "@/lib/worlds";
 import { takesBedrockAddons } from "@/lib/bedrockAddons";
 import { RemoveAddonButton, UploadAddon } from "./AddonControls";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; removed?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.bedrockAddons.title);
 
 /**
  * Bedrock add-ons: the owner uploads a .mcaddon or .mcpack and the agent puts

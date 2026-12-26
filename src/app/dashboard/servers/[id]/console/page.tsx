@@ -5,6 +5,9 @@ import { getServerFor } from "@/lib/access";
 import { isTerrariaKind } from "@/lib/terraria";
 import { getLiveDetailsOnce } from "@/lib/servers";
 import Console from "../Console";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.panel.console);
 
 export default async function ConsolePage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();

@@ -8,6 +8,9 @@ import { addonType } from "@/lib/plugins";
 import { planById } from "@/lib/plans";
 import InviteForm from "./InviteForm";
 import FriendRow from "./FriendRow";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.access.title);
 
 export default async function AccessPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();

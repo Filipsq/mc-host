@@ -13,8 +13,11 @@ import { kindLabel, typeOfKind, usesMods } from "@/lib/serverType";
 import { allLoaderVersions, latestVersionNumber } from "@/lib/addonVersions";
 import TypeForm from "./TypeForm";
 import UploadPack from "./UploadPack";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ type?: string; mods?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.serverType.title);
 
 export default async function ServerTypePage({ params, searchParams }: Props) {
   const session = await getSession();

@@ -17,7 +17,7 @@ import { BRAND_NAME } from "@/lib/brand";
 import { buttonMail, sendMail } from "@/lib/mail";
 import { RESET_LINK_MINUTES, changePassword, createResetToken, resetPassword } from "@/lib/passwordReset";
 import { getSession } from "@/lib/session";
-import { pendingInvites, sendVerifyMail } from "@/lib/emailVerify";
+import { sendVerifyMail } from "@/lib/emailVerify";
 import { REFERRAL_COOKIE, inviterFor } from "@/lib/referrals";
 import { PUSH_COOKIE } from "@/lib/pushEndpoint";
 import { deleteAccount } from "@/lib/accountDeletion";
@@ -25,6 +25,7 @@ import type { DeleteAccountState } from "@/components/DeleteAccountForm";
 import { GIFT_COOKIE } from "@/lib/giftCookie";
 import { START_PACK_COOKIE, startPackQuery } from "@/lib/startPack";
 import { LOGIN_PER_EMAIL, RESETS_PER_IP, SIGNUPS_PER_IP, clientIp, hit, isLimited, loginLimited } from "@/lib/rateLimit";
+import { isPanelPath } from "@/lib/panelPath";
 
 export type AuthErrorCode = keyof Messages["auth"]["errors"];
 
@@ -35,6 +36,9 @@ export type FormState = { error?: AuthErrorCode; email?: string; sent?: boolean 
 async function afterSignIn(form: FormData) {
   const opis = String(form.get("opis") ?? "").trim().slice(0, 500);
   if (opis) return `/dashboard/new?opis=${encodeURIComponent(opis)}`;
+  // Sent to the log-in page from a page of the panel (a link in an email): back to it.
+  const next = String(form.get("next") ?? "");
+  if (isPanelPath(next)) return next;
   const jar = await cookies();
   // Picked a mod pack or a plan on the home page before signing up: the create page with it.
   const pack = startPackQuery(jar.get(START_PACK_COOKIE)?.value);
@@ -79,9 +83,9 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
     },
   });
   if (inviter) jar.delete(REFERRAL_COOKIE);
-  // Servers friends shared with this address before it had an account join it once
-  // the address is confirmed (src/lib/emailVerify.ts): the link goes out right away.
-  if (await pendingInvites(email)) after(() => sendVerifyMail(user).catch((err) => console.error("[mail] email confirmation failed", user.id, err)));
+  // Warnings about the plan and the world go to this address, so a typo shows at once: no
+  // link arrives. Friends' servers shared with it earlier join the account when it's confirmed.
+  after(() => sendVerifyMail(user).catch((err) => console.error("[mail] email confirmation failed", user.id, err)));
 
   await signIn("credentials", { email, password, redirectTo: await afterSignIn(form) });
   return {};

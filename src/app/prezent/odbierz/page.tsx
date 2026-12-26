@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { format } from "@/i18n/messages";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { normalizeGiftCode, usableGift } from "@/lib/gifts";
-import { lookupGiftAction, redeemGiftAction, type GiftErrorCode } from "../actions";
+import { lookupGiftAction, type GiftErrorCode } from "../actions";
+import GiftToServer from "./GiftToServer";
 import GiftCodeForm from "../GiftCodeForm";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,7 +26,7 @@ export default async function RedeemGiftPage({ searchParams }: Props) {
   const error = errorKey && errorKey in t.errors ? t.errors[errorKey] : errorKey ? t.errors.failed : null;
   const userId = session?.user?.id;
   const servers = userId && gift
-    ? await db.server.findMany({ where: { ownerId: userId }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, plan: true } })
+    ? await db.server.findMany({ where: { ownerId: userId }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, plan: true, paidUntil: true } })
     : [];
   const until = gift?.expiresAt?.toLocaleDateString(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }) ?? "";
 
@@ -56,24 +57,15 @@ export default async function RedeemGiftPage({ searchParams }: Props) {
                 </Link>
               </div>
               {servers.length > 0 && (
-                <form action={redeemGiftAction} className="card stack">
-                  <h2>{t.redeemExisting}</h2>
-                  <p className="muted small">{format(t.redeemExistingHint, { plan: all.plans[gift.plan], days: gift.days })}</p>
-                  <input type="hidden" name="code" value={gift.code} />
-                  <div className="row invite-redeem">
-                    <label className="grow">
-                      {t.pickServer}
-                      <select name="server" defaultValue={servers[0].id}>
-                        {servers.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {format(t.serverOption, { server: s.name, plan: all.plans[s.plan] })}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button type="submit" className="secondary">{t.addButton}</button>
-                  </div>
-                </form>
+                <GiftToServer
+                  code={gift.code}
+                  gift={{ plan: gift.plan, days: gift.days }}
+                  servers={servers.map((s) => ({ ...s, paidUntil: s.paidUntil?.getTime() ?? null }))}
+                  now={Date.now()}
+                  locale={locale}
+                  plans={all.plans}
+                  t={t}
+                />
               )}
             </>
           ) : (

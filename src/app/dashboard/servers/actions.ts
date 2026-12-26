@@ -334,6 +334,11 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
     pack = resolved;
   }
 
+  // Each unpaid order holds an address and a port for a day.
+  if (paying && !adminTest && (await db.server.count({ where: { ownerId: user.id, status: "AWAITING_PAYMENT" } })) >= UNPAID_MAX) {
+    return { error: "tooManyUnpaid", values };
+  }
+
   let server = await createServerRecord({
     ownerId: user.id,
     node,
@@ -472,6 +477,9 @@ function startingPlugins(base: readonly KnownPlugin[], kind: string, extra: stri
 }
 
 export type CheckoutState = { error?: ServerErrorCode };
+
+/** Servers one person may have waiting for their first payment. */
+const UNPAID_MAX = 3;
 
 const checkoutSchema = z.object({ plan: planField.exclude(["FREE"]), days: daysField });
 

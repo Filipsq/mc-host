@@ -364,7 +364,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
               ? b.freeForever
               : server.paidUntil
                 ? format(server.paidUntil > new Date() ? b.paidUntil : b.expiredOn, {
-                    date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(server.paidUntil),
+                    date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(server.paidUntil),
                   })
                 : t.live.awaitingPayment}
           </span>

@@ -24,6 +24,9 @@ import TerrariaSettingsForm from "./TerrariaSettingsForm";
 import ValheimSettingsForm from "./ValheimSettingsForm";
 import DeleteServer from "../DeleteServer";
 import UndoNotice from "../undo/UndoNotice";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.settings.title);
 
 export default async function SettingsPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ loader?: string }> }) {
   const session = await getSession();

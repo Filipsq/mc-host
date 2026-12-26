@@ -6,8 +6,11 @@ import { getServerFor } from "@/lib/access";
 import { getMonthSummary } from "@/lib/agent";
 import { isMonth, monthName, monthOf, previousMonth } from "@/lib/monthSummary";
 import ShareSummary from "./ShareSummary";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ month?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.summary.nav);
 
 // "Podsumowanie miesiąca": the month's players as a picture to save and share
 // (src/app/api/servers/[id]/summary-image), counted by the agent (agent/monthstats.go).

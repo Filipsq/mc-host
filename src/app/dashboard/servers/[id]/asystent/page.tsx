@@ -27,8 +27,11 @@ import { isWorking } from "@/lib/assistantWork";
 import AssistantChat from "./AssistantChat";
 import BuyAssistantForm, { type BuyOption, type BuyProps } from "./BuyAssistantForm";
 import AutoRefresh from "@/components/AutoRefresh";
+import { panelTitle } from "@/lib/panelTitle";
 
 const LOW_PERCENT = 20; // from here on the page says the limit is running out
+
+export const generateMetadata = panelTitle((t) => t.assistant.nav);
 
 // The AI assistant (src/lib/assistant.ts): what it does and its levels to buy,
 // then the days and limit left, the chat with a microphone, top-ups, changing
@@ -58,7 +61,7 @@ export default async function AssistantPage({
       ? db.payment.findFirst({ where: { serverId: server.id, OR: [{ aiDays: { gt: 0 } }, { aiCreditUsd: { gt: 0 } }] }, orderBy: { createdAt: "desc" }, select: { status: true } })
       : null,
   ]);
-  const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(d);
+  const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(d);
   const price = (p: Record<Currency, number>) => formatPrice(p[currency], currency, locale);
   const percent = creditPercent(server);
   const level = assistantLevel(server.aiLevel);

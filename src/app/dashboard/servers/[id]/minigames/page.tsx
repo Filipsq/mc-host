@@ -6,8 +6,11 @@ import { plans } from "@/lib/plans";
 import { kindLabel } from "@/lib/serverType";
 import { MINIGAMES_FROM, minigamesBack } from "@/lib/minigamesSwitch";
 import SwitchButton from "./SwitchButton";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.minigamesSwitch.nav);
 
 // Turning Minigames on for an ordinary server, and going back to its world (src/lib/minigamesSwitch.ts).
 export default async function MinigamesPage({ params, searchParams }: Props) {

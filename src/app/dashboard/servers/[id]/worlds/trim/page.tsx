@@ -12,6 +12,7 @@ import { formatMb } from "@/lib/disk";
 import { backupsFor } from "@/lib/addons";
 import { activeLevel, canTrim, isKnownWorldName, TRIM_MAX_RADIUS, worldBorderCommands } from "@/lib/worlds";
 import { TrimForm } from "./TrimForm";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ world?: string; x?: string; z?: string; done?: string; backup?: string }> };
 
@@ -19,6 +20,8 @@ const coord = (v: string | undefined) => {
   const n = Math.trunc(Number(v) || 0);
   return Math.abs(n) <= TRIM_MAX_RADIUS ? n : 0;
 };
+
+export const generateMetadata = panelTitle((t) => t.worlds.title);
 
 export default async function TrimPage({ params, searchParams }: Props) {
   const session = await getSession();

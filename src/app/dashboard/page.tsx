@@ -26,6 +26,9 @@ import TestPaymentNotice from "@/components/TestPaymentNotice";
 import { REVIEW_NAME_MAX, REVIEW_TEXT_MAX, shouldAskReview, unseenReviewReply } from "@/lib/reviews";
 import ReviewAsk from "./ReviewAsk";
 import ReviewReply from "./ReviewReply";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.dashboard.title);
 
 type Props = { searchParams: Promise<{ haslo?: string }> };
 
@@ -57,7 +60,8 @@ export default async function DashboardPage({ searchParams }: Props) {
   const [players, sharedPlayers] = await Promise.all([playersOn(servers, states), playersOn(shared, sharedStates)]);
   const t = all.dashboard;
   // Friends' invitations wait for an unconfirmed address (src/lib/emailVerify.ts).
-  const waiting = me && !me.emailVerifiedAt ? await pendingInvites(me.email) : 0;
+  const unconfirmed = !!me && !me.emailVerifiedAt;
+  const waiting = unconfirmed ? await pendingInvites(me.email) : 0;
   // The panel's address as a code a phone camera can open (for the app card on a computer).
   const qr = await QRCode.toString(`${process.env.APP_URL ?? "https://mchosting.pl"}/dashboard`, {
     type: "svg",
@@ -134,7 +138,7 @@ export default async function DashboardPage({ searchParams }: Props) {
         </div>
       </header>
       {haslo === "zmienione" && <p className="notice success">{t.passwordChanged}</p>}
-      {me && waiting > 0 && <VerifyBanner t={all.emailVerify} email={me.email} count={waiting} google={googleEnabled} />}
+      {unconfirmed && <VerifyBanner t={all.emailVerify} email={me.email} count={waiting} google={googleEnabled} />}
       <TestPaymentNotice userId={session.user.id} all={all} locale={locale} />
       {reviewReply && <ReviewReply t={all.reviews} review={reviewReply} />}
       {/* Here for a friend's server: that one comes first, and an own server is only offered below. */}

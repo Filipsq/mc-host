@@ -15,6 +15,9 @@ import AutoRefresh from "@/components/AutoRefresh";
 import CopyButton from "@/components/CopyButton";
 import XboxButtons from "./XboxButtons";
 import { paysafecardEnabled } from "@/lib/cashbill";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.xbox.nav);
 
 // Consoles (Xbox, PlayStation, Switch) can't add a server by its address. The
 // owner signs an Xbox account in here; players add it as a friend and join the
@@ -44,7 +47,7 @@ export default async function XboxPage({ params }: { params: Promise<{ id: strin
         <section className="card stack">
           <h3 className="card-title">{t.freeTitle}</h3>
           <p>{format(t.freePrice, { price: formatPrice(XBOX_PRICE[currency], currency, locale), days: XBOX_DAYS })}</p>
-          {paidFor && <p className="notice success">{format(t.paidUntil, { date: server.xboxUntil!.toLocaleDateString(locale) })}</p>}
+          {paidFor && <p className="notice success">{format(t.paidUntil, { date: server.xboxUntil!.toLocaleDateString(locale, { timeZone: "Europe/Warsaw" }) })}</p>}
           <BuyXbox
             cashbill={paysafecardEnabled(currency)}
             serverId={server.id}
@@ -60,7 +63,7 @@ export default async function XboxPage({ params }: { params: Promise<{ id: strin
         </section>
       ) : paidFor ? (
         // Days bought while the server was free still run on a paid plan.
-        <p className="notice success">{format(t.paidUntil, { date: server.xboxUntil!.toLocaleDateString(locale) })}</p>
+        <p className="notice success">{format(t.paidUntil, { date: server.xboxUntil!.toLocaleDateString(locale, { timeZone: "Europe/Warsaw" }) })}</p>
       ) : !allowed ? (
         <section className="card stack">
           <p>{format(t.paidAddon, { price: formatPrice(XBOX_ADDON_PRICE[currency], currency, locale) })}</p>

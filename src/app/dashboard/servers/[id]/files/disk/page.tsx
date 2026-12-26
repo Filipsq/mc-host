@@ -11,6 +11,7 @@ import { diskLimitMb, formatMb, hardDiskLimitMb } from "@/lib/disk";
 import { activeLevel, canTrim } from "@/lib/worlds";
 import { isMinecraft } from "@/lib/otherGames";
 import { diskTip, type DiskTip } from "@/lib/diskTips";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ path?: string }> };
 
@@ -29,6 +30,8 @@ const SAFETY: Record<DiskTip, "safe" | "careful" | "keep"> = {
   plugins: "careful",
   serverFiles: "keep",
 };
+
+export const generateMetadata = panelTitle((t) => t.files.title);
 
 /** "Co zajmuje miejsce": the biggest folders and files of one folder, with what the owner can do about them. */
 export default async function DiskPage({ params, searchParams }: Props) {

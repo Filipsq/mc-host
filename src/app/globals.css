@@ -1506,6 +1506,8 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
 .chat-bot-pop { display: none; position: absolute; top: 40px; right: 0; width: min(260px, calc(100vw - 48px)); padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-alt); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
 .chat-bot-pop p { margin: 0; }
 .chat-bot-pop p + p { margin-top: 6px; }
+.chat:has(.chat-bot-ask) .chat-log { padding-top: 60px; }
+.chat-bot-ask { min-height: 44px; padding: 6px 12px; font-size: 0.85rem; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
 .chat-bot-icon.person { color: var(--text); cursor: default; }
 .chat-bot-icon:focus-visible + .chat-bot-pop { display: block; }
 @media (hover: hover) { .chat-bot-icon:hover + .chat-bot-pop { display: block; } }
@@ -2444,7 +2446,8 @@ button.pay-button { display: flex; flex-wrap: wrap; align-items: center; justify
 @media (prefers-reduced-motion: reduce) { .route-progress.loading { animation: none; transform: scaleX(0.7); } }
 
 /* Grey placeholders in the page's shape while it loads. */
-.skeleton-page { animation: fade-in 0.2s ease-out 0.1s both; } /* a fast page never flashes them */
+/* As tall as the screen, so the footer waits below it instead of jumping down when the page arrives. */
+.skeleton-page { min-height: 100dvh; animation: fade-in 0.2s ease-out 0.1s both; } /* a fast page never flashes them */
 .skeleton { display: block; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%) 0 0 / 200% 100%; border: 1px solid var(--border); animation: shimmer 1.4s linear infinite; }
 .skeleton-title { width: 180px; height: 28px; border-radius: var(--radius-sm); }
 .skeleton-card { height: 150px; }

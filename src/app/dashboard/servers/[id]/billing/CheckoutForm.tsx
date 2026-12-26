@@ -40,6 +40,9 @@ export default function CheckoutForm({ serverId, plans, defaultPlan, defaultDays
   const [state, action, pending] = useActionState(checkoutAction.bind(null, serverId), {});
   const [plan, setPlan] = useState<Plan>(defaultPlan);
   const [days, setDays] = useState<PeriodDays>(defaultDays ?? DEFAULT_PERIOD);
+  // Add-ons the server has now and the buyer unticked: they stop as soon as this payment goes through.
+  const [ticked, setTicked] = useState(addons?.initial ?? []);
+  const dropped = current && addons ? addons.options.filter((o) => addons.initial.includes(o.id) && !ticked.includes(o.id)) : [];
   const [total, setTotal] = useState<string | null>(null);
   const [typed, setTyped] = useState(renewCode ?? "");
   const codeWorks = !!code && typed.toUpperCase().replace(/\s+/g, "") === code.value;
@@ -58,12 +61,17 @@ export default function CheckoutForm({ serverId, plans, defaultPlan, defaultDays
         periodLabels={{ days: t.periodDays, off: t.periodOff }}
         labels={{ ...labels, total: t.total }}
         formatMoney={money}
-        addons={addons}
+        addons={addons && { ...addons, onChange: setTicked }}
         onPlanChange={setPlan}
         onDaysChange={setDays}
         onTotalChange={setTotal}
         sale={sale?.first || !codeWorks ? sale : { percent: code.percent, monthOnly: true }}
       />
+      {dropped.map((a) => (
+        <p key={a.id} className="notice warn">
+          {format(a.id === "domain" ? t.dropDomain : t.dropAddon, { name: a.name, date: paid.until === null ? "" : new Date(paid.until).toLocaleDateString(money.locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }) })}
+        </p>
+      ))}
       <p className="plan-until">{format(t.afterPaying, { date: until })}</p>
       {smaller && current && <p className="notice warn">{format(t.smallerPlan, { plan: name(plan), current: name(current) })}</p>}
       {note && <p className="muted small">{note}</p>}

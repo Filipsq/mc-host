@@ -23,8 +23,11 @@ import type { Currency } from "@/i18n/config";
 import CheckoutForm from "./CheckoutForm";
 import AutoRenewButton from "./AutoRenewButton";
 import { paysafecardEnabled } from "@/lib/cashbill";
+import { panelTitle } from "@/lib/panelTitle";
 
 const HOUR = 60 * 60 * 1000;
+
+export const generateMetadata = panelTitle((t) => t.billing.title);
 
 export default async function BillingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ plan?: string; kod?: string; dni?: string }> }) {
   const session = await getSession();
@@ -38,7 +41,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
   const christmas = server.status === "AWAITING_PAYMENT" && isChristmasCode(server.promoCode ?? "");
   const now = new Date();
   const activePaid = server.plan !== "FREE" && server.paidUntil && server.paidUntil > now;
-  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
+  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Warsaw" });
   // The start offer (startOffer.ts) takes a first payment's discount off at checkout.
   const offerEnds = activePaid ? null : await startOfferEnds(session.user.id, now);
   // The renewal code from the reminder (renewCode.ts): paid servers get a code field, filled in from ?kod= or with their own code.
@@ -68,7 +71,8 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
           ? { label: b.statuses.active, tone: " ok" }
           : { label: b.statuses.suspended, tone: " bad" };
   const msLeft = activePaid ? server.paidUntil!.getTime() - now.getTime() : 0;
-  const left = msLeft >= 24 * HOUR ? format(b.left, { n: Math.floor(msLeft / (24 * HOUR)) }) : format(b.leftHours, { n: Math.max(1, Math.floor(msLeft / HOUR)) });
+  const daysLeft = Math.floor(msLeft / (24 * HOUR));
+  const left = msLeft >= 24 * HOUR ? format(b.left[new Intl.PluralRules(locale).select(daysLeft) as keyof typeof b.left] ?? b.left.other, { n: daysLeft }) : format(b.leftHours, { n: Math.max(1, Math.floor(msLeft / HOUR)) });
 
   // What the next automatic charge will be, in the currency the card paid in.
   const renewCurrency = (server.renewCurrency ?? currency) as Currency;

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { Bot, ImagePlus, MessageCircle, Send, Trash2, UserRound, X } from "lucide-react";
+import { ImagePlus, MessageCircle, Send, Trash2, UserRound, X } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { askForPersonAction, deleteSupportMessage, sendSupportMessage } from "@/app/dashboard/support/actions";
 import CopyButton from "./CopyButton";
@@ -27,6 +27,7 @@ type Props = {
   draft?: string;
 };
 
+const UNSENT_KEY = "support-unsent";
 const POLL_MS = 4000;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 /** Photos bigger than this, or wider or taller than SHRINK_PX, are shrunk before sending. */
@@ -117,6 +118,14 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     void first.current().then(() => setSynced(true));
   }, []);
 
+  // What the user was sending when they turned out to be signed out.
+  useEffect(() => {
+    const unsent = staff ? null : sessionStorage.getItem(UNSENT_KEY);
+    if (!unsent) return;
+    sessionStorage.removeItem(UNSENT_KEY);
+    setText((now) => (now.trim() ? now : unsent));
+  }, [staff]);
+
   // A message written ahead arrives (or changes) while the chat is open: put it in an empty box.
   useEffect(() => {
     if (!draft) return;
@@ -186,7 +195,9 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
         setText("");
         setPicture(null);
       } else if (result.error === "signedOut") {
-        router.push("/login");
+        // Kept for after signing in again, so the message isn't typed twice.
+        sessionStorage.setItem(UNSENT_KEY, body);
+        router.push("/login?callbackUrl=/dashboard/support");
       } else {
         setError(errorText(result.error));
       }
@@ -228,17 +239,19 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
       {!staff && (bot?.on || bot?.person) && (
         <div className="chat-bot-badge">
           {bot.on ? (
-            <button type="button" className="chat-bot-icon" aria-label={t.askPerson} onClick={() => void askPerson()}>
-              <Bot size={18} aria-hidden />
+            <button type="button" className="chat-bot-ask secondary" onClick={() => void askPerson()}>
+              <UserRound size={16} aria-hidden /> {t.askPerson}
             </button>
           ) : (
             <button type="button" className="chat-bot-icon person" aria-label={t.personHint}>
               <UserRound size={18} aria-hidden />
             </button>
           )}
-          <div className="chat-bot-pop" role="note">
-            <p className="small">{bot.on ? t.botHint : t.personHint}</p>
-          </div>
+          {bot.person && !bot.on && (
+            <div className="chat-bot-pop" role="note">
+              <p className="small">{t.personHint}</p>
+            </div>
+          )}
         </div>
       )}
       <div

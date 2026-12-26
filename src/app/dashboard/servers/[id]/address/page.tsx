@@ -13,6 +13,9 @@ import { serverIps } from "@/lib/ownDomain";
 import { BuyAddonsForm, BuyDomainForm, DomainForm } from "../addons/AddonForms";
 import AddressForm from "./AddressForm";
 import { paysafecardEnabled } from "@/lib/cashbill";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.paidAddons.address.title);
 
 // "Zmień adres" on Przegląd (Fiq, 2026-11-16): the own domain for 5 zł comes
 // first, then the free change of the <name>.mchosting.pl address. Java only.
@@ -31,7 +34,7 @@ export default async function AddressPage({ params }: { params: Promise<{ id: st
   const a = t.address;
   const adminTest = server.adminTest && (await isAdmin(session.user.id));
   const price = formatPrice(ADDON_SPECS.domain.price[currency], currency, locale);
-  const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(d);
+  const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(d);
   const own = hasOwnDomain(server);
   const free = server.plan === "FREE";
   const buyable = canBuyAddons(server);

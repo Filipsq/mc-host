@@ -8,8 +8,11 @@ import { canChangeFiles, EDIT_MAX_BYTES } from "@/lib/files";
 import { fileVersion } from "@/lib/fileVersion";
 import { NBT_FILE, NbtError, toSnbt, unpackNbt } from "@/lib/nbt";
 import FileEditor from "./FileEditor";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ path?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.files.title);
 
 export default async function EditFilePage({ params, searchParams }: Props) {
   const session = await getSession();

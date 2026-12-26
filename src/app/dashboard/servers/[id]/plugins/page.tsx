@@ -30,6 +30,7 @@ import {
   sitePlugin,
   type PluginSite,
 } from "@/lib/plugins";
+import { listFiles } from "@/lib/agent";
 import { voiceAddress, webMapAddress } from "@/lib/servers";
 import CopyButton from "@/components/CopyButton";
 import { LOADER_NAMES, isServerKind } from "@/lib/modpacks";
@@ -40,10 +41,16 @@ import JarUpload from "./JarUpload";
 import PlayerMods from "../mods/PlayerMods";
 import { canChangeFiles } from "@/lib/files";
 import { AddPluginButton, AddSetButton, AddWorkshopForm, ApplyPlugins, PluginVersionPicker, RemovePluginButton } from "./PluginButtons";
+import { panelTitle } from "@/lib/panelTitle";
+
+/** A name with only its letters and digits, to match "Simple Voice Chat" with simple-voice-chat-2.5.jar. */
+const plainName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const FABRIC_API = "P7dR8mSH"; // added for CurseForge mods that need it
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; src?: string; cat?: string; off?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.plugins.title);
 
 export default async function PluginsPage({ params, searchParams }: Props) {
   const session = await getSession();
@@ -153,7 +160,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   // A Modrinth category picked from the chips over the results.
   const category = active === "" ? addonCategory(type, cat) : undefined;
   const cfIds = server.plugins.map((p) => curseforgeMod(p)?.modId).filter((m) => m !== undefined);
-  const [infos, cfInfos, siteInfos, results, cfResults, siteResults, missed] = await Promise.all([
+  const [infos, cfInfos, siteInfos, results, cfResults, siteResults, missed, jars] = await Promise.all([
     getPluginInfos(server.plugins.filter((p) => !curseforgeMod(p) && !sitePlugin(p))),
     getCurseforgeModInfos(cfIds),
     getSitePluginInfos(server.plugins.filter((p) => sitePlugin(p))),
@@ -165,6 +172,9 @@ export default async function PluginsPage({ params, searchParams }: Props) {
     // A searched name that the filters hide (another version or loader, players-only) is
     // shown greyed out with why, instead of just missing from the list.
     site || !useMr ? [] : searchAddonMisses(type, query, { gameVersion: runsOn, loader: server.kind }),
+    listFiles(server.id, type === "mod" ? "mods" : "plugins")
+      .then((dir) => dir.entries.filter((e) => e.type === "file" && e.name.endsWith(".jar")).map((e) => e.name))
+      .catch((): string[] => []),
   ]);
   const found = new Set(Array.isArray(results) ? results.map((r) => r.id) : []);
   const misses = missed.filter((m) => !found.has(m.id) && !server.plugins.includes(m.id)).slice(0, 5);
@@ -203,6 +213,15 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   // Names for plugins from the sets, in case Modrinth doesn't answer.
   const knownTitle = (pid: string) =>
     pid === VOICE_CHAT.id ? VOICE_CHAT.title : pid === BLUEMAP.id ? BLUEMAP.title : (Object.values(KNOWN_PLUGINS).find((p) => p.id === pid)?.title ?? (pid === FABRIC_API ? "Fabric API" : undefined));
+  const nameOf = (pid: string) => infos.get(pid)?.title ?? siteInfos.get(pid)?.title ?? cfInfos.get(curseforgeMod(pid)?.modId ?? -1)?.title ?? knownTitle(pid);
+  // Files in the folder that the panel's list doesn't explain: uploaded by hand, or brought by another plugin.
+  const jarFolder = type === "mod" ? "mods" : "plugins";
+  const known = [...included.map((p) => p.title), ...server.plugins.map(nameOf)].filter((n) => n !== undefined).map(plainName).filter((n) => n.length > 2);
+  const byHand = jars.filter((file) => !known.some((n) => plainName(file).includes(n)));
+  const names = [...included.map((p) => p.title), ...server.plugins.map((p) => nameOf(p) ?? p), ...byHand];
+  const installedNames = names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "");
+  // Opened by itself when something on it needs attention.
+  const broken = !!runs && server.plugins.some((p) => { const v = infos.get(p)?.gameVersions; return !!v && !runs.some((r) => v.includes(r)); });
   const voice = voiceAddress(server);
   const tv = all.voice;
   const webMap = webMapAddress(server);
@@ -220,12 +239,112 @@ export default async function PluginsPage({ params, searchParams }: Props) {
       )}
       <ApplyPlugins id={server.id} pending={server.pluginsPending} t={t} />
 
+      {/* What's on the server comes first, folded to one line so the search stays in sight. */}
+      <details className="fold installed-fold" id="na-serwerze" open={broken}>
+        <summary>
+          {format(t.onServerCount, { n: onServer + byHand.length })} <span className="fold-extra">{installedNames}</span>
+        </summary>
+        <div className="fold-body stack">
+        <ul className="card plugin-list">
+          {included.map((p) => (
+            <li key={p.slug}>
+              <span className="plugin-icon"><Puzzle size={20} aria-hidden /></span>
+              <span className="plugin-main">
+                <strong>{p.title}</strong>
+                <span className="muted small">{format(t.included, { kind: all.server.kinds[kind] })}</span>
+              </span>
+            </li>
+          ))}
+          {server.plugins.map((pid) => {
+            const fromSite = sitePlugin(pid);
+            if (fromSite) {
+              const p = siteInfos.get(pid);
+              const title = p?.title ?? `${sourceNames[fromSite.site]} ${fromSite.ref}`;
+              return (
+                <li key={pid}>
+                  <PluginIcon src={p?.icon} />
+                  <span className="plugin-main">
+                    <strong>{title}</strong>
+                    {p && (
+                      <a className="small" href={p.page} target="_blank" rel="noreferrer">
+                        {sourceNames[fromSite.site]} <ExternalLink size={12} aria-hidden />
+                      </a>
+                    )}
+                  </span>
+                  <RemovePluginButton id={server.id} pluginId={pid} title={title} t={t} />
+                </li>
+              );
+            }
+            const cf = curseforgeMod(pid);
+            if (cf) {
+              const m = cfInfos.get(cf.modId);
+              const title = m?.title ?? `CurseForge ${cf.modId}`;
+              return (
+                <li key={pid}>
+                  <PluginIcon src={m?.icon} />
+                  <span className="plugin-main">
+                    <strong>{title}</strong>
+                    {m && (
+                      <a className="small" href={curseforgeModPage(m.slug)} target="_blank" rel="noreferrer">
+                        {all.mods.onCurseforge} <ExternalLink size={12} aria-hidden />
+                      </a>
+                    )}
+                  </span>
+                  <RemovePluginButton id={server.id} pluginId={pid} title={title} t={t} />
+                </li>
+              );
+            }
+            const p = infos.get(pid);
+            const title = p?.title ?? knownTitle(pid) ?? pid;
+            return (
+              <li key={pid}>
+                <PluginIcon src={p?.icon} />
+                <span className="plugin-main">
+                  <span>
+                    <strong>{title}</strong> {p?.forPlayers && forPlayers}
+                  </span>
+                  {runs && runsOn && p?.gameVersions && !runs.some((v) => p.gameVersions!.includes(v)) && (
+                    <span className="error small">{format(all.plugins.noBuild, { version: runsOn })}</span>
+                  )}
+                  {runsOn && <InstalledBuild id={server.id} pid={pid} list={builds.get(pid)} pin={pins[pid]} mc={runsOn} type={type} t={t} label={buildLabel} />}
+                  {p && (
+                    <a className="small" href={pluginPage(p.slug, type)} target="_blank" rel="noreferrer">
+                      {t.onModrinth} <ExternalLink size={12} aria-hidden />
+                    </a>
+                  )}
+                </span>
+                <RemovePluginButton id={server.id} pluginId={pid} title={title} t={t} />
+              </li>
+            );
+          })}
+          {byHand.map((file) => (
+            <li key={file}>
+              <span className="plugin-icon"><Puzzle size={20} aria-hidden /></span>
+              <span className="plugin-main">
+                <strong>{file}</strong>
+                <span className="muted small">{t.byHand}</span>
+              </span>
+              {allows(access, "files") && (
+                <Link className="button secondary small" href={`/dashboard/servers/${server.id}/files?path=${jarFolder}`}>{t.inFiles}</Link>
+              )}
+            </li>
+          ))}
+          {onServer + byHand.length === 0 && <li className="muted">{t.none}</li>}
+        </ul>
+        {/* How adding works, under the list: the search comes first on a phone. */}
+        <p className="muted small">
+          {type === "mod" ? format(all.mods.introMods, { loader, version: shownVersion(server.version, all.settings.latest, server.version === "LATEST" ? runsOn : undefined) }) : t.intro}
+        </p>
+        <p className="muted small">
+          {t.config} <Link href={`/dashboard/servers/${server.id}/files?path=${type === "mod" ? "config" : "plugins"}`}>{t.openConfig}</Link>
+        </p>
+        </div>
+      </details>
+
       <section className="stack" id="szukaj">
-        {(onServer > 0 || type === "mod") && (
+        {type === "mod" && (
           <p className="small">
-            {onServer > 0 && <a href="#na-serwerze">{format(t.onServerCount, { n: onServer })}</a>}
-            {onServer > 0 && type === "mod" && " · "}
-            {type === "mod" && <a href="#dla-graczy">{all.playerMods.title}</a>}
+            <a href="#dla-graczy">{all.playerMods.title}</a>
           </p>
         )}
         <SearchArea>
@@ -383,90 +502,6 @@ export default async function PluginsPage({ params, searchParams }: Props) {
         </SearchArea>
       </section>
 
-      <section className="stack" id="na-serwerze">
-        <h2>{t.installed}</h2>
-        <ul className="card plugin-list">
-          {included.map((p) => (
-            <li key={p.slug}>
-              <span className="plugin-icon"><Puzzle size={20} aria-hidden /></span>
-              <span className="plugin-main">
-                <strong>{p.title}</strong>
-                <span className="muted small">{format(t.included, { kind: all.server.kinds[kind] })}</span>
-              </span>
-            </li>
-          ))}
-          {server.plugins.map((pid) => {
-            const fromSite = sitePlugin(pid);
-            if (fromSite) {
-              const p = siteInfos.get(pid);
-              const title = p?.title ?? `${sourceNames[fromSite.site]} ${fromSite.ref}`;
-              return (
-                <li key={pid}>
-                  <PluginIcon src={p?.icon} />
-                  <span className="plugin-main">
-                    <strong>{title}</strong>
-                    {p && (
-                      <a className="small" href={p.page} target="_blank" rel="noreferrer">
-                        {sourceNames[fromSite.site]} <ExternalLink size={12} aria-hidden />
-                      </a>
-                    )}
-                  </span>
-                  <RemovePluginButton id={server.id} pluginId={pid} title={title} t={t} />
-                </li>
-              );
-            }
-            const cf = curseforgeMod(pid);
-            if (cf) {
-              const m = cfInfos.get(cf.modId);
-              const title = m?.title ?? `CurseForge ${cf.modId}`;
-              return (
-                <li key={pid}>
-                  <PluginIcon src={m?.icon} />
-                  <span className="plugin-main">
-                    <strong>{title}</strong>
-                    {m && (
-                      <a className="small" href={curseforgeModPage(m.slug)} target="_blank" rel="noreferrer">
-                        {all.mods.onCurseforge} <ExternalLink size={12} aria-hidden />
-                      </a>
-                    )}
-                  </span>
-                  <RemovePluginButton id={server.id} pluginId={pid} title={title} t={t} />
-                </li>
-              );
-            }
-            const p = infos.get(pid);
-            const title = p?.title ?? knownTitle(pid) ?? pid;
-            return (
-              <li key={pid}>
-                <PluginIcon src={p?.icon} />
-                <span className="plugin-main">
-                  <span>
-                    <strong>{title}</strong> {p?.forPlayers && forPlayers}
-                  </span>
-                  {runs && runsOn && p?.gameVersions && !runs.some((v) => p.gameVersions!.includes(v)) && (
-                    <span className="error small">{format(all.plugins.noBuild, { version: runsOn })}</span>
-                  )}
-                  {runsOn && <InstalledBuild id={server.id} pid={pid} list={builds.get(pid)} pin={pins[pid]} mc={runsOn} type={type} t={t} label={buildLabel} />}
-                  {p && (
-                    <a className="small" href={pluginPage(p.slug, type)} target="_blank" rel="noreferrer">
-                      {t.onModrinth} <ExternalLink size={12} aria-hidden />
-                    </a>
-                  )}
-                </span>
-                <RemovePluginButton id={server.id} pluginId={pid} title={title} t={t} />
-              </li>
-            );
-          })}
-          {included.length === 0 && server.plugins.length === 0 && <li className="muted">{t.none}</li>}
-        </ul>
-        {/* How adding works, under the list: the search comes first on a phone. */}
-        <p className="muted small">
-          {type === "mod" ? format(all.mods.introMods, { loader, version: shownVersion(server.version, all.settings.latest, server.version === "LATEST" ? runsOn : undefined) }) : t.intro}
-        </p>
-        <p className="muted small">
-          {t.config} <Link href={`/dashboard/servers/${server.id}/files?path=${type === "mod" ? "config" : "plugins"}`}>{t.openConfig}</Link>
-        </p>
-      </section>
 
       {type === "mod" && <PlayerMods server={server} />}
 
