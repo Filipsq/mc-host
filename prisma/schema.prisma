@@ -449,6 +449,8 @@ model Server {
   // When its owner was told a suspended server will be deleted; cleared by a payment.
   // For a free server: told it will be deleted for nobody playing; cleared when someone plays.
   deletionWarnedAt     DateTime?
+  // The owner deleted this paid server: stopped now, gone for good at this time (DELETE_UNDO_DAYS in src/lib/servers.ts).
+  deleteAt             DateTime?
   // A free server that found no room when started: since when it waits to be started
   // by itself once there is room (src/lib/startQueue.ts).
   queuedAt             DateTime?

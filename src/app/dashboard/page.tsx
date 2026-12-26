@@ -71,7 +71,8 @@ export default async function DashboardPage({ searchParams }: Props) {
     const address = addressLabel(s);
     const meta = [
       online !== null && format(t.playersOnline, { n: online }),
-      s.plan !== "FREE" && s.paidUntil && s.paidUntil > now && format(all.billing.paidUntil, { date: dayMonth.format(s.paidUntil) }),
+      s.deleteAt && format(t.deletedOn, { date: dayMonth.format(s.deleteAt) }),
+      !s.deleteAt && s.plan !== "FREE" && s.paidUntil && s.paidUntil > now && format(all.billing.paidUntil, { date: dayMonth.format(s.paidUntil) }),
       owner && format(all.access.ownerLabel, { email: owner }),
     ].filter(Boolean);
     return (

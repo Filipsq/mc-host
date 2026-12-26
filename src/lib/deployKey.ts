@@ -45,7 +45,7 @@ async function serverFor(key: string) {
   const id = rest.slice(0, cut);
   if (cut < 0 || !SERVER_ID.test(id) || !SECRET.test(rest.slice(cut + 1))) return null;
   const server = await db.server.findUnique({ where: { id } });
-  if (!server?.deployKeyHash || server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return null;
+  if (!server?.deployKeyHash || server.deleteAt || server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return null;
   const a = Buffer.from(sha256(key), "hex");
   const b = Buffer.from(server.deployKeyHash, "hex");
   return a.length === b.length && timingSafeEqual(a, b) ? server : null;

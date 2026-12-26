@@ -265,6 +265,7 @@ export async function fulfillPayment(paymentId: string) {
         memoryMb: planById(payment.plan).ramGb * 1024,
         paidUntil,
         deletionWarnedAt: null,
+        deleteAt: null, // paid for after deleting it: they want it back
         // Paid with its renewal code: used up.
         ...(payment.promoCode && payment.promoCode === server.renewCode && { renewCodeUsedAt: now }),
         ...(needsHost && { status: "PROVISIONING" }),
@@ -842,6 +843,7 @@ export async function runBillingJob(now = new Date()) {
     where: {
       plan: { not: "FREE" },
       autoRenew: false,
+      deleteAt: null,
       status: { in: onHost },
       paidUntil: { gt: now, lte: new Date(now.getTime() + REMIND_BEFORE_DAYS * DAY) },
     },
@@ -864,6 +866,20 @@ export async function runBillingJob(now = new Date()) {
       : {};
     if (await sendPlanMail("reminder", s, undefined, extra)) result.reminded++;
     else await db.server.updateMany({ where: { id: s.id, reminderSentFor: s.paidUntil }, data: { reminderSentFor: s.reminderSentFor } });
+  }
+
+  // Deleted by their owner, who had a few days to take it back.
+  const unwanted = await db.server.findMany({ where: { deleteAt: { lte: now } } });
+  for (const s of unwanted) {
+    // Not if they took it back, or are paying for it, meanwhile.
+    if (!(await db.server.count({ where: { id: s.id, deleteAt: { lte: now }, payments: { none: { status: "PENDING" } } } }))) continue;
+    try {
+      await destroyServer(s);
+      console.info("deleted server its owner deleted", s.id);
+      result.deleted++;
+    } catch (err) {
+      console.error("deleting a server its owner deleted failed", s.id, err);
+    }
   }
 
   // Suspended for long: the owner is warned, and a few days later the server is

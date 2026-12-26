@@ -54,6 +54,8 @@ export const EVENT_KINDS = [
   "domain",
   "friendAdd",
   "friendRemove",
+  "deleteAsked",
+  "deleteUndone",
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 export type EventActor = "owner" | "friend" | "admin" | "system";

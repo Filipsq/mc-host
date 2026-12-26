@@ -27,6 +27,7 @@ export async function renewDueServers(now = new Date()) {
     where: {
       autoRenew: true,
       renewCard: { not: null },
+      deleteAt: null, // its owner deleted it: never charge for it
       plan: { not: "FREE" },
       status: { in: ["RUNNING", "STOPPED", "PROVISIONING"] },
       paidUntil: { gt: now, lte: new Date(now.getTime() + RENEW_BEFORE_MS) },

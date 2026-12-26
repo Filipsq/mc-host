@@ -5,7 +5,7 @@ import { getMessages, getPreferences } from "@/i18n/server";
 import { allows, getServerAccess } from "@/lib/access";
 import { LOGIN_MODS, canCrossplay, canRunNonPremium, loginLoader, ourLoginRuns } from "@/lib/plugins";
 import { canHubLink } from "@/lib/hubLink";
-import { bedrockHost } from "@/lib/servers";
+import { bedrockHost, DELETE_UNDO_DAYS, deletesLater } from "@/lib/servers";
 import { maxPlayersFor, serverPlayerLimit, viewDistanceDefault, viewDistanceMax } from "@/lib/settings";
 import { planById } from "@/lib/plans";
 import { LOADER_NAMES, forgeLoader, isModLoader } from "@/lib/modpacks";
@@ -33,15 +33,29 @@ export default async function SettingsPage({ params, searchParams }: { params: P
   if (!access || !allows(access, "settings")) notFound();
   const { server } = access;
   const [t, { locale }] = await Promise.all([getMessages(), getPreferences()]);
+  const later = deletesLater(server);
   // Deleting lives here, at the bottom of the settings, not on the overview: a
   // rare and final step doesn't need to sit on the first page of the panel.
   const danger = allows(access, "owner") && (
     <section className="card danger-zone row" id="usun">
       <span>
         <strong>{t.panel.danger}</strong>
-        <span className="disk-line muted small">{t.panel.dangerText}</span>
+        <span className="disk-line muted small">{later ? format(t.panel.dangerTextPaid, { n: DELETE_UNDO_DAYS }) : t.panel.dangerText}</span>
       </span>
-      <DeleteServer id={server.id} t={t.server} />
+      {!server.deleteAt && (
+        <DeleteServer
+          id={server.id}
+          name={server.name}
+          text={later ? format(t.server.deleting.textPaid, { n: DELETE_UNDO_DAYS }) : t.server.deleting.text}
+          paid={
+            later && server.paidUntil && server.paidUntil > new Date()
+              ? format(t.server.deleting.paid, { date: server.paidUntil.toLocaleDateString(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }) })
+              : undefined
+          }
+          filesHref={server.status === "AWAITING_PAYMENT" ? undefined : `/dashboard/servers/${server.id}/files`}
+          t={t.server.deleting}
+        />
+      )}
     </section>
   );
 

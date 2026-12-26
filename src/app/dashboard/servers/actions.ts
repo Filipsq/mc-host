@@ -17,6 +17,8 @@ import {
   changePort,
   setNode,
   createServerRecord,
+  DELETE_UNDO_DAYS,
+  deletesLater,
   destroyServer,
   getOwnedServer,
   isValidSubdomain,
@@ -787,6 +789,7 @@ async function startServer(id: string): Promise<{ error?: ServerErrorCode; queue
   const server = await serverOrThrow(id, "view");
   // Unpaid servers stay off until someone pays.
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
+  if (server.deleteAt) return { error: "beingDeleted" };
   // A plugin or mod taken off Modrinth, or needing one that was, would keep the server
   // down ("404 Not Found" in the console): it leaves the list and the server is rebuilt without it.
   const type = addonType(server);
@@ -955,12 +958,59 @@ export async function stopServerAction(id: string) {
 export async function restartServerAction(id: string): Promise<{ error?: ServerErrorCode }> {
   const server = await serverOrThrow(id, "view");
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
+  if (server.deleteAt) return { error: "beingDeleted" };
   await agent.stopServer(server.id);
   return startAndLog(id, "restart");
 }
 
-export async function deleteServerAction(id: string) {
-  await destroyServer(await serverOrThrow(id, "owner"));
+/**
+ * Deletes the server once its owner typed its name. A paid one is only stopped
+ * and stays for DELETE_UNDO_DAYS, so a wrong click can be taken back; the
+ * billing job then removes it.
+ */
+export async function deleteServerAction(id: string, typedName: string): Promise<{ error?: "failed" }> {
+  const server = await serverOrThrow(id, "owner");
+  if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== server.name.trim().toLowerCase()) return { error: "failed" };
+  try {
+    if (!deletesLater(server)) await destroyServer(server);
+    else if (!server.deleteAt) {
+      await agent.stopServer(server.id).catch((err) => {
+        // Not built on its machine: nothing to stop.
+        if (!(err instanceof agent.AgentError && err.status === 404)) throw err;
+      });
+      await db.server.update({ where: { id: server.id }, data: { deleteAt: new Date(Date.now() + DELETE_UNDO_DAYS * 24 * 60 * 60_000), queuedAt: null } });
+      await db.server.updateMany({ where: { id: server.id, status: { notIn: ["SUSPENDED", "AWAITING_PAYMENT"] } }, data: { status: "STOPPED" } });
+      await logServerEvent(server, "deleteAsked");
+    }
+  } catch (err) {
+    console.error("deleting server failed", server.id, err);
+    return { error: "failed" };
+  }
+  if (deletesLater(server)) {
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return {};
+  }
+  redirect("/dashboard");
+}
+
+/** Takes a deletion back while the server is still there; it stays off until started. */
+export async function undoDeleteAction(id: string) {
+  const server = await serverOrThrow(id, "owner");
+  const { count } = await db.server.updateMany({ where: { id: server.id, deleteAt: { not: null } }, data: { deleteAt: null } });
+  if (count) await logServerEvent(server, "deleteUndone");
+  revalidatePath(`/dashboard/servers/${id}`, "layout");
+}
+
+/** "Usuń od razu" on a server already waiting to be deleted, e.g. to free its address. */
+export async function deleteNowAction(id: string): Promise<{ error?: "failed" }> {
+  const server = await serverOrThrow(id, "owner");
+  if (!server.deleteAt) return { error: "failed" };
+  try {
+    await destroyServer(server);
+  } catch (err) {
+    console.error("deleting server failed", server.id, err);
+    return { error: "failed" };
+  }
   redirect("/dashboard");
 }
 

@@ -27,6 +27,7 @@ import EditionIcon from "@/components/EditionIcon";
 import AutoRefresh from "@/components/AutoRefresh";
 import LeaveButton from "./LeaveButton";
 import ServerControls from "./ServerControls";
+import DeletingNotice from "./DeletingNotice";
 import QueueNotice from "./QueueNotice";
 import AlphaModsPrompt from "./AlphaModsPrompt";
 import MissingLibsPrompt from "./MissingLibsPrompt";
@@ -198,6 +199,14 @@ export default async function ServerLayout({ children, params }: { children: Rea
   const queue = queued ? await queuePlace(server.queuedAt!, server.node).catch(() => null) : null;
   const banners = (
     <>
+      {server.deleteAt && (
+        <DeletingNotice
+          id={server.id}
+          text={format(t.deleting.waiting, { date: server.deleteAt.toLocaleString(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Warsaw" }) })}
+          owner={can("owner")}
+          t={t.deleting}
+        />
+      )}
       {live === "crashed" && !!agentState?.alphaOnly?.length && can("settings") && isModLoader(server.kind) && (
         <AlphaModsPrompt id={server.id} crash={agentState.startedAt} mods={agentState.alphaOnly} t={t.alphaMods} />
       )}
