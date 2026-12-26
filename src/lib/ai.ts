@@ -54,6 +54,9 @@ export function estimateCostUsd(model: string, u: { input_tokens: number; output
   return (u.input_tokens * price.input + cacheRead * price.cacheRead + cacheWrite * price.input * 1.25 + u.output_tokens * price.output) / 1_000_000;
 }
 
+/** How many tokens of answer `usd` buys from a model, by the list price of the output alone. */
+export const outputTokensFor = (model: string, usd: number) => Math.floor((usd * 1_000_000) / (PRICES[model] ?? OPUS).output);
+
 const PLUGIN_NOTES: Record<KnownPlugin, string> = {
   essentialsx: "/home, /tpa, /spawn, kits and a simple economy (/balance, /pay)",
   luckperms: "ranks and permissions",

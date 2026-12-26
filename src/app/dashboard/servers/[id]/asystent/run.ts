@@ -1,10 +1,10 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import type { ContentBlock, Message, MessageParam, Tool, Usage } from "@anthropic-ai/sdk/resources/messages/messages";
+import type { ContentBlock, Message, MessageParam, MessageStreamParams, Tool, Usage } from "@anthropic-ai/sdk/resources/messages/messages";
 import type { AiMessage, Server } from "@prisma/client";
 import { after } from "next/server";
 import { db } from "@/lib/db";
-import { estimateCostUsd } from "@/lib/ai";
+import { estimateCostUsd, outputTokensFor } from "@/lib/ai";
 import { assistantLevel, assistantReady, limitShare, type Brain } from "@/lib/assistant";
 import { ANSI, consoleBlock, describeServer } from "@/lib/claudeContext";
 import { addonType } from "@/lib/plugins";
@@ -54,10 +54,12 @@ const MODELS: Record<Brain, () => { model: string; advisor?: string; maxTokens: 
 };
 const MAX_CALLS = 45; // model calls per request, tools included; the last one only writes the answer
 const MAX_MINUTES = 25; // for one request, restarts included
+const MIN_TOKENS = 4_000; // room for an answer even when the limit is nearly used up
 const START_WAIT_MS = 6 * 60_000; // how long one tool call waits for the server to start
 const MAX_CUTS = 3; // answers too long for one call before the request gives up
 const RESULT_CHARS = 22_000; // of one tool's result
 const STEPS_KEPT = 150; // saved with an answer
+const CHARS_PER_TOKEN = 3; // Polish text and config files, roughly
 const HISTORY = 10; // earlier chat messages sent along
 // One request may use up at most this share of the full limit; then the owner says whether to go on.
 const REQUEST_SHARE = 0.25;
@@ -445,6 +447,16 @@ A lobby in its own world (Paper). Check each plugin's own help when a command is
 /** All the tokens a call read, cached ones too. */
 const readTokens = (u: Usage) => u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
 
+/**
+ * What a call that broke off (cut connection, timeout, the owner's Stop) had
+ * used by then. Claude bills the prompt and whatever was already written, but
+ * says how much it wrote only at the end, so that part is counted from the text.
+ */
+function brokenUsage(m: Message): Usage {
+  const written = m.content.reduce((n, b) => n + (b.type === "text" ? b.text.length : b.type === "thinking" ? b.thinking.length : b.type === "tool_use" ? JSON.stringify(b.input).length : 0), 0);
+  return { ...m.usage, output_tokens: Math.max(m.usage.output_tokens, Math.ceil(written / CHARS_PER_TOKEN)) };
+}
+
 const answerText = (content: ContentBlock[]) =>
   content.filter((b): b is Extract<ContentBlock, { type: "text" }> => b.type === "text").map((b) => b.text).join("\n").trim();
 
@@ -484,15 +496,37 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
   const { model, advisor, maxTokens, timeoutMs } = MODELS[brain]();
   const client = new Anthropic({ timeout: timeoutMs, maxRetries: 1 });
   let spent = 0;
-  /** Takes a call's cost off the server's limit; returns what's left. */
-  const pay = async (model: string, usage: Usage) => {
+  let credit = server.aiCreditUsd; // left of the limit
+  /** Takes a call's cost off the server's limit. */
+  const pay = async (model: string, usage: Usage, ok = true) => {
     const costUsd = estimateCostUsd(model, usage);
     spent += costUsd;
     const [{ aiCreditUsd }] = await Promise.all([
       db.server.update({ where: { id: server.id }, data: { aiCreditUsd: { decrement: costUsd } } }),
-      db.aiUsage.create({ data: { userId, serverId: server.id, kind: "assistant", model, inputTokens: readTokens(usage), outputTokens: usage.output_tokens, costUsd } }),
+      db.aiUsage.create({ data: { userId, serverId: server.id, kind: "assistant", model, inputTokens: readTokens(usage), outputTokens: usage.output_tokens, costUsd, ok } }),
     ]);
-    return aiCreditUsd;
+    credit = aiCreditUsd;
+  };
+  /**
+   * One call to a model, paid from the limit even if it breaks off half-way.
+   * Streamed, because a long file takes longer to write than a plain request may last.
+   */
+  const callModel = async (params: MessageStreamParams): Promise<Message> => {
+    // Near the end of the limit only as long an answer as it still pays for.
+    const max_tokens = Math.min(params.max_tokens, Math.max(MIN_TOKENS, outputTokensFor(params.model, credit)));
+    const stream = client.messages.stream({ ...params, max_tokens }, { signal: AbortSignal.any([work.abort.signal, AbortSignal.timeout(timeoutMs)]) });
+    let res: Message;
+    try {
+      res = await stream.finalMessage();
+    } catch (err) {
+      // Nothing came back at all (refused, overloaded): nothing to pay for.
+      const begun = stream.currentMessage;
+      if (begun) await pay(params.model, brokenUsage(begun), false);
+      else if (!work.stop) await db.aiUsage.create({ data: { userId, serverId: server.id, kind: "assistant", model: params.model, ok: false } }).catch(() => {});
+      throw err;
+    }
+    await pay(params.model, res.usage);
+    return res;
   };
   let asked = 0;
   const ctx: Ctx = {
@@ -504,8 +538,7 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
     advise: async (question) => {
       if (!advisor || !question.trim()) return "No question given.";
       if (++asked > ADVISOR_MAX) return "No more questions in this request. Decide yourself.";
-      const res = await client.messages.create({ model: advisor, max_tokens: 6000, system: ADVISOR_SYSTEM, messages: [{ role: "user", content: question }], output_config: { effort: "medium" } });
-      await pay(advisor, res.usage);
+      const res = await callModel({ model: advisor, max_tokens: 6000, system: ADVISOR_SYSTEM, messages: [{ role: "user", content: question }], output_config: { effort: "medium" } });
       return answerText(res.content) || "The advisor has no answer. Decide yourself.";
     },
   };
@@ -549,28 +582,21 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
         });
       let res: Message;
       try {
-        // Streamed, because a long file takes longer to write than a plain request may last.
-        const stream = client.messages.stream(
-          {
-            model,
-            max_tokens: maxTokens,
-            cache_control: { type: "ephemeral" },
-            system: advisor ? SYSTEM : SYSTEM.replace(ADVISOR_LINE, ""),
-            tools,
-            messages: msgs,
-            ...((last || summing) && { tool_choice: { type: "none" as const } }),
-            output_config: { effort: "medium" },
-          },
-          { signal: AbortSignal.timeout(timeoutMs) },
-        );
-        res = await stream.finalMessage();
+        res = await callModel({
+          model,
+          max_tokens: maxTokens,
+          cache_control: { type: "ephemeral" },
+          system: advisor ? SYSTEM : SYSTEM.replace(ADVISOR_LINE, ""),
+          tools,
+          messages: msgs,
+          ...((last || summing) && { tool_choice: { type: "none" as const } }),
+          output_config: { effort: "medium" },
+        });
       } catch (err) {
-        console.error("assistant call failed", server.id, err);
-        await db.aiUsage.create({ data: { userId, serverId: server.id, kind: "assistant", model, ok: false } }).catch(() => {});
+        if (!work.stop) console.error("assistant call failed", server.id, err);
         text = "";
         break;
       }
-      const credit = await pay(model, res.usage);
       const said = answerText(res.content);
       if (said && !summing) text = said;
       if (res.stop_reason === "refusal") {
@@ -594,7 +620,11 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
       }
       // Cut off mid-file: nothing of it was done. Left as it is, "dalej" would only bring the same cut again.
       if (res.stop_reason === "max_tokens" && !last) {
-        if (++cuts > MAX_CUTS || credit <= 0) break;
+        if (credit <= 0) {
+          text = t.outOfCredit;
+          done = true;
+        }
+        if (++cuts > MAX_CUTS || done) break;
         msgs.push({
           role: "user",
           content: "(From the panel, not the owner: your last answer was too long, so it was cut off and nothing in it was done. Do it in smaller pieces: change only the lines that need it with edit_file, or write a long file in parts of at most 200 lines, the first with write_file and the next ones with append: true.)",
