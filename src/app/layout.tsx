@@ -12,6 +12,7 @@ import PreferencesPicker from "@/components/PreferencesPicker";
 import ServiceWorker from "@/components/ServiceWorker";
 import HelpBubble from "@/components/HelpBubble";
 import RouteProgress from "@/components/RouteProgress";
+import ActionNudge from "@/components/ActionNudge";
 import UiFeel from "@/components/UiFeel";
 import HalloweenDecor from "@/components/HalloweenDecor";
 import { christmasOn } from "@/lib/christmas";
@@ -101,6 +102,7 @@ export default async function RootLayout({
         <Suspense fallback={null}>
           <RouteProgress />
         </Suspense>
+        <ActionNudge />
         <UiFeel />
         {halloween && <HalloweenDecor />}
         {winter && <div className="winter-edges" aria-hidden />}
