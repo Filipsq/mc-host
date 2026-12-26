@@ -173,6 +173,16 @@ export function brokenBy(path: string, before: string | null, after: string): st
 const START = /Starting minecraft server version|Loading Minecraft \S+ with/i;
 const PROBLEM = /Could not load|Error occurred while enabling|Failed to (load|enable|start)|InvalidConfiguration|YAMLException|ScannerException|ParserException|Cannot load|[\s/](ERROR|SEVERE)\]|\] Disabling \S+ v/i;
 
+/** The console's lines that came after `before` was read; both are its last lines at the time. */
+export function linesSince(before: string[], after: string[]): string[] {
+  const last = before.slice(-5);
+  // The first match: a few old lines too many are better than hiding new ones that look the same.
+  for (let at = last.length; last.length && at <= after.length; at++) {
+    if (last.every((l, i) => l === after[at - last.length + i])) return after.slice(at);
+  }
+  return after;
+}
+
 /** The console's lines about something that went wrong since the server's last start. */
 export function startProblems(lines: string[]): string[] {
   const from = lines.findLastIndex((l) => START.test(l));
