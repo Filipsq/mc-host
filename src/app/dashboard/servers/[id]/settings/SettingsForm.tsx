@@ -228,11 +228,11 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
         </p>
       )}
       {crossplay?.offered && (
-        <label className="check">
+        <label className="check" id="crossplay">
           <input type="checkbox" name="crossplay" defaultChecked={crossplay.on} />
           <span className="stack-tight">
             <span>{t.crossplay}</span>
-            <span className="muted small">{format(t.crossplayHint, { host: crossplay.host, port: crossplay.port })}</span>
+            <span className="muted small">{format(t.crossplayHint, { host: crossplay.host, port: crossplay.port })} {alphaMods !== undefined && t.crossplayMods}</span>
           </span>
         </label>
       )}

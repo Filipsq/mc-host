@@ -1113,6 +1113,7 @@ main.legal { max-width: 760px; }
 mark.blank { background: rgb(240 163 58 / 0.18); color: var(--amber); border-radius: 4px; padding: 0 4px; }
 .contact-email { display: inline-flex; align-items: center; gap: 8px; font-size: 1.15rem; font-weight: 600; }
 .address-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.address-value + .address-label { margin-top: 10px; }
 .row-inline { display: inline-flex; align-items: center; gap: 6px; }
 .pack-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .pack-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

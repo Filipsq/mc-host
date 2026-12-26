@@ -508,6 +508,11 @@ const pl = {
     bedrockJoin: "W Bedrock wpisz adres i port osobno w zakładce Serwery → Dodaj serwer.",
     javaAddress: "Z komputera (Java)",
     crossplayAddress: "Z telefonu, konsoli i Windows 10/11 (Bedrock)",
+    crossplayOff: "Wyłączone. Po włączeniu pojawi się tu adres i port.",
+    crossplayNone: "Nie wejdą na ten serwer. Crossplay działa bez modów oraz na Fabricu i NeoForge od Minecrafta 26.3 (bez 26.4).",
+    crossplayTurnOn: "Włącz crossplay",
+    copyAddress: "Kopiuj adres",
+    copyPort: "Kopiuj port",
     crossplaySleeping: "Śpiący serwer budzi się, gdy ktoś spróbuje dołączyć. Gracz z Bedrocka zobaczy wtedy błąd i po około minucie może dołączyć ponownie.",
     start: "Uruchom",
     stop: "Zatrzymaj",
@@ -1104,7 +1109,8 @@ const pl = {
     crossplay: "Crossplay: wpuszczaj też graczy z telefonów i konsol (Bedrock)",
     crossplayHint:
       "Gracze z Minecrafta na telefonie, konsoli albo Windows 10/11 dołączą przez adres {host} i port {port}, bez konta Java. Ich nicki zaczynają się od kropki. Potrzebują aktualnej wersji gry. Biała lista wpuszcza tylko graczy z Javy.",
-    crossplayPaperOnly: "Crossplay z Bedrockiem działa na serwerach bez modów.",
+    crossplayPaperOnly: "Crossplay z Bedrockiem działa na serwerach bez modów oraz na Fabricu i NeoForge od Minecrafta 26.3 (bez 26.4).",
+    crossplayMods: "Na serwerze z modami wejdą tylko wtedy, gdy mody działają po stronie serwera. Jeśli któryś mod musi mieć też gracz (nowe bloki, przedmioty, moby), Bedrock się nie połączy.",
     crossplayOn: "crossplay",
     hubLink: "Połączenie z hubem mchosting.pl: komenda /hub",
     hubLinkHint:

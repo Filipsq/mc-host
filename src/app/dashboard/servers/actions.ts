@@ -368,7 +368,7 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
       parsed.data.nonPremium === "on" &&
       canRunNonPremium({ edition, kind, version: pack?.gameVersion ?? modVersion ?? paperVersion ?? "LATEST", modpackLoader: pack?.loader })
     ),
-    crossplay: parsed.data.crossplay === "on" && canCrossplay({ edition, kind }),
+    crossplay: parsed.data.crossplay === "on" && canCrossplay({ edition, kind, version: modVersion ?? paperVersion ?? "LATEST" }),
     ...("version" in game && { version: game.version }),
     ...(modVersion && { version: modVersion }),
     ...(paperVersion && { version: paperVersion }),
@@ -1283,7 +1283,7 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
           // runs non-premium with our AuthMe keeps it (its players have passwords there).
           // A version our login mod doesn't run on leaves it to the owner too.
           ownLogin: server.onlineMode || !ourLoginRuns({ ...server, version }) ? true : server.ownLogin,
-          // Kept as it was on a mod server, which has no checkbox for it.
+          // Kept as it was where there's no checkbox for it.
           crossplay: canCrossplay(server) ? s.crossplay === "on" : server.crossplay,
           hubLink,
           // Only mod loaders have the checkbox.

@@ -576,7 +576,7 @@ func TestCrossplay(t *testing.T) {
 		t.Fatal("no UDP port without crossplay")
 	}
 
-	// Game modes keep their own plugins; mod servers and Bedrock can't have it.
+	// Game modes keep their own plugins; Forge, mod packs and Bedrock can't have it.
 	sky := on
 	sky.Kind, sky.Plugins = "skyblock", nil
 	if env := specEnv(a.containerSpec(sky, images["JAVA"])); !strings.Contains(env, "MODRINTH_PROJECTS=bentobox,bskyblock,viaversion?\n") {
@@ -587,8 +587,31 @@ func TestCrossplay(t *testing.T) {
 	if env := specEnv(a.containerSpec(fabric, images["JAVA"])); strings.Contains(env, "PLUGINS=") {
 		t.Fatalf("mod servers don't take Paper plugins:\n%s", env)
 	}
+	// On Fabric and NeoForge Geyser and Floodgate are mods from Modrinth, also when the owner added one too.
+	for kind, want := range map[string]string{
+		"fabric":   "MODRINTH_PROJECTS=wKkoqHrH?,bWrNNfkb?,gvQqBUqZ?," + fabricAPI + "?\n",
+		"neoforge": "MODRINTH_PROJECTS=wKkoqHrH?,bWrNNfkb?,gvQqBUqZ?\n",
+	} {
+		mod := on
+		mod.Kind, mod.Version, mod.Plugins = kind, "26.3", []string{"gvQqBUqZ", geyserMod}
+		if err := mod.validate(); err != nil {
+			t.Fatal(err)
+		}
+		spec := a.containerSpec(mod, images["JAVA"])
+		if env := specEnv(spec); !strings.Contains(env, want) || !strings.Contains(env, "JVM_OPTS=-DgeyserTransport=nethernet\n") {
+			t.Fatalf("%s crossplay, want %q:\n%s", kind, want, env)
+		}
+		ports := spec["HostConfig"].(map[string]any)["PortBindings"].(map[string]any)
+		if ports["19132/udp"] == nil || ports["19132/tcp"] == nil {
+			t.Fatalf("%s: geyser's port isn't open: %v", kind, ports)
+		}
+		if spec["Labels"].(map[string]string)["mchost.crossplay"] != "" {
+			t.Fatalf("%s: the Paper jars don't belong in a mod server", kind)
+		}
+	}
 	for _, bad := range []createRequest{
-		{ID: "abc12345", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Kind: "fabric", Crossplay: true},
+		{ID: "abc12345", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Kind: "forge", Crossplay: true},
+		{ID: "abc12345", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Kind: "modpack", Modpack: "abc", Crossplay: true},
 		{ID: "abc12345", Edition: "BEDROCK", MemoryMb: 2048, CPUs: 1, Port: 30007, Crossplay: true},
 	} {
 		if err := bad.validate(); err == nil {

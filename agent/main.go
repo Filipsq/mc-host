@@ -112,6 +112,20 @@ const authMe = "9js4IEHC"
 
 const viaVersion = "viaversion"
 
+// On Fabric and NeoForge they're mods, which are on Modrinth, so the image
+// installs them with the owner's (by ID, so one the owner added too isn't listed
+// twice). There's no ViaVersion for them: a build runs on one Minecraft version
+// only, and the panel offers crossplay where it knows today's Bedrock.
+const (
+	geyserMod    = "wKkoqHrH"
+	floodgateMod = "bWrNNfkb"
+)
+
+// crossplayKind is whether a Java server of kind can take Bedrock players.
+func crossplayKind(kind string) bool {
+	return paperKinds[kind] || kind == "fabric" || kind == "neoforge"
+}
+
 // The port Geyser listens on inside the container (Bedrock's usual one).
 const geyserPort = "19132/udp"
 
@@ -140,9 +154,12 @@ func pluginEnv(kind, version string, plugins []string, pins map[string]string, l
 	if login {
 		projects = append(projects, loginAddon(kind, version))
 	}
-	if crossplay {
+	if crossplay && paperKinds[kind] {
 		// Optional: a server already on the newest version doesn't need it.
 		projects = append(projects, viaVersion+"?")
+	} else if crossplay {
+		// Optional too: with no build for the version yet, Java players still get in.
+		projects = append(projects, geyserMod+"?", floodgateMod+"?")
 	}
 	var curseforge []string
 	for _, p := range plugins {
@@ -675,8 +692,8 @@ func (req *createRequest) validate() error {
 		return errors.New("modpackLoader is for a modpack server")
 	case req.LoaderVersion != "" && (!validLoaderVersion.MatchString(req.LoaderVersion) || (loaderTypes[req.Kind] == "" && !(req.Kind == "modpack" && req.curseforge()))):
 		return errors.New("loaderVersion must be a build number, for a mod loader server or a CurseForge pack")
-	case req.Crossplay && (req.Edition != "JAVA" || !paperKinds[req.Kind]):
-		return errors.New("only Java servers on Paper can run crossplay")
+	case req.Crossplay && (req.Edition != "JAVA" || !crossplayKind(req.Kind)):
+		return errors.New("only Java servers on Paper, Fabric or NeoForge can run crossplay")
 	case req.HubLink != nil && (req.Edition != "JAVA" || !paperKinds[req.Kind]):
 		return errors.New("only Java servers on Paper can link to the hub")
 	case req.HubLink.valid() != nil:
@@ -1175,7 +1192,9 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 			labels[hubLinkLabel] = "true" // startServer puts mchosting-link in (hublink.go)
 		}
 		if req.Crossplay {
-			labels["mchost.crossplay"] = "true" // startServer puts Geyser and Floodgate in (crossplay.go)
+			if paperKinds[req.Kind] {
+				labels["mchost.crossplay"] = "true" // startServer puts Geyser and Floodgate in (crossplay.go)
+			} // else they're mods from Modrinth (pluginEnv)
 			// Bedrock has no hostname to route by, so Geyser gets the server's own
 			// port, open to everyone, over UDP for play and TCP for NetherNet's
 			// first step. That takes the TCP port the Java side is otherwise

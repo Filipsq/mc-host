@@ -272,7 +272,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
       <div className="card stack">
         <div className="address-card">
           <div>
-            <p className="address-label">{bedrock ? t.javaAddress : t.address}</p>
+            <p className="address-label">{server.edition === "JAVA" ? t.javaAddress : t.address}</p>
             {server.edition === "JAVA" ? (
               <span className="address-value">{breakable(host)}</span>
             ) : (
@@ -292,8 +292,34 @@ export default async function ServerPage({ params, searchParams }: Props) {
             <ShareButton text={join.message} label={all.joinHelp.share} copied={all.joinHelp.shared} className="small" />
           </span>
         </div>
-        {/* Open in the server's first days, when its owner and friends still need it. */}
-        <details className="join-help" open={Date.now() - server.createdAt.getTime() < 3 * 24 * 60 * 60 * 1000}>
+        {bedrock && (
+          <div className="address-card">
+            <div>
+              <p className="address-label">{t.crossplayAddress}</p>
+              <span className="address-value">{breakable(bedrock.host)}</span>
+              <p className="address-label">{t.port}</p>
+              <span className="address-value">{bedrock.port}</span>
+            </div>
+            <span className="row">
+              <CopyButton text={bedrock.host} label={t.copyAddress} copiedLabel={t.copied} />
+              <CopyButton text={String(bedrock.port)} label={t.copyPort} copiedLabel={t.copied} />
+            </span>
+          </div>
+        )}
+        {server.edition === "JAVA" && !bedrock && (
+          <div className="address-card">
+            <div>
+              <p className="address-label">{t.crossplayAddress}</p>
+              <span className="muted small">{canCrossplay(server) ? t.crossplayOff : t.crossplayNone}</span>
+            </div>
+            {canCrossplay(server) && can("settings") && !unpaid && (
+              <Link className="button secondary small" href={`/dashboard/servers/${server.id}/settings#crossplay`}>
+                {t.crossplayTurnOn}
+              </Link>
+            )}
+          </div>
+        )}
+        <details className="join-help">
           <summary>{all.joinHelp.title}</summary>
           <ol>
             {join.steps.map((step) => (
@@ -307,17 +333,6 @@ export default async function ServerPage({ params, searchParams }: Props) {
         {terrariaKind === "tshock" && can("console") && <p className="muted small">{tt.tshockSetup}</p>}
         {terrariaKind === "tmodloader" && <p className="muted small">{tt.tmodJoin}</p>}
         {terraria && live === "starting" && <p className="muted small">{terrariaKind === "tmodloader" ? tt.tmodFirstStart : tt.firstStart}</p>}
-        {bedrock && (
-          <div className="address-card">
-            <div>
-              <p className="address-label">{t.crossplayAddress}</p>
-              <span className="address-value">
-                {breakable(bedrock.host)} <span className="muted">· {t.port}</span> {bedrock.port}
-              </span>
-            </div>
-            <CopyButton text={bedrock.host} label={t.copy} copiedLabel={t.copied} />
-          </div>
-        )}
         {islandCommand && <p className="muted small">{format(t.islandHint, { command: islandCommand })}</p>}
         {kind === "modpack" && server.modpack && (
           <p className="muted small">
