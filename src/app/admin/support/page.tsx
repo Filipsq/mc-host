@@ -19,7 +19,7 @@ export default async function AdminSupport() {
       take: SHOWN,
       include: {
         user: { select: { email: true } },
-        messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { body: true, fromStaff: true, bot: true, image: { select: { id: true } } } },
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { body: true, fromStaff: true, bot: true, image: { select: { id: true } }, file: { select: { name: true } } } },
       },
     }),
     botSwitches(),
@@ -49,7 +49,7 @@ export default async function AdminSupport() {
                   <span className="chat-list-main">
                     <strong className="break">{c.user.email}</strong>
                     <span className="chat-preview muted">
-                      {lastMsg ? `${lastMsg.bot ? `${t.admin.botMessage}: ` : lastMsg.fromStaff ? `${t.you}: ` : ""}${lastMsg.body || (lastMsg.image ? t.photo : "")}` : ""}
+                      {lastMsg ? `${lastMsg.bot ? `${t.admin.botMessage}: ` : lastMsg.fromStaff ? `${t.you}: ` : ""}${lastMsg.body || (lastMsg.image ? t.photo : lastMsg.file ? `📎 ${lastMsg.file.name}` : "")}` : ""}
                     </span>
                   </span>
                   <span className="chat-list-side">

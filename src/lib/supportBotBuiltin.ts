@@ -43,10 +43,10 @@ ${SUPPORT_KNOWLEDGE}
 ZRZUTY (key: kiedy pasuje):
 ${SUPPORT_SCREENS.map((s) => `- ${s.key}: ${s.when}`).join("\n")}`;
 
-export type BotQuestion = { language: string; customerMessage: string; sentPicture: boolean; sentConsole: boolean; context: string };
+export type BotQuestion = { language: string; customerMessage: string; sentPicture: boolean; /** The name of a file sent along. */ sentFile?: string; sentConsole: boolean; context: string };
 
 const userPrompt = (q: BotQuestion) =>
-  `Język klienta: ${q.language}.${q.sentPicture ? " Klient wysłał zdjęcie (nie widzisz go)." : ""}${q.sentConsole ? " Klient wysłał konsolę serwera (jest w context)." : ""}\n\n` +
+  `Język klienta: ${q.language}.${q.sentPicture ? " Klient wysłał zdjęcie (nie widzisz go)." : ""}${q.sentFile ? ` Klient wysłał plik ${JSON.stringify(q.sentFile)} (nie widzisz jego treści; jeśli odpowiedź zależy od pliku, przekaż rozmowę administratorowi).` : ""}${q.sentConsole ? " Klient wysłał konsolę serwera (jest w context)." : ""}\n\n` +
   `<context>\n${q.context}\n</context>\n\nNajnowsza wiadomość klienta:\n<message>\n${q.customerMessage || "(bez tekstu)"}\n</message>`;
 
 /** The built-in bot's answer to a support question, or null when it can't answer (no key, over the monthly limit, an error). */

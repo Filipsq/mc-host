@@ -7,6 +7,7 @@ import { defaultLocale, isLocale } from "@/i18n/config";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
 import { sendPush } from "./push";
+import { fileSize } from "./fileSize";
 import { botActive, BOT_PAUSE_MS } from "./supportBotState";
 
 // The "Help" chat: each user has one conversation with the admins. The pages
@@ -25,9 +26,33 @@ export const RATE_MINUTES = 10;
 /** Pictures: the biggest file accepted, and how many a user may send per RATE_MINUTES. */
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const IMAGE_RATE_COUNT = 10;
+/** Other files: the biggest accepted, and how many a user may send per RATE_MINUTES. */
+export const FILE_MAX_BYTES = 15 * 1024 * 1024;
+export const FILE_RATE_COUNT = 10;
+/** Files live in the database on the small main machine, so a user's may add up to this much per FILE_TOTAL_DAYS. */
+export const FILE_TOTAL_BYTES = 150 * 1024 * 1024;
+export const FILE_TOTAL_DAYS = 30;
 /** The limits the chat window tells people about. */
-export type ChatRate = { count: number; minutes: number; images: number; imageMb: number };
-export const CHAT_RATE: ChatRate = { count: RATE_COUNT, minutes: RATE_MINUTES, images: IMAGE_RATE_COUNT, imageMb: IMAGE_MAX_BYTES / 1024 / 1024 };
+export type ChatRate = {
+  count: number;
+  minutes: number;
+  images: number;
+  imageMb: number;
+  files: number;
+  fileMb: number;
+  fileTotalMb: number;
+  fileDays: number;
+};
+export const CHAT_RATE: ChatRate = {
+  count: RATE_COUNT,
+  minutes: RATE_MINUTES,
+  images: IMAGE_RATE_COUNT,
+  imageMb: IMAGE_MAX_BYTES / 1024 / 1024,
+  files: FILE_RATE_COUNT,
+  fileMb: FILE_MAX_BYTES / 1024 / 1024,
+  fileTotalMb: FILE_TOTAL_BYTES / 1024 / 1024,
+  fileDays: FILE_TOTAL_DAYS,
+};
 /** How many of the latest messages a chat shows. */
 export const SHOWN = 200;
 /** Someone who polled the chat this recently is reading it, so they get no email. */
@@ -45,6 +70,8 @@ export type ChatMessage = {
   time: string;
   /** Where the attached picture loads from, if there is one. */
   image?: string;
+  /** Another attached file, to download. `size` is as people read it. */
+  file?: { url: string; name: string; size: string };
   /** A server console the user sent from its console page. */
   log?: { text: string; server: string };
 };
@@ -59,6 +86,26 @@ export type ChatState = { messages: ChatMessage[]; seenAt: string | null; delete
 export type BotState = { on: boolean; waiting: boolean; /** The bot is on, but a person has this chat for now. */ person?: boolean };
 
 export const imageUrl = (id: string) => `/api/support/image/${id}`;
+
+/** What a message shows of its file (everything but the bytes). */
+const FILE_FIELDS = { id: true, name: true, size: true } as const;
+const fileLink = (f: { id: string; name: string; size: number }, locale: string) => ({
+  url: `/api/support/file/${f.id}`,
+  name: f.name,
+  size: fileSize(f.size, locale),
+});
+
+/**
+ * A sent file's name, safe to show and to save under: no folders, control
+ * characters or invisible marks that turn text around (which could make an
+ * .exe look like a .txt), and at most 120 characters with the ending kept.
+ */
+export function safeFileName(name: string) {
+  const base = (name.split(/[\\/]/).pop() ?? "").toWellFormed().replace(/[\p{Cc}\p{Cf}\u2028\u2029<>:"|?*]/gu, "").trim();
+  const chars = [...base];
+  if (/^\.*$/.test(base)) return "plik";
+  return chars.length <= 120 ? base : `${chars.slice(0, 90).join("")}…${chars.slice(-29).join("")}`;
+}
 
 /**
  * The picture's type from its first bytes, so a file that only claims to be an
@@ -105,7 +152,7 @@ export async function readChat(userId: string, side: Side, locale: string, since
       where: { chatId: userId, deletedAt: null, ...(since ? { createdAt: { gte: since } } : {}) },
       orderBy: { createdAt: "desc" },
       take: SHOWN,
-      include: { image: { select: { id: true } } },
+      include: { image: { select: { id: true } }, file: { select: FILE_FIELDS } },
     }),
     // Deleted after the poller's newest message, so it may still be showing it.
     since
@@ -140,6 +187,7 @@ export async function readChat(userId: string, side: Side, locale: string, since
       at: m.createdAt.toISOString(),
       time: when(m.createdAt),
       ...(m.image ? { image: imageUrl(m.image.id) } : {}),
+      ...(m.file ? { file: fileLink(m.file, locale) } : {}),
       ...(m.log && m.logServer ? { log: { text: m.log, server: m.logServer } } : {}),
     })),
     seenAt: seen?.toISOString() ?? null,
@@ -156,11 +204,23 @@ export async function readChat(userId: string, side: Side, locale: string, since
   };
 }
 
-export type SendError = "empty" | "tooLong" | "tooMany" | "imageTooBig" | "imageType" | "imageTooMany";
+export type SendError = "empty" | "tooLong" | "tooMany" | "imageTooBig" | "imageType" | "imageTooMany" | "fileTooBig" | "fileEmpty" | "fileTooMany" | "fileTotal";
 export type SendResult = { ok: true; message: ChatMessage } | { ok: false; error: SendError };
 
+/** Whether the user may send another file of `size` bytes now, or which limit stops them. */
+export async function fileLimit(userId: string, size: number): Promise<SendError | null> {
+  if (size > FILE_MAX_BYTES) return "fileTooBig";
+  const sentSince = (ms: number) => ({ message: { chatId: userId, fromStaff: false, createdAt: { gte: new Date(Date.now() - ms) } } });
+  const [recent, month] = await Promise.all([
+    db.supportFile.count({ where: sentSince(RATE_MINUTES * 60_000) }),
+    db.supportFile.aggregate({ where: sentSince(FILE_TOTAL_DAYS * 86_400_000), _sum: { size: true } }),
+  ]);
+  if (recent >= FILE_RATE_COUNT) return "fileTooMany";
+  return (month._sum.size ?? 0) + size > FILE_TOTAL_BYTES ? "fileTotal" : null;
+}
+
 /**
- * Adds a message from `side` to the user's chat, with an optional picture,
+ * Adds a message from `side` to the user's chat, with an optional picture or file,
  * and emails the other side if they aren't reading it.
  */
 export async function postMessage(
@@ -174,13 +234,16 @@ export async function postMessage(
   log?: { text: string; server: string },
   // The caller tells the other side itself (paymentHelp.ts), so no "new message" email.
   quiet = false,
+  file?: { name: string; data: Uint8Array },
 ): Promise<SendResult> {
   const body = text.replace(/\r\n?/g, "\n").trim();
-  if (!body && !picture) return { ok: false, error: "empty" };
+  if (!body && !picture && !file) return { ok: false, error: "empty" };
   if (body.length > MAX_LENGTH) return { ok: false, error: "tooLong" };
   const type = picture ? imageType(picture) : null;
   if (picture && picture.byteLength > IMAGE_MAX_BYTES) return { ok: false, error: "imageTooBig" };
   if (picture && !type) return { ok: false, error: "imageType" };
+  if (file && file.data.byteLength > FILE_MAX_BYTES) return { ok: false, error: "fileTooBig" };
+  if (file && file.data.byteLength === 0) return { ok: false, error: "fileEmpty" };
   if (side === "user") {
     const recentWhere = { chatId: userId, fromStaff: false, createdAt: { gte: new Date(Date.now() - RATE_MINUTES * 60_000) } };
     const recent = await db.supportMessage.count({ where: recentWhere });
@@ -188,6 +251,8 @@ export async function postMessage(
     if (picture && (await db.supportMessage.count({ where: { ...recentWhere, image: { isNot: null } } })) >= IMAGE_RATE_COUNT) {
       return { ok: false, error: "imageTooMany" };
     }
+    const limit = file ? await fileLimit(userId, file.data.byteLength) : null;
+    if (limit) return { ok: false, error: limit };
   }
 
   const now = new Date();
@@ -210,9 +275,10 @@ export async function postMessage(
         body,
         createdAt: now,
         ...(picture && type ? { image: { create: { type, size: picture.byteLength, data: picture } } } : {}),
+        ...(file ? { file: { create: { name: safeFileName(file.name), size: file.data.byteLength, data: file.data } } } : {}),
         ...(log ? { log: log.text.slice(-LOG_MAX), logServer: log.server } : {}),
       },
-      include: { image: { select: { id: true } } },
+      include: { image: { select: { id: true } }, file: { select: FILE_FIELDS } },
     }),
   ]);
 
@@ -222,7 +288,7 @@ export async function postMessage(
   // only if the bot hands it over or doesn't answer (src/lib/supportBot.ts).
   const toBot = !staff && !quiet && (await botActive()) && !(chat.botPausedUntil && chat.botPausedUntil > now);
   if (toBot) after(async () => (await import("./supportBot")).askBot(userId, message.id));
-  else if (!quiet && shouldEmail(chat, side, now)) after(() => notify(userId, side, body, !!picture));
+  else if (!quiet && shouldEmail(chat, side, now)) after(() => notify(userId, side, body, { picture: !!picture, file: message.file?.name }));
   return {
     ok: true,
     message: {
@@ -232,13 +298,14 @@ export async function postMessage(
       at: now.toISOString(),
       time: timeFormat(locale)(now),
       ...(message.image ? { image: imageUrl(message.image.id) } : {}),
+      ...(message.file ? { file: fileLink(message.file, locale) } : {}),
       ...(message.log && message.logServer ? { log: { text: message.log, server: message.logServer } } : {}),
     },
   };
 }
 
 /**
- * An admin removes a message from a chat: its text and picture are erased and
+ * An admin removes a message from a chat: its text, picture and file are erased and
  * it disappears from both sides. Returns false if there was no such message.
  */
 export async function deleteMessage(userId: string, messageId: string) {
@@ -251,6 +318,7 @@ export async function deleteMessage(userId: string, messageId: string) {
   const counter = message.fromStaff ? "userUnread" : "staffUnread";
   await db.$transaction([
     db.supportImage.deleteMany({ where: { messageId } }),
+    db.supportFile.deleteMany({ where: { messageId } }),
     db.supportMessage.update({ where: { id: messageId }, data: { body: "", log: null, deletedAt: new Date() } }),
     ...(unread && chat && chat[counter] > 0
       ? [db.supportChat.update({ where: { userId }, data: { [counter]: { decrement: 1 } } })]
@@ -273,6 +341,11 @@ export async function readImage(id: string, viewerId: string, admin: boolean) {
   return image;
 }
 
+/** A file with its bytes, for someone allowed to have it: the chat's user or an admin. */
+export async function readChatFile(id: string, viewerId: string, admin: boolean) {
+  return db.supportFile.findFirst({ where: { id, ...(admin ? {} : { message: { chatId: viewerId } }) } });
+}
+
 /** Only the first unread message of a run sends an email, and only to someone not looking at the chat right now. */
 function shouldEmail(chat: SupportChat, from: Side, now: Date) {
   const unread = from === "user" ? chat.staffUnread : chat.userUnread;
@@ -283,7 +356,7 @@ function shouldEmail(chat: SupportChat, from: Side, now: Date) {
 /** Why the support bot handed a chat to the admins, which their email and phone notification say. */
 export type HandoverReason = "timeout" | "failed" | "bot" | "asked";
 
-export async function notify(userId: string, from: Side, body: string, picture: boolean, handover?: HandoverReason) {
+export async function notify(userId: string, from: Side, body: string, attached: { picture?: boolean; file?: string }, handover?: HandoverReason) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, locale: true } });
   if (!user) return;
   const recipients =
@@ -299,7 +372,7 @@ export async function notify(userId: string, from: Side, body: string, picture: 
     const all = messages[isLocale(to.locale) ? to.locale : defaultLocale];
     const t = from === "user" ? all.support.mail.toStaff : all.support.mail.toUser;
     const vars = { email: user.email, brand: BRAND_NAME };
-    const lines = picture ? [...preview, all.support.photo] : preview;
+    const lines = [...preview, ...(attached.picture ? [all.support.photo] : []), ...(attached.file ? [`📎 ${attached.file}`] : [])];
     const url = from === "user" ? `${app}/admin/support/${userId}` : `${app}/dashboard/support`;
     const mail = buttonMail({
       to: to.email,
