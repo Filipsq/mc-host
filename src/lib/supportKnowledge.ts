@@ -13,7 +13,7 @@ const planLines = plans
 
 export const SUPPORT_KNOWLEDGE = `MCHosting (mchosting.pl): polski hosting serwerów Minecraft (Java i Bedrock) oraz Terraria. Panel klienta: mchosting.pl/dashboard.
 
-PLANY (płatność z góry za 7, 30, 60 lub 90 dni; 60 dni -5%, 90 dni -10%; BLIK, Przelewy24, karta):
+PLANY (płatność z góry za 7, 30, 60 lub 90 dni; 60 dni -5%, 90 dni -10%; BLIK, szybki przelew, karta):
 ${planLines}
 - Jeden darmowy serwer na konto. Darmowy serwer usypia po kilku minutach bez graczy i budzi się sam, gdy ktoś dołącza (Java). Na Bedrocku pierwsza próba pokaże błąd, po około minucie można wejść.
 - Darmowy serwer, na którym nikt nie grał 30 dni, jest usuwany (wcześniej mail z ostrzeżeniem).

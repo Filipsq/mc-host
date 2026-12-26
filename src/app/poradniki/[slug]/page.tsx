@@ -125,7 +125,7 @@ export default async function GuidePage({ params }: Props) {
       <div className="cta-band guide-cta">
         <div>
           <h2>Załóż darmowy serwer Minecraft</h2>
-          <p>Java i Bedrock z crossplay, bez karty i bez limitu czasu.</p>
+          <p>Java i Bedrock z crossplay, bez karty płatniczej.</p>
         </div>
         <Link className="button large light" href="/signup">Załóż serwer</Link>
       </div>

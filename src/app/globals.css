@@ -788,6 +788,8 @@ main.classic-panel { max-width: 1240px; }
   .inner-page .server-head-title > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .inner-page .server-head .meta { margin: 0; }
   html:has(.server-nav.open) { overflow: hidden; }
+  /* The bottom bar shows where you are and its last button opens the same menu. */
+  .server-nav:has(.server-tabbar) .server-nav-toggle { display: none; }
 }
 /* iPhones zoom the page in on any field under 16 px, and leave it so. */
 @media (pointer: coarse) {
@@ -1372,6 +1374,10 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
   animation: ui-enter var(--dur-enter) var(--ease-out-ui); transform-origin: top right;
 }
 .phone-menu nav a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); color: var(--fg); text-decoration: none; font-weight: 500; }
+.phone-menu nav form { margin: 6px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); }
+.phone-menu nav form button { width: 100%; min-height: 44px; }
+/* On phones logging out is in the menu: the bar has no room, and a tap by mistake logged people out. */
+@media (max-width: 640px) { .topbar-actions > .logout { display: none; } }
 .phone-menu nav a:hover, .phone-menu nav a:focus-visible { background: var(--surface-2); }
 @media (max-width: 1080px) { .signed-in .topnav { display: none; } .signed-in .phone-menu { display: block; } }
 @media (max-width: 800px) { .hide-tablet { display: none; } }
@@ -1386,7 +1392,7 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
   .phone-menu { display: block; }
   .hero-art { padding-top: 80px; }
   .hero { padding: 44px 0 56px; }
-  .hero-grid { grid-template-columns: 1fr; }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); }
   .hero-art { max-width: 420px; margin: 0 auto; }
   .feature-grid { grid-template-columns: repeat(2, 1fr); }
   .plans { grid-template-columns: repeat(2, 1fr); row-gap: 24px; }

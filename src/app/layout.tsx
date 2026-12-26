@@ -149,7 +149,15 @@ export default async function RootLayout({
                   { href: "/porownanie", label: t.compare.nav },
                   ...(signedIn ? [] : [{ href: "/signup", label: t.nav.signUp }]),
                 ]}
-              />
+              >
+                {signedIn && (
+                  <form action={logOut}>
+                    <button type="submit" className="secondary">
+                      <LogOut size={16} aria-hidden /> {t.dashboard.logOut}
+                    </button>
+                  </form>
+                )}
+              </PhoneMenu>
               {signedIn && (
                 <form action={logOut} className="logout">
                   <button type="submit" className="small secondary" aria-label={t.dashboard.logOut} title={t.dashboard.logOut}>

@@ -5,10 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 
-type Props = { links: { href: string; label: string }[]; t: { open: string; close: string } };
+type Props = { links: { href: string; label: string }[]; t: { open: string; close: string };
+  /** What comes after the links (logging out). */
+  children?: React.ReactNode;
+};
 
 /** The top bar's links on narrow screens, where the bar has no room for them. */
-export default function PhoneMenu({ links, t }: Props) {
+export default function PhoneMenu({ links, t, children }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -35,6 +38,7 @@ export default function PhoneMenu({ links, t }: Props) {
             {l.label}
           </Link>
         ))}
+        {children}
       </nav>
     </div>
   );

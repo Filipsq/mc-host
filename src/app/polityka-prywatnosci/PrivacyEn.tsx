@@ -63,7 +63,7 @@ export default function PrivacyEn({ site }: { site: string }) {
               <td>art. 6(1)(b): performing the contract</td>
             </tr>
             <tr>
-              <td>Payments: Plan, amount, currency, status, Stripe payment ID</td>
+              <td>Payments: Plan, amount, currency, status, Stripe or CashBill payment ID</td>
               <td>Settling payments and tax obligations</td>
               <td>art. 6(1)(b) and (c): contract and legal obligation</td>
             </tr>
@@ -106,6 +106,13 @@ export default function PrivacyEn({ site }: { site: string }) {
         <li>
           <strong>Hetzner Online GmbH</strong> (Germany): the provider of the servers the Service and game Servers
           run on; data is stored in Germany.
+        </li>
+        <li>
+          <strong>netcup GmbH</strong> (Germany): the provider of the servers some of the game Servers run on.
+        </li>
+        <li>
+          <strong>CashBill S.A.</strong> (Poland): payments by BLIK, bank transfer and paysafecard. We send it the amount, the payment
+          title and the payer’s e-mail address.
         </li>
         <li>
           <strong>Stripe Payments Europe, Ltd.</strong> (Ireland): payment processing. Stripe may transfer data to

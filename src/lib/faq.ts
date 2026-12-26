@@ -48,7 +48,7 @@ export function faqGroups(): FaqGroup[] {
       items: [
         {
           q: "Co jest w darmowym planie?",
-          a: `${free.ramGb} GB RAM, ${free.diskGb} GB miejsca, do ${free.maxPlayers} graczy, pluginy, własne mody, crossplay i gotowe tryby gry. Bez karty i bez limitu czasu. Szczegóły w poradniku [jak działa darmowy serwer](/poradniki/darmowy-serwer-minecraft-jak-dziala).`,
+          a: `${free.ramGb} GB RAM, ${free.diskGb} GB miejsca, do ${free.maxPlayers} graczy, pluginy, własne mody, crossplay i gotowe tryby gry. Bez karty, a serwer zostaje, dopóki ktoś zagra choć raz na 30 dni. Gdy brakuje wolnych miejsc, start chwilę czeka w kolejce. Szczegóły w poradniku [jak działa darmowy serwer](/poradniki/darmowy-serwer-minecraft-jak-dziala).`,
         },
         {
           q: "Dlaczego darmowy serwer się wyłącza?",

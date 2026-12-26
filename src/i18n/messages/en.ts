@@ -47,14 +47,14 @@ const en: Messages = {
       },
       editions: {
         title: "Crossplay: computer, phone and console",
-        text: "Java and Bedrock together on one server, without mods.",
+        text: "Java and Bedrock together on one server, without mods. Joining from a console is a paid add-on.",
       },
       console: {
         title: "Live console and statistics",
         text: "Commands, who is online and RAM, CPU and TPS charts.",
       },
       payments: {
-        title: "BLIK and Przelewy24",
+        title: "Card, BLIK and bank transfer",
         text: "Up front for 7 to 90 days. Card renewal only if you turn it on.",
       },
     },
@@ -183,7 +183,7 @@ const en: Messages = {
     allPlans: "Every plan includes:",
     perMonth: "/ 30 days",
     longerPeriod: "or {price} for 90 days (−10%)",
-    freeForever: "No card and no time limit",
+    freeForever: "No card. Just play once every 30 days",
     recommended: "Recommended",
     perDay: "that is {price} a day",
     startFree: "Start for free",
@@ -193,7 +193,7 @@ const en: Messages = {
     faq: [
       {
         q: "Is the free server really free?",
-        a: "Yes. You don't enter a card and the server never expires. It has {gb} GB of RAM and room for {n} players. When nobody has played for a few minutes, it goes to sleep to save resources.",
+        a: "Yes. You don't enter a card and the server stays as long as someone plays on it at least once every 30 days. It has {gb} GB of RAM and room for {n} players. It goes to sleep about two minutes after the last player leaves, and when our machines are full, starting it waits in a short queue.",
       },
       {
         q: "How do I join the server?",
@@ -201,7 +201,7 @@ const en: Messages = {
       },
       {
         q: "How can I pay?",
-        a: "By card, BLIK or Przelewy24 (BLIK and Przelewy24 when paying in złoty). You pay up front for 7, 30, 60 or 90 days (60 days are 5% cheaper, 90 days 10% cheaper). Plans don't renew by themselves unless you turn on automatic renewal when paying by card (you can turn it off any time). We email you a few days before yours ends.",
+        a: "By card, and in złoty also by BLIK or bank transfer. You pay up front for 7, 30, 60 or 90 days (60 days are 5% cheaper, 90 days 10% cheaper). Plans don't renew by themselves unless you turn on automatic renewal when paying by card (you can turn it off any time). We email you a few days before yours ends.",
       },
       {
         q: "What happens when my paid period ends?",
@@ -264,7 +264,7 @@ const en: Messages = {
     sleeps: "Sleeps when nobody is playing",
     alwaysOn: "Always on",
     noBackups: "No backups",
-    backups: "Backups: last {n} kept",
+    backups: "Backups: up to {n}",
     support: "24/7 admin support",
     ddos: "DDoS protection included",
   },
@@ -435,7 +435,7 @@ const en: Messages = {
     leftHours: "{n} h left",
     autoRenew: "Renew automatically by card",
     autoRenewHint:
-      "Stripe, our payment provider, keeps the card (we never see its number). A day before the period ends we charge it for another period of the same length. Turn it off any time. Works only when paying by card, not BLIK or Przelewy24.",
+      "Stripe, our payment provider, keeps the card (we never see its number). A day before the period ends we charge it for another period of the same length. Turn it off any time. Works only when paying by card, not BLIK or bank transfer.",
     autoRenewTitle: "Automatic renewal",
     autoRenewOn: "On: card {card}, every {days} days. Next charge {amount} around {date}.",
     autoRenewOff: "Off. Saved card: {card}.",
@@ -448,7 +448,7 @@ const en: Messages = {
     extendNote: "The time you pay for is added to your current period.",
     smallerPlan: "Note: {plan} is a smaller plan than your current {current}. After paying, the server changes to {plan} (less RAM) and the days left on {current} turn into days of {plan}. Just want to extend? Pick {current}.",
     renewCode: "Discount code",
-    renewCodeHint: "Got a renewal code? Type it here and the discount comes off on the payment page.",
+    renewCodeHint: "Got a renewal code? Type it here and the total shows the discount.",
     renewCodeTitle: "{n}% off renewing your server",
     renewCodeText: "Your code {code} works until {until}. Renew the server with it and pay {n}% less (the discount covers up to 30 days).",
     renewCodeButton: "Renew with the discount",
@@ -3874,7 +3874,7 @@ const en: Messages = {
       { name: "Memory (RAM)", cells: [["info", "{ram} GB"], ["info", "Set by Aternos, depending on the game version"], ["info", "2.5 GB shared"], ["info", "2 GB"]] },
       { name: "Processor", cells: [["info", "1 core, briefly 2 when free"], ["info", "Not stated"], ["info", "1 core"], ["info", "200% (2 cores)"]] },
       { name: "Disk", cells: [["info", "{disk} GB"], ["info", "Not stated"], ["info", "10 GB"], ["info", "4 GB"]] },
-      { name: "Starts without a queue", cells: [["yes", "No queue"], ["no", "Queue after you click Start"], ["some", "A start queue is possible"], ["some", "When no slots are free, the start waits"]] },
+      { name: "Starts without a queue", cells: [["some", "Usually at once; when no slots are free, the start waits"], ["no", "Queue after you click Start"], ["some", "A start queue is possible"], ["some", "When no slots are free, the start waits"]] },
       { name: "Starts when a player joins", cells: [["yes", "Yes, on Java (start Bedrock from the panel)"], ["some", "Only through the Dawn launcher with autostart on"], ["no", "No, start it in the panel or on the Start Server page"], ["info", "Doesn't sleep while you keep renewing the timer"]] },
       { name: "No \"are you still playing\" clicks", cells: [["yes", "Nothing to click"], ["some", "Confirm the start in the queue"], ["no", "An \"are you there?\" check at most every 3 hours"], ["no", "Renew every 8 hours or the server turns off"]] },
       { name: "No ads", cells: [["yes", "No ads in the panel or on the server"], ["no", "Ads, ad blocker must be off"], ["no", "Ads, ad blocker must be off"], ["yes", "No ads"]] },
@@ -3893,7 +3893,7 @@ const en: Messages = {
     fixAfter: " and we'll fix the table.",
     sourcesTitle: "Sources",
     ctaTitle: "See for yourself",
-    ctaText: "A free server with no card and no time limit. When it's not enough, move to a paid plan with backups.",
+    ctaText: "A free server with no card. Play at least once every 30 days and it stays. When it's not enough, move to a paid plan with backups.",
     ctaButton: "Create a free server",
     pricingButton: "See pricing",
   },

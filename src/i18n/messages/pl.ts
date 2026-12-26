@@ -2,7 +2,7 @@ const pl = {
   meta: {
     title: "Hosting Minecraft za darmo · serwer Java i Bedrock",
     description:
-      "Darmowy i płatny hosting serwerów Minecraft na Javę i Bedrock, z crossplay między komputerem, telefonem i konsolą. Załóż serwer w minutę, z konsolą, pluginami, modami i kopiami zapasowymi. Płatność BLIK, Przelewy24 i kartą.",
+      "Darmowy i płatny hosting serwerów Minecraft na Javę i Bedrock, z crossplay między komputerem, telefonem i konsolą. Załóż serwer w minutę, z konsolą, pluginami, modami i kopiami zapasowymi. Płatność BLIK-iem, przelewem i kartą.",
   },
   nav: {
     language: "Język",
@@ -33,7 +33,7 @@ const pl = {
     features: {
       free: {
         title: "Darmowy serwer bez limitu czasu",
-        text: "Bez karty i bez daty ważności. Gdy nikt nie gra, serwer śpi.",
+        text: "Bez karty. Gdy nikt nie gra, serwer śpi. Zostaje na zawsze, jeśli ktoś zagra choć raz na 30 dni.",
       },
       sleep: {
         title: "Budzi się, gdy wchodzisz",
@@ -45,14 +45,14 @@ const pl = {
       },
       editions: {
         title: "Crossplay: komputer, telefon i konsola",
-        text: "Java i Bedrock razem na jednym serwerze, bez modów.",
+        text: "Java i Bedrock razem na jednym serwerze, bez modów. Wejście z konsol to płatny dodatek.",
       },
       console: {
         title: "Konsola i statystyki na żywo",
         text: "Komendy, gracze online i wykresy RAM, CPU i TPS.",
       },
       payments: {
-        title: "BLIK i Przelewy24",
+        title: "BLIK i szybki przelew",
         text: "Z góry za 7 do 90 dni. Odnawianie kartą tylko, gdy je włączysz.",
       },
     },
@@ -181,17 +181,17 @@ const pl = {
     allPlans: "W każdym planie:",
     perMonth: "/ 30 dni",
     longerPeriod: "albo {price} za 90 dni (−10%)",
-    freeForever: "Bez karty i bez limitu czasu",
+    freeForever: "Bez karty. Wystarczy zagrać raz na 30 dni",
     recommended: "Polecany",
     perDay: "czyli {price} dziennie",
     startFree: "Zacznij za darmo",
     choosePlan: "Wybierz plan",
-    paymentMethods: "Karta · BLIK · Przelewy24 · ceny zawierają 23% VAT",
+    paymentMethods: "Karta · BLIK · przelew · ceny zawierają 23% VAT",
     faqTitle: "Najczęściej zadawane pytania",
     faq: [
       {
         q: "Czy darmowy serwer jest naprawdę darmowy?",
-        a: "Tak. Nie podajesz karty, a serwer nie wygasa. Ma {gb} GB RAM i miejsce dla {n} graczy. Gdy przez kilka minut nikt nie gra, serwer usypia, żeby nie zajmować zasobów.",
+        a: "Tak. Nie podajesz karty, a serwer zostaje, dopóki ktoś na nim gra choć raz na 30 dni. Ma {gb} GB RAM i miejsce dla {n} graczy. Usypia około dwóch minut po wyjściu ostatniego gracza, a gdy brakuje wolnych miejsc na maszynach, start chwilę czeka w kolejce.",
       },
       {
         q: "Jak dołączyć do serwera?",
@@ -199,11 +199,11 @@ const pl = {
       },
       {
         q: "Czym mogę zapłacić?",
-        a: "Kartą, BLIK-iem lub przez Przelewy24 (BLIK i Przelewy24 przy płatności w złotówkach). Płacisz z góry za 7, 30, 60 lub 90 dni (za 60 dni 5% taniej, za 90 dni 10% taniej). Plan nie odnawia się sam, chyba że przy płatności kartą włączysz automatyczne odnawianie (wyłączysz je w każdej chwili). Kilka dni przed końcem przypomnimy Ci mailem.",
+        a: "Kartą, a w złotówkach także BLIK-iem i szybkim przelewem. Płacisz z góry za 7, 30, 60 lub 90 dni (za 60 dni 5% taniej, za 90 dni 10% taniej). Plan nie odnawia się sam, chyba że przy płatności kartą włączysz automatyczne odnawianie (wyłączysz je w każdej chwili). Kilka dni przed końcem przypomnimy Ci mailem.",
       },
       {
         q: "Co się stanie, gdy skończy się opłacony okres?",
-        a: "Serwer zostanie zawieszony, ale świat zostaje zachowany. Wystarczy opłacić kolejny okres, aby wrócić do gry.",
+        a: "Serwer zostanie zawieszony, a świat zachowamy jeszcze przez 14 dni. Wystarczy w tym czasie opłacić kolejny okres, aby wrócić do gry.",
       },
       {
         q: "Czy mogę zmienić plan?",
@@ -211,7 +211,7 @@ const pl = {
       },
       {
         q: "Java czy Bedrock?",
-        a: "Nie musicie wybierać. Serwer na Javę bez modów ma crossplay, więc gracze z telefonów, konsol i Windows 10/11 dołączą razem z graczami z komputerów. Serwer na Bedrock wybierz, jeśli wszyscy gracie na Bedrocku. Na serwer z modami wchodzą tylko gracze z Javy.",
+        a: "Nie musicie wybierać. Serwer na Javę bez modów ma crossplay, więc gracze z telefonów i Windows 10/11 dołączą razem z graczami z komputerów (konsole: płatny dodatek w panelu). Serwer na Bedrock wybierz, jeśli wszyscy gracie na Bedrocku. Na serwer z modami wchodzą tylko gracze z Javy.",
       },
       {
         q: "Czy mogę grać na modach albo na Skyblocku?",
@@ -263,7 +263,7 @@ const pl = {
     sleeps: "Usypia, gdy nikt nie gra",
     alwaysOn: "Działa 24/7",
     noBackups: "Bez kopii zapasowych",
-    backups: "Kopie zapasowe: ostatnie {n}",
+    backups: "Kopie zapasowe: do {n}",
     support: "Pomoc administratora 24/7",
     ddos: "Ochrona DDoS w cenie",
   },
@@ -434,7 +434,7 @@ const pl = {
     leftHours: "zostało {n} godz.",
     autoRenew: "Odnawiaj automatycznie kartą",
     autoRenewHint:
-      "Kartę zapamięta operator płatności Stripe (my nie widzimy jej numeru). Dzień przed końcem okresu pobierzemy z niej opłatę za kolejny taki sam okres. Wyłączysz to w każdej chwili. Działa tylko przy płatności kartą, nie BLIK-iem ani przez Przelewy24.",
+      "Kartę zapamięta operator płatności Stripe (my nie widzimy jej numeru). Dzień przed końcem okresu pobierzemy z niej opłatę za kolejny taki sam okres. Wyłączysz to w każdej chwili. Działa tylko przy płatności kartą, nie BLIK-iem ani przelewem.",
     autoRenewTitle: "Automatyczne odnawianie",
     autoRenewOn: "Włączone: karta {card}, co {days} dni. Kolejna opłata {amount} około {date}.",
     autoRenewOff: "Wyłączone. Zapisana karta: {card}.",
@@ -447,7 +447,7 @@ const pl = {
     extendNote: "Opłacony czas doliczymy do obecnego okresu.",
     smallerPlan: "Uwaga: {plan} to mniejszy plan niż obecny {current}. Po zapłacie serwer zmieni się na {plan} (mniej RAM-u), a pozostałe dni planu {current} przeliczymy na dni planu {plan}. Chcesz tylko przedłużyć? Wybierz {current}.",
     renewCode: "Kod rabatowy",
-    renewCodeHint: "Masz kod na przedłużenie? Wpisz go tutaj, zniżkę odejmiemy na stronie płatności.",
+    renewCodeHint: "Masz kod na przedłużenie? Wpisz go tutaj, a zniżka od razu pokaże się w kwocie.",
     renewCodeTitle: "−{n}% na przedłużenie serwera",
     renewCodeText: "Twój kod {code} działa do {until}. Przedłuż serwer z tym kodem, a zapłacisz {n}% mniej (zniżka obejmuje do 30 dni).",
     renewCodeButton: "Przedłuż ze zniżką",
@@ -3875,8 +3875,8 @@ const pl = {
       { name: "Pamięć RAM", cells: [["info", "{ram} GB"], ["info", "Ustala Aternos, zależnie od wersji gry"], ["info", "2,5 GB współdzielone"], ["info", "2 GB"]] },
       { name: "Procesor", cells: [["info", "1 rdzeń, chwilowo 2, gdy są wolne"], ["info", "Nie podaje"], ["info", "1 rdzeń"], ["info", "200% (2 rdzenie)"]] },
       { name: "Dysk", cells: [["info", "{disk} GB"], ["info", "Nie podaje"], ["info", "10 GB"], ["info", "4 GB"]] },
-      { name: "Start bez kolejki", cells: [["yes", "Bez kolejki"], ["no", "Kolejka po kliknięciu Start"], ["some", "Możliwa kolejka przy starcie"], ["some", "Gdy brak wolnych miejsc, start czeka"]] },
-      { name: "Włącza się, gdy gracz wchodzi", cells: [["yes", "Tak, na Javie (Bedrock włączysz w panelu)"], ["some", "Tylko przez launcher Dawn z włączonym autostartem"], ["no", "Nie, start w panelu lub na stronie Start Server"], ["info", "Nie usypia, dopóki przedłużasz licznik"]] },
+      { name: "Start bez kolejki", cells: [["some", "Zwykle od razu, a gdy brak wolnych miejsc, start czeka"], ["no", "Kolejka po kliknięciu Start"], ["some", "Możliwa kolejka przy starcie"], ["some", "Gdy brak wolnych miejsc, start czeka"]] },
+      { name: "Włącza się, gdy gracz wchodzi", cells: [["yes", "Tak, na Javie i Bedrocku (tu dołącz drugi raz po minucie)"], ["some", "Tylko przez launcher Dawn z włączonym autostartem"], ["no", "Nie, start w panelu lub na stronie Start Server"], ["info", "Nie usypia, dopóki przedłużasz licznik"]] },
       { name: "Bez potwierdzania, że grasz", cells: [["yes", "Nic nie trzeba klikać"], ["some", "Potwierdzenie startu w kolejce"], ["no", "Pytanie „czy jesteś?” najwyżej co 3 godziny"], ["no", "Przedłużanie co 8 godzin, inaczej serwer się wyłącza"]] },
       { name: "Bez reklam", cells: [["yes", "Bez reklam w panelu i na serwerze"], ["no", "Reklamy, adblock trzeba wyłączyć"], ["no", "Reklamy, adblock trzeba wyłączyć"], ["yes", "Bez reklam"]] },
       { name: "Crossplay Java i Bedrock", cells: [["yes", "Włączony od razu"], ["some", "Geyser do zainstalowania w panelu"], ["some", "Geyser do wybrania w zmianie wersji"], ["info", "Strona o tym nie pisze"]] },
@@ -3895,7 +3895,7 @@ const pl = {
     fixAfter: ", a poprawimy tabelę.",
     sourcesTitle: "Źródła",
     ctaTitle: "Sprawdź sam",
-    ctaText: "Darmowy serwer bez karty i bez limitu czasu. Gdy będzie Ci mało, przejdziesz na plan płatny z kopiami zapasowymi.",
+    ctaText: "Darmowy serwer bez karty. Zostaje, dopóki ktoś zagra choć raz na 30 dni. Gdy będzie Ci mało, przejdziesz na plan płatny z kopiami zapasowymi.",
     ctaButton: "Załóż darmowy serwer",
     pricingButton: "Zobacz cennik",
   },

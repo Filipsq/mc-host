@@ -84,7 +84,7 @@ export function FeatureArt({ kind, art, domain, online, zero }: { kind: FeatureK
         <div className="art art-payments" aria-hidden>
           <span className="pay-row">
             <span className="pay-chip blik">BLIK</span>
-            <span className="pay-chip p24">Przelewy24</span>
+            <span className="pay-chip p24">Przelew</span>
           </span>
           <span className="period-row">
             {[7, 30, 60, 90].map((d) => (
