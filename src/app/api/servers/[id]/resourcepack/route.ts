@@ -2,11 +2,11 @@ import { getApiSession } from "@/lib/session";
 import { writeFile } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { canChangeFiles, fileError } from "@/lib/files";
-import { PACK_NEW_FILE, PACK_MAX_BYTES } from "@/lib/resourcePack";
+import { PACK_MAX_BYTES, packPath, uploadedPacks, validPackId } from "@/lib/resourcePack";
 
-// The resource pack page's "upload a file": the .zip is streamed into the
-// server's own files (PACK_NEW_FILE). Saving the form then checks it, puts it in
-// place of the old pack and gives players the link to it (resourcepack/actions.ts).
+// The resource packs page's "add packs": a .zip is streamed into the server's
+// own files under the id the page made up for it (?pack=). Saving the form then
+// checks it and gives players the link (resourcepack/actions.ts).
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   // Only the panel's own pages may upload (browsers send Origin with XHR).
@@ -17,12 +17,15 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const server = await getServerFor(id, session.user.id, "settings");
   if (!server || server.edition !== "JAVA" || !req.body) return Response.json({ error: "uploadFailed" }, { status: 404 });
+  const pack = new URL(req.url).searchParams.get("pack") ?? "";
+  // A saved pack is never written over: players may be downloading it.
+  if (!validPackId(pack) || uploadedPacks(server).some((p) => p.id === pack)) return Response.json({ error: "uploadFailed" }, { status: 400 });
   if (!canChangeFiles(server)) return Response.json({ error: "readOnly" }, { status: 403 });
   const length = Number(req.headers.get("content-length") ?? NaN);
   if (!Number.isFinite(length) || length <= 0) return Response.json({ error: "uploadFailed" }, { status: 411 });
   if (length > PACK_MAX_BYTES) return Response.json({ error: "tooBig" }, { status: 413 });
   try {
-    await writeFile(server.id, PACK_NEW_FILE, req.body, length);
+    await writeFile(server.id, packPath(pack), req.body, length);
     return Response.json({ ok: true });
   } catch (err) {
     const error = fileError(err);

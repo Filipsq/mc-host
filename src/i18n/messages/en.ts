@@ -3253,14 +3253,12 @@ const en: Messages = {
   },
   resourcePack: {
     title: "Resource pack",
-    intro:
-      "Upload the pack's .zip or paste a link to it. Each player's game downloads the pack when they join.",
+    intro: "Upload one or more .zip packs or paste a link. Each player's game downloads the pack when they join.",
     sourceUpload: "Upload a file",
     sourceLink: "Paste a link",
-    file: "Pack file (.zip)",
-    fileHint: "Up to 250 MB. The file uses the server's disk space, and players download it from our site.",
-    fileHintSaved: "A pack is already uploaded. Pick a new file to replace it, or leave this empty to change only the options below.",
-    uploading: "Uploading the pack… {percent}%",
+    file: "Pack files (.zip)",
+    fileHint: "Up to {max} packs, 250 MB together. The files use the server's disk space, and players download them from our site as one pack.",
+    uploading: "Uploading {name}… {percent}%",
     url: "Link to the pack (.zip)",
     urlHint:
       "It must be a direct link to the file. We fix Dropbox and Google Drive links ourselves. When you save, we download the pack once to check that it works (up to 250 MB).",
@@ -3284,6 +3282,16 @@ const en: Messages = {
       "After changing the pack, upload the new file here (or save the link again) so players get it.",
     ],
     bedrockNote: "Bedrock players (crossplay) don't get this pack: Bedrock uses a different pack format.",
+    addMore: "Add more packs (.zip)",
+    oldPack: "Current pack",
+    notSaved: "not saved yet",
+    orderHint: "When two packs change the same thing, the one higher on the list wins. Use the arrows to change the order.",
+    moveUp: "Move up: {name}",
+    moveDown: "Move down: {name}",
+    removeOne: "Remove from the list: {name}",
+    removeAll: "Remove all packs",
+    conflicts: "The packs change the same files ({count}). The pack higher on the list won everywhere. Examples: {examples}",
+    iconClashes: "Several packs use the same characters for different icons ({count}). Icons from the pack higher on the list will show.",
     warnings: {
       oldItems:
         "Note: custom items from this pack may not show. They're made the old way (custom_model_data in \"overrides\"), which Minecraft stopped reading in 1.21.4. Look for a version of the pack for 1.21.4 or newer. Plain block and item textures work.",
@@ -3293,6 +3301,9 @@ const en: Messages = {
       unreachable: "We couldn't download a file from that link. Check that it's public and the file still exists.",
       notZip: "That isn't a .zip file. A pasted link must be a direct download link, not a web page.",
       tooBig: "The pack is bigger than 250 MB. Minecraft won't accept it.",
+      tooMany: "You can have at most 10 packs at once.",
+      mergedTooBig: "Together the packs are over 250 MB, the most Minecraft accepts. Remove one from the list.",
+      mergeFailed: "The packs couldn't be combined. Try again in a moment, and write to us in the chat if that doesn't help.",
       noFile: "Choose the pack's .zip file.",
       nested:
         "The pack is in an extra folder inside the .zip, so the game won't show it. Unzip it, open the folder that has pack.mcmeta, select everything (Ctrl+A), zip that and upload the new file.",

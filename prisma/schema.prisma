@@ -375,6 +375,9 @@ model Server {
   // server.properties by hand stays; "": taken off.
   resourcePack         String?
   resourcePackSha1     String?
+  // The uploaded packs that make it up, the one that wins first (src/lib/resourcePack.ts);
+  // empty for a link and for a pack uploaded before there could be several.
+  resourcePacks        Json?
   resourcePackRequired Boolean        @default(false) // players who decline it can't join
   resourcePackPrompt   String         @default("") // shown when the game asks, if set
   whitelist            Boolean        @default(false)

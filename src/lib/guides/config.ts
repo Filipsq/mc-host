@@ -479,6 +479,7 @@ export function configGuides({ free, starter }: GuidePlans): Guide[] {
           body: [
             "1. Otwórz zakładkę Paczka tekstur na stronie serwera.",
             "1. Wgraj plik ZIP z paczką (do 250 MB) albo wklej link do niego. Wgrana paczka zajmuje miejsce na dysku serwera, a gracze pobierają ją z naszej strony.",
+            "1. Masz kilka paczek? Dodaj je wszystkie (do 10), a panel połączy je w jedną. Gdy dwie zmieniają to samo, wygrywa ta wyżej na liście.",
             "1. Zdecyduj, czy paczka ma być wymagana. Gracz, który odmówi wymaganej paczki, nie wejdzie na serwer.",
             "1. Zapisz i zrestartuj serwer.",
             "![Zakładka Paczka tekstur w panelu](/pomoc/paczka-tekstur.png)",

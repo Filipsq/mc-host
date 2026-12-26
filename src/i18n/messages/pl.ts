@@ -3253,14 +3253,12 @@ const pl = {
   },
   resourcePack: {
     title: "Paczka tekstur",
-    intro:
-      "Wgraj plik .zip z paczką albo wklej link do niego. Gra każdego gracza sama pobierze paczkę przy wejściu na serwer.",
+    intro: "Wgraj plik .zip z paczką (albo kilka) lub wklej link. Gra każdego gracza sama pobierze paczkę przy wejściu na serwer.",
     sourceUpload: "Wgraj plik",
     sourceLink: "Wklej link",
-    file: "Plik paczki (.zip)",
-    fileHint: "Do 250 MB. Plik zajmuje miejsce na dysku serwera, a gracze pobierają go z naszej strony.",
-    fileHintSaved: "Paczka jest już wgrana. Wybierz nowy plik, żeby ją podmienić, albo zostaw puste, żeby zmienić tylko opcje poniżej.",
-    uploading: "Wysyłanie paczki… {percent}%",
+    file: "Pliki paczek (.zip)",
+    fileHint: "Możesz dodać do {max} paczek, razem do 250 MB. Pliki zajmują miejsce na dysku serwera, a gracze pobierają je z naszej strony jako jedną paczkę.",
+    uploading: "Wysyłanie {name}… {percent}%",
     url: "Link do paczki (.zip)",
     urlHint:
       "Musi to być bezpośredni link do pliku. Linki z Dropboxa i Google Drive poprawimy sami. Przy zapisie pobieramy paczkę raz, żeby sprawdzić, czy działa (do 250 MB).",
@@ -3284,6 +3282,16 @@ const pl = {
       "Po zmianie paczki wgraj tutaj nowy plik (albo zapisz link jeszcze raz), żeby gracze ją pobrali.",
     ],
     bedrockNote: "Gracze z Bedrocka (crossplay) tej paczki nie dostaną, bo Bedrock używa innego formatu paczek.",
+    addMore: "Dodaj kolejne paczki (.zip)",
+    oldPack: "Obecna paczka",
+    notSaved: "jeszcze niezapisana",
+    orderHint: "Gdy dwie paczki zmieniają to samo, wygrywa ta wyżej na liście. Kolejność zmienisz strzałkami.",
+    moveUp: "Przesuń wyżej: {name}",
+    moveDown: "Przesuń niżej: {name}",
+    removeOne: "Usuń z listy: {name}",
+    removeAll: "Usuń wszystkie paczki",
+    conflicts: "Paczki zmieniają te same pliki ({count}). Wszędzie wygrała paczka wyżej na liście. Przykłady: {examples}",
+    iconClashes: "Te same znaki oznaczają różne ikonki w kilku paczkach ({count}). Pokażą się ikonki z paczki wyżej na liście.",
     warnings: {
       oldItems:
         "Uwaga: własne przedmioty z tej paczki mogą się nie pokazać. Są zrobione starym sposobem (custom_model_data w „overrides”), którego Minecraft od wersji 1.21.4 już nie czyta. Poszukaj wersji paczki dla 1.21.4 lub nowszej. Zwykłe tekstury bloków i przedmiotów działają.",
@@ -3293,6 +3301,9 @@ const pl = {
       unreachable: "Nie udało się pobrać pliku z tego linku. Sprawdź, czy link jest publiczny i czy plik nadal istnieje.",
       notZip: "To nie jest plik .zip. Jeśli wklejasz link, musi to być bezpośredni link do pobrania pliku, a nie strona.",
       tooBig: "Paczka jest większa niż 250 MB. Minecraft nie przyjmie takiej paczki.",
+      tooMany: "Możesz mieć najwyżej 10 paczek naraz.",
+      mergedTooBig: "Paczki razem mają ponad 250 MB, a tyle najwięcej przyjmie Minecraft. Usuń którąś z listy.",
+      mergeFailed: "Nie udało się połączyć paczek. Spróbuj ponownie za chwilę, a jeśli to nie pomoże, napisz do nas na czacie.",
       noFile: "Wybierz plik .zip z paczką.",
       nested:
         "Paczka jest w dodatkowym folderze w środku pliku .zip, więc gra jej nie pokaże. Rozpakuj plik, wejdź do folderu, w którym jest pack.mcmeta, zaznacz wszystko (Ctrl+A), spakuj do .zip i wgraj ten nowy plik.",

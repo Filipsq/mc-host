@@ -593,6 +593,12 @@ export async function changeFiles(
   return res.json();
 }
 
+/** Makes one resource pack of several in the server's files, the first of which wins (agent/packmerge.go). */
+export async function mergePacks(id: string, paths: string[]): Promise<{ sha1: string; conflicts: number; examples: string[]; iconClashes: number }> {
+  const res = await agentFetch(`/servers/${id}/resourcepack/merge`, { method: "POST", body: JSON.stringify({ paths }), timeoutMs: 5 * 60_000 });
+  return res.json();
+}
+
 // newGame: saved by Minecraft 26.1 or newer, which 1.21.11 and older can't open.
 // savedBy: the newest version that has run it (agent/worldversion.go); an older one can't open it.
 export type World = { name: string; size: number; modified: string; newGame?: boolean; savedBy?: string };

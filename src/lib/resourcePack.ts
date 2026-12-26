@@ -5,7 +5,9 @@ import http from "node:http";
 import https from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { Readable } from "node:stream";
-import { AgentError, changeFiles, openFile } from "./agent";
+import type { Server } from "@prisma/client";
+import { z } from "zod";
+import { AgentError, changeFiles, listFiles, mergePacks, openFile } from "./agent";
 import { PACK_TAIL_BYTES, inspectPack, type PackProblem, type PackWarning } from "./packCheck";
 export { PACK_PROMPT_MAX } from "./settings";
 
@@ -15,18 +17,20 @@ export { PACK_PROMPT_MAX } from "./settings";
 // to check it really is a zip (not a Dropbox or Google Drive page) and to work
 // out its SHA-1, which lets games keep a copy until the pack changes.
 //
-// An owner without a link can upload the .zip instead: it's kept in the
-// server's own files (PACK_FILE, counted in its disk space) and our site hands
-// it to games at /rp/<server>/<sha1>.zip (src/app/rp/[id]/[file]/route.ts).
+// An owner without a link can upload .zip files instead: they're kept in the
+// server's own files (counted in its disk space) and our site hands them to
+// games at /rp/<server>/<sha1>.zip (src/app/rp/[id]/[file]/route.ts). A server
+// can only have one pack, so several are put together into one by the agent
+// (agent/packmerge.go), which stays next to them.
 
 export const PACK_MAX_BYTES = 250 * 1024 * 1024; // what Minecraft accepts since 1.18
 const TIMEOUT_MS = 90_000;
 const MAX_REDIRECTS = 5;
 
 export type PackError = "invalidUrl" | "unreachable" | "notZip" | "tooBig" | "noFile" | "uploadFailed" | PackProblem;
-export type CheckedPack = { sha1: string; warning?: PackWarning } | { error: PackError };
+export type CheckedPack = { sha1: string; size: number; warning?: PackWarning } | { error: PackError };
 
-/** Where an uploaded pack is kept in the server's files. */
+/** Where a pack sent with a deploy key, or uploaded before there could be several, is kept. */
 export const PACK_FILE = ".resourcepack/pack.zip";
 /** Where a new upload waits until it's checked, so a bad one never replaces the pack players use. */
 export const PACK_NEW_FILE = ".resourcepack/new.zip";
@@ -35,6 +39,63 @@ const appUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
 /** The address games download an uploaded pack from; the SHA-1 in it changes with every new pack. */
 export const uploadedPackUrl = (serverId: string, sha1: string) => `${appUrl()}/rp/${serverId}/${sha1}.zip`;
+
+export const PACKS_MAX = 10; // the agent's limit too
+
+const storedPacks = z.array(z.object({ id: z.string(), name: z.string(), size: z.number(), sha1: z.string() }));
+export type StoredPack = z.infer<typeof storedPacks>[number];
+
+const OLD_ID = "old"; // the pack at PACK_FILE
+const PARTS = ".resourcepack/parts";
+
+/** An uploaded pack's id: made up by the page that uploads it. */
+export const validPackId = (id: string) => /^[0-9a-f]{32}$/.test(id);
+export const packPath = (id: string) => (id === OLD_ID ? PACK_FILE : `${PARTS}/${id}.zip`);
+
+type PackFields = Pick<Server, "resourcePack" | "resourcePackSha1" | "resourcePacks">;
+
+/** The server's uploaded packs, the one that wins first; none for a link. */
+export function uploadedPacks(server: PackFields): StoredPack[] {
+  if (!isUploadedPack(server.resourcePack)) return [];
+  const saved = storedPacks.safeParse(server.resourcePacks);
+  if (saved.success && saved.data.length > 0) return saved.data;
+  return [{ id: OLD_ID, name: "", size: 0, sha1: server.resourcePackSha1 ?? "" }];
+}
+
+/** The file players download: the only pack itself, or the one made of several. */
+export function servedPackPath(server: PackFields): string {
+  const packs = uploadedPacks(server);
+  return packs.length > 1 ? `.resourcepack/merged-${server.resourcePackSha1}.zip` : packPath(packs[0]?.id ?? OLD_ID);
+}
+
+/** Deletes pack files the server no longer uses; they only take up disk space. */
+export async function dropUnusedPacks(serverId: string, server: PackFields) {
+  const packs = uploadedPacks(server);
+  const keep = new Set(packs.length > 0 ? [...packs.map((p) => packPath(p.id)), servedPackPath(server)] : []);
+  for (const dir of [".resourcepack", PARTS]) {
+    const files = await listFiles(serverId, dir).then((l) => l.entries, () => []);
+    for (const f of files) {
+      const path = `${dir}/${f.name}`;
+      if (f.type === "file" && f.name.endsWith(".zip") && !keep.has(path)) await changeFiles(serverId, { remove: path }).catch(() => {});
+    }
+  }
+}
+
+export type MergeNotes = { conflicts: number; examples: string[]; iconClashes: number };
+
+/** Puts several uploaded packs together, the first of which wins; one is given as it is. */
+export async function combinePacks(serverId: string, packs: StoredPack[]): Promise<{ sha1: string; notes?: MergeNotes } | { error: "mergedTooBig" | "noSpace" | "mergeFailed" }> {
+  if (packs.length === 1) return { sha1: packs[0].sha1 };
+  try {
+    const { sha1, ...notes } = await mergePacks(serverId, packs.map((p) => packPath(p.id)));
+    return { sha1, notes };
+  } catch (err) {
+    if (err instanceof AgentError && err.status === 413) return { error: "mergedTooBig" };
+    if (err instanceof AgentError && err.status === 507) return { error: "noSpace" };
+    console.error("merge resource packs failed", serverId, err);
+    return { error: "mergeFailed" };
+  }
+}
 
 /** Whether the saved pack is one uploaded to us rather than a link elsewhere. */
 export const isUploadedPack = (url: string | null | undefined) => !!url && url.startsWith(`${appUrl()}/rp/`);
@@ -186,5 +247,5 @@ async function hashZip(chunks: Readable, version: string): Promise<CheckedPack> 
   if (head.length < 4 || head.readUInt32BE(0) !== 0x504b0304) return { error: "notZip" };
   const { problem, warning } = inspectPack(Buffer.concat(tail), size, version);
   if (problem) return { error: problem };
-  return { sha1: hash.digest("hex"), warning };
+  return { sha1: hash.digest("hex"), size, warning };
 }
