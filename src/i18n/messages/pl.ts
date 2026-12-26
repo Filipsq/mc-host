@@ -223,7 +223,7 @@ const pl = {
       },
       {
         q: "Czy serwer może być non-premium?",
-        a: "Tak, na Javie bez modów, a z modami i paczkami modów na Fabricu (1.19.4–1.21.11) oraz Forge i NeoForge (1.21.1). Włącz non-premium przy tworzeniu serwera albo w Ustawieniach. Polecamy też dodać w Pluginach AuthMe (albo mod z logowaniem w Modach): każdy gracz ustawi wtedy hasło komendą /register i będzie logować się przez /login, więc nikt nie zagra pod cudzym nickiem.",
+        a: "Tak, na każdym serwerze Java, także z modami i paczkami modów. Nowe serwery Java mają non-premium włączone od razu, a wyłączysz je przy tworzeniu serwera albo w Ustawieniach. Polecamy też dodać w Pluginach AuthMe (albo mod z logowaniem w Modach): każdy gracz ustawi wtedy hasło komendą /register i będzie logować się przez /login, więc nikt nie zagra pod cudzym nickiem.",
       },
       {
         q: "Czy serwery mają ochronę przed atakami DDoS?",
@@ -762,7 +762,7 @@ const pl = {
     ramFrom: "od {gb} GB RAM",
     nonPremiumHint: "Nie dodajemy pluginu logowania: bez niego każdy może wejść pod cudzym nickiem. Polecamy dodać AuthMe w Pluginach po utworzeniu serwera (gracze ustawią hasło przez /register). Zmienisz to później w Ustawieniach.",
     nonPremiumPackHint:
-      "Nie dodajemy moda z logowaniem: bez niego każdy może wejść pod cudzym nickiem. Na paczce non-premium działa, gdy jest na Fabricu (Minecraft 1.19.4–1.21.11) albo Forge/NeoForge 1.21.1; na innych serwer zostanie premium.",
+      "Nie dodajemy moda z logowaniem: bez niego każdy może wejść pod cudzym nickiem. Polecamy wgrać mod z logowaniem hasłem po utworzeniu serwera. Zmienisz to później w Ustawieniach.",
     crossplayHint: "Gracze z telefonów, konsol i Windows 10/11 (Bedrock) dołączą razem z graczami z Javy. Adres i port dla nich zobaczysz na stronie serwera.",
     withPlugins: "Pluginy: {list}",
     ramLow: "{game} najlepiej działa od {gb} GB RAM, a wybrany plan ma {plan} GB. Serwer ruszy, ale przy wielu graczach może się przycinać.",

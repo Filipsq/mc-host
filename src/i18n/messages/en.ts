@@ -225,7 +225,7 @@ const en: Messages = {
       },
       {
         q: "Can the server be non-premium?",
-        a: "Yes, on Java without mods, and with mods and mod packs on Fabric (1.19.4–1.21.11) and Forge and NeoForge (1.21.1). Turn on non-premium when creating the server or in Settings. We also recommend adding AuthMe in Plugins (or a login mod in Mods): every player then sets a password with /register and logs in with /login, so nobody can play under someone else's name.",
+        a: "Yes, on every Java server, with mods and mod packs too. New Java servers have non-premium on from the start, and you can turn it off when creating the server or in Settings. We also recommend adding AuthMe in Plugins (or a login mod in Mods): every player then sets a password with /register and logs in with /login, so nobody can play under someone else's name.",
       },
       {
         q: "Are servers protected against DDoS attacks?",
@@ -763,7 +763,7 @@ const en: Messages = {
     ramFrom: "from {gb} GB RAM",
     nonPremiumHint: "We don't add a login plugin: without one anyone can join under someone else's name. We recommend adding AuthMe in Plugins once the server is made (players set a password with /register). You can change this later in Settings.",
     nonPremiumPackHint:
-      "We don't add a login mod: without one anyone can join under someone else's name. On a mod pack non-premium works when the pack runs on Fabric (Minecraft 1.19.4–1.21.11) or Forge/NeoForge 1.21.1; on others the server stays premium.",
+      "We don't add a login mod: without one anyone can join under someone else's name. We recommend uploading a password login mod once the server is made. You can change this later in Settings.",
     crossplayHint: "Players on phones, consoles and Windows 10/11 (Bedrock) join together with Java players. You'll find the address and port for them on the server's page.",
     withPlugins: "Plugins: {list}",
     ramLow: "{game} runs best with {gb} GB RAM or more, and this plan has {plan} GB. It will run, but may lag with many players.",
