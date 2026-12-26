@@ -125,7 +125,7 @@ export function modeGuides({ free, starter }: GuidePlans): Guide[] {
         },
         {
           q: "Czy na serwerze z minigrami mogę mieć też survival?",
-          a: "Najwygodniej załóż na minigry osobny serwer. Twój survival zostaje wtedy bez zmian i oba mogą działać naraz.",
+          a: "Najwygodniej załóż na minigry osobny serwer. Twój survival zostaje wtedy bez zmian i oba mogą działać naraz. Darmowy serwer jest jeden na konto, więc drugi musi być płatny.",
         },
       ],
     },
