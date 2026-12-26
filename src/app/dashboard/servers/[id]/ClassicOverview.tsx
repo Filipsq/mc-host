@@ -45,7 +45,7 @@ export default async function ClassicOverview({ server, live, can, locale }: Pro
   // Pages that came after the classic look had a card of their own.
   const more = [
     (offersModPicker(server) || server.kind === "modpack") && can("plugins") && { href: "/mods", label: all.mods.title, Icon: Blocks },
-    can("owner") && offersMinigames(server) && { href: "/minigames", label: all.minigamesSwitch.nav, Icon: Gamepad2 },
+    can("owner") && server.kind === "minigames" && offersMinigames(server) && { href: "/minigames", label: all.minigamesSwitch.nav, Icon: Gamepad2 },
     server.edition === "JAVA" && can("owner") && { href: "/links", label: all.links.title, Icon: Link2 },
     can("owner") && takesBedrockPlayers(server) && { href: "/xbox", label: all.xbox.nav, Icon: Joystick },
     server.edition === "JAVA" && can("settings") && { href: "/resourcepack", label: all.resourcePack.title, Icon: Palette },

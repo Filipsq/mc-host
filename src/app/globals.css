@@ -723,6 +723,8 @@ button.stop:hover:not(:disabled) { background: rgb(248 113 113 / 0.1); color: va
   .server-nav-top { gap: 8px; }
   .server-nav-group { gap: 0; }
   .server-nav-group a { height: var(--row); padding-block: 0; font-size: clamp(0.86rem, calc(var(--row) * 0.46), 1rem); }
+  /* One line per row, whatever the text: a wrapped one would lie over its neighbours. */
+  .server-nav-group a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* Laptops: a thin line instead of each group's title. */
 @media (min-width: 901px) and (max-height: 860px) {

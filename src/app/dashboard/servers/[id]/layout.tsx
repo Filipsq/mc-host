@@ -130,7 +130,8 @@ export default async function ServerLayout({ children, params }: { children: Rea
           label: server.kind === "modpack" ? all.modpackPage.navChange : all.modpackPage.nav,
           path: "/modpack",
         },
-        can("owner") && offersMinigames(server) && { key: "minigames" as const, label: all.minigamesSwitch.nav, path: "/minigames" },
+        // Hidden for now (Fiq, 2026-12-26), except where minigames run: that page is the way back to the old world.
+        can("owner") && server.kind === "minigames" && offersMinigames(server) && { key: "minigames" as const, label: all.minigamesSwitch.nav, path: "/minigames" },
         server.edition === "JAVA" && can("owner") && { key: "links" as const, label: all.links.title, path: "/links" },
         can("owner") && takesBedrockPlayers(server) && { key: "xbox" as const, label: all.xbox.nav, path: "/xbox" },
         server.edition === "JAVA" && can("settings") && { key: "resourcepack" as const, label: all.resourcePack.title, path: "/resourcepack" },

@@ -3199,7 +3199,7 @@ const pl = {
   xbox: {
     overviewHint: "Gracze na Xboxie, PlayStation albo Switchu nie wpiszą adresu.",
     overviewLink: "Włącz wejście z konsoli",
-    nav: "Konsole (Xbox, PS, Switch)",
+    nav: "Konsole",
     title: "Gra z konsoli: Xbox, PlayStation i Switch",
     intro:
       "Na konsoli nie da się wpisać adresu serwera, można tylko dołączać do znajomych. Dlatego serwer może mieć własne konto Xbox: gracze dodają je do znajomych i wchodzą na serwer z zakładki Znajomi, jakby dołączali do kolegi.",

@@ -3199,7 +3199,7 @@ const en: Messages = {
   xbox: {
     overviewHint: "Players on Xbox, PlayStation or Switch can't type an address.",
     overviewLink: "Turn on console joining",
-    nav: "Consoles (Xbox, PS, Switch)",
+    nav: "Consoles",
     title: "Playing on consoles: Xbox, PlayStation and Switch",
     intro:
       "Consoles can't type in a server address, they can only join friends. So the server can have its own Xbox account: players add it as a friend and join the server from the Friends tab, as if joining a friend.",
