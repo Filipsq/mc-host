@@ -3,8 +3,8 @@
 import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
 import { change, logServerEvent } from "@/lib/serverEvents";
 import { isRenewCodeFor } from "@/lib/renewCode";
-import { cookies, headers } from "next/headers";
-import { clientIp, hit, isLimited } from "@/lib/rateLimit";
+import { cookies } from "next/headers";
+import { hit, isLimited } from "@/lib/rateLimit";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -783,15 +783,12 @@ export async function startServerAction(id: string): Promise<{ error?: ServerErr
 export async function startByLinkAction(token: string): Promise<{ error?: "closed" | "tooMany" | "failed" }> {
   const server = typeof token === "string" ? await serverByStartToken(token) : null;
   if (!server || !canStartByLink(server)) return { error: "closed" };
-  const limits = [
-    { key: `startlink:ip:${clientIp(await headers())}`, max: 20 },
-    { key: `startlink:server:${server.id}`, max: 12 },
-  ];
-  const hour = 60 * 60_000;
-  if (limits.some((l) => isLimited(l.key, l.max, hour))) return { error: "tooMany" };
+  // Per server, not per address: the Discord bot (src/lib/discord.ts) starts everyone's from Discord's own.
+  const key = `startlink:${server.id}`;
+  if (isLimited(key, 12, 60 * 60_000)) return { error: "tooMany" };
   // Already up or on its way: a second friend's click changes nothing.
   if (["online", "starting", "restarting"].includes(await getLiveState(server))) return {};
-  for (const l of limits) hit(l.key);
+  hit(key);
   const { error } = await runStart(server, "linkStart");
   return error ? { error: "failed" } : {};
 }

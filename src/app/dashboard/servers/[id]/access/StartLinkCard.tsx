@@ -1,6 +1,7 @@
 import { Play } from "lucide-react";
 import type { Server } from "@prisma/client";
 import { startUrl } from "@/lib/startLink";
+import { discordInviteUrl, discordOn } from "@/lib/discord";
 import { format, type Messages } from "@/i18n/messages";
 import CopyButton from "@/components/CopyButton";
 import ShareButton from "@/components/ShareButton";
@@ -26,6 +27,18 @@ export default function StartLinkCard({ server, all }: { server: Pick<Server, "i
             <CopyButton text={url} label={all.server.copy} copiedLabel={all.server.copied} />
           </span>
         </div>
+      )}
+      {url && discordOn() && (
+        <details className="join-help">
+          <summary>{all.discord.title}</summary>
+          <ol>
+            <li>
+              <a href={discordInviteUrl()} target="_blank" rel="noopener">{all.discord.add}</a>
+            </li>
+            <li>{all.discord.connect}</li>
+            <li>{all.discord.use}</li>
+          </ol>
+        </details>
       )}
       <form action={setStartLinkAction.bind(null, server.id, !url)}>
         <button type="submit" className="secondary small">{url ? t.turnOff : t.turnOn}</button>

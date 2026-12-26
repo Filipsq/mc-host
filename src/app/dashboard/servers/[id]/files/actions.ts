@@ -28,6 +28,7 @@ export async function fileAction(id: string, op: FileOp): Promise<FileResult> {
   if ("removeMany" in op) {
     const paths = op.removeMany;
     if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_MANY || !paths.every(okPath)) return { error: "badName" };
+    if (!(await hasTrash(server.id))) return { error: "noTrash" };
     const result = await removeMany(server.id, [...new Set(paths)]);
     await logServerEvent(server, "fileDelete", `${result.files ?? 0}: ${paths.slice(0, 5).join(", ")}${paths.length > 5 ? "…" : ""}`);
     return result;
@@ -39,6 +40,7 @@ export async function fileAction(id: string, op: FileOp): Promise<FileResult> {
       revalidatePath(`/dashboard/servers/${server.id}/files`);
       return {};
     }
+    if ("remove" in op && !(await hasTrash(server.id))) return { error: "noTrash" };
     const res = await agent.changeFiles(server.id, "remove" in op ? { remove: op.remove, trash: true } : op);
     if ("remove" in op) await logServerEvent(server, "fileDelete", op.remove);
     else if ("rename" in op) await logServerEvent(server, "fileRename", `${op.rename} → ${op.to}`);
@@ -68,6 +70,16 @@ async function removeMany(id: string, paths: string[]): Promise<FileResult> {
   revalidatePath(`/dashboard/servers/${id}/files`);
   return { error, files: done };
 }
+
+/**
+ * Whether the server's machine has the trash already: an agent from before it
+ * would delete for good, right after the owner was told it can be undone.
+ */
+const hasTrash = (id: string) =>
+  agent.listTrash(id).then(
+    () => true,
+    (err) => !(err instanceof AgentError && (err.status === 404 || err.status === 405)),
+  );
 
 /** Puts something back from the trash, or empties it. */
 export async function trashAction(id: string, op: { restore: string } | "empty"): Promise<FileResult> {

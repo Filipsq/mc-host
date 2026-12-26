@@ -815,3 +815,11 @@ model LobbySwitch {
   id      Int     @id @default(1)
   enabled Boolean @default(true)
 }
+
+/// Which server a Discord guild's bot shows and starts (src/lib/discord.ts). Holds the start
+/// link's token, so the bot stops working the moment the owner turns that link off.
+model DiscordLink {
+  guildId    String   @id
+  startToken String
+  createdAt  DateTime @default(now())
+}

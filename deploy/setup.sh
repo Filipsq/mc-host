@@ -159,6 +159,16 @@ CASHBILL_SECRET=
 ENV
 fi
 
+# The Discord bot (src/lib/discord.ts); see deploy/README.md.
+if ! grep -q '^DISCORD_APP_ID=' .env; then
+  cat >> .env <<'ENV'
+# From discord.com/developers/applications. Without them the bot is off.
+DISCORD_APP_ID=
+DISCORD_PUBLIC_KEY=
+DISCORD_BOT_TOKEN=
+ENV
+fi
+
 # Mcoins sold on /mcoiny (src/lib/mcoins.ts): the own network's core plugin takes
 # them with this key (its plugins/MchostingCore/config.yml, mcoins.key). Made once.
 if ! grep -qE '^MCOIN_SERVER_KEY=.+' .env; then
