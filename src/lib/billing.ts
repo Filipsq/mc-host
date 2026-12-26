@@ -8,6 +8,7 @@ import { stripe, stripeTestMode } from "./stripe";
 import { cashbillEnabled, createCashbillPayment } from "./cashbill";
 import * as agent from "./agent";
 import { agentSpec, applyToHost, changePort, destroyServer, getLiveState, moveIfFull, syncHostAliases, syncPeerRoutes } from "./servers";
+import { creditStart } from "./creditStart";
 import { planById } from "./plans";
 import { nodes } from "./nodes";
 import { periodPrice, type PeriodDays } from "./periods";
@@ -615,6 +616,11 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
     include: OWNER,
   });
   for (const s of idle) {
+    const played = await playedSince(s, now);
+    if (played) {
+      await db.server.updateMany({ where: { id: s.id }, data: { lastPlayedAt: played, deletionWarnedAt: null } });
+      continue;
+    }
     if (!s.deletionWarnedAt) {
       const claim = await db.server.updateMany({ where: { id: s.id, deletionWarnedAt: null }, data: { deletionWarnedAt: now } });
       if (claim.count === 0) continue;
@@ -637,6 +643,25 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
 }
 
 /**
+ * When someone played on the server after `lastPlayedAt`, or null. This job looks
+ * every few minutes, so it misses short visits; the machine counts players every
+ * 30 seconds (getMonthSummary), and is asked before a server is called idle.
+ */
+async function playedSince(server: Pick<Server, "id" | "lastPlayedAt">, now: Date): Promise<Date | null> {
+  const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  for (const month of [thisMonth, lastMonth]) {
+    const m = await agent.getMonthSummary(server.id, month.toISOString().slice(0, 7)).catch(() => null);
+    if (!m?.activeMinutes) continue;
+    // The month's record and its busiest day are the times it tells; any play at all came after its start.
+    const known = [month.getTime(), (m.peakAt ?? 0) * 1000, m.busiestDay ? Date.parse(m.busiestDay) : 0].filter((t) => t <= now.getTime());
+    const last = Math.max(...known);
+    if (last > server.lastPlayedAt.getTime()) return new Date(last);
+  }
+  return null;
+}
+
+/**
  * When a suspended server is deleted: KEEP_DAYS after its paid period ended,
  * and never sooner than WARN_BEFORE_DELETE_DAYS after its owner was told
  * (or, not told yet, after now).
@@ -645,18 +670,6 @@ export function deletionDate(server: Pick<Server, "paidUntil" | "deletionWarnedA
   const kept = (server.paidUntil?.getTime() ?? now.getTime()) + KEEP_DAYS * DAY;
   const toldAt = server.deletionWarnedAt?.getTime() ?? now.getTime();
   return new Date(Math.max(kept, toldAt + WARN_BEFORE_DELETE_DAYS * DAY));
-}
-
-/**
- * Where the new paid period starts. Extending the same plan adds to the end;
- * switching plans converts the days left into days of the new plan by price.
- */
-function creditStart(server: Server, newPlan: Plan, now: Date) {
-  const remaining = server.paidUntil && server.plan !== "FREE" ? server.paidUntil.getTime() - now.getTime() : 0;
-  if (remaining <= 0) return now;
-  if (server.plan === newPlan) return server.paidUntil!;
-  const ratio = planById(server.plan).price.PLN / planById(newPlan).price.PLN;
-  return new Date(now.getTime() + remaining * ratio);
 }
 
 /** Creates or rebuilds the container for the server's current plan. */

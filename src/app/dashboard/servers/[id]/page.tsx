@@ -118,7 +118,12 @@ export default async function ServerPage({ params, searchParams }: Props) {
     .join(" · ");
   // Keep refreshing while starting, or while a just-made payment is being confirmed.
   // (While starting, the panel's frame keeps refreshing.)
-  const waiting = payment === "success" && unpaid;
+  // The payment page sends everyone back here, also after giving up, so thanks wait for the payment itself.
+  const order = payment === "success"
+    ? await db.payment.findFirst({ where: { serverId: server.id }, orderBy: { createdAt: "desc" }, select: { status: true, paidAt: true } })
+    : null;
+  const thanks = order?.status === "PAID" && !!order.paidAt && order.paidAt.getTime() > Date.now() - 24 * 60 * 60 * 1000;
+  const waiting = order?.status === "PENDING";
   // A running start offer (startOffer.ts), shown to the owner on their free servers.
   const offerEnds = server.plan === "FREE" && can("owner") ? await startOfferEnds(session.user.id) : null;
   // The renewal code sent with the reminder (renewCode.ts), until it's used or runs out.
@@ -136,7 +141,12 @@ export default async function ServerPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      {payment === "success" && <p className="notice success">{b.success}</p>}
+      {thanks && <p className="notice success">{b.success}</p>}
+      {waiting && (
+        <p className="notice" role="status">
+          {b.confirming} {can("owner") && <Link href={`/dashboard/servers/${server.id}/billing`}>{b.payAgain}</Link>}
+        </p>
+      )}
       {prezent === "ok" && server.plan !== "FREE" && <p className="notice success">{format(all.gifts.redeemed, { plan: all.plans[server.plan] })}</p>}
       {payment !== "success" && <TestPaymentNotice userId={session.user.id} all={all} locale={locale} serverId={server.id} />}
       {settings === "saved" && <p className="notice success">{all.settings.saved}</p>}
@@ -157,7 +167,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
       )}
       <UndoNotice server={server} all={all} locale={locale} owner={can("owner")} />
       {payment === "cancelled" && unpaid && <p className="notice">{b.cancelled}</p>}
-      {live === "awaitingPayment" && payment !== "success" && <p className="notice">{b.awaiting}</p>}
+      {live === "awaitingPayment" && !waiting && <p className="notice">{b.awaiting}</p>}
       {live === "suspended" && (
         <p className="notice warn">
           {format(b.suspended, {

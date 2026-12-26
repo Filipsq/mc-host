@@ -22,6 +22,7 @@ type Props = {
   /** The modes of the server's level, cheapest first. */
   brains: readonly Brain[];
   names: Messages["assistant"]["brains"];
+  left: Partial<Record<Brain, string>>; // what the remaining limit is enough for in each mode
   t: Messages["assistant"]["chat"];
 };
 
@@ -57,12 +58,20 @@ function Steps({ steps }: { steps: string[] }) {
 }
 
 /** The chat with the assistant: type or say what to do; it answers with what it did. */
-export default function AssistantChat({ serverId, ready, locale, initial, working, task, brains, names, t }: Props) {
+/** Where this browser keeps the mode picked last. */
+const BRAIN_KEY = "assistant-brain";
+
+export default function AssistantChat({ serverId, ready, locale, initial, working, task, brains, names, left, t }: Props) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(initial);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Brain>();
-  const brain = picked && brains.includes(picked) ? picked : brains[brains.length - 1]; // the level's best, also right after moving up a level
+  const brain = picked && brains.includes(picked) ? picked : brains[0]; // the cheapest, until another is picked
+  useEffect(() => setPicked((localStorage.getItem(BRAIN_KEY) as Brain | null) ?? undefined), []);
+  const pick = (b: Brain) => {
+    setPicked(b);
+    localStorage.setItem(BRAIN_KEY, b);
+  };
   const [error, setError] = useState<string | null>(null);
   const [starting, startTransition] = useTransition();
   const [busy, setBusy] = useState(working);
@@ -256,7 +265,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
           <div>
             {brains.map((b) => (
               <label key={b}>
-                <input type="radio" name="brain" value={b} checked={b === brain} onChange={() => setPicked(b)} />
+                <input type="radio" name="brain" value={b} checked={b === brain} onChange={() => pick(b)} />
                 <span>{names[b].name}</span>
               </label>
             ))}
@@ -264,6 +273,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
           <p className="muted small">{names[brain].hint}</p>
         </fieldset>
       )}
+      {ready && <p className="muted small">{left[brain]}</p>}
       <form
         className="assistant-form"
         onSubmit={(e) => {

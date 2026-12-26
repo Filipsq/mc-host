@@ -510,7 +510,7 @@ export async function startAssistant(server: Server, userId: string, ask: string
   if (!process.env.ANTHROPIC_API_KEY) return { error: "disabled" };
   if (!assistantReady(server)) return { error: "notPaid" };
   const { brains } = assistantLevel(server.aiLevel);
-  const brain = brains.find((b) => b === wanted) ?? brains[brains.length - 1];
+  const brain = brains.find((b) => b === wanted) ?? (firstBuild ? brains.find((b) => b === "smart") : undefined) ?? brains[0];
   const work = beginWork(server.id);
   if (!work) return { error: "busy" };
   try {

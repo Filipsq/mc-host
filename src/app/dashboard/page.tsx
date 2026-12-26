@@ -13,6 +13,7 @@ import { addressLabel, getLiveState, type LiveState } from "@/lib/servers";
 import { getMetrics } from "@/lib/agent";
 import CopyButton from "@/components/CopyButton";
 import QRCode from "qrcode";
+import { deletionDate } from "@/lib/billing";
 import { sharedServers } from "@/lib/access";
 import EditionIcon from "@/components/EditionIcon";
 import { GAME_ICONS } from "@/components/gameIcons";
@@ -69,10 +70,21 @@ export default async function DashboardPage({ searchParams }: Props) {
   // One server on the list: the whole card opens its panel; the address can be copied without going in.
   const card = (s: (typeof servers)[number], live: LiveState, online: number | null, owner?: string) => {
     const address = addressLabel(s);
+    // Own servers that need paying say so here, with the way to it, before the server stops or is deleted.
+    const own = !owner && s.plan !== "FREE" && !s.deleteAt;
+    const kept = own && s.status === "SUSPENDED" ? deletionDate(s, now) : null;
+    const ending = own && !s.autoRenew && s.paidUntil && s.paidUntil > now && s.paidUntil.getTime() - now.getTime() < 7 * 24 * 60 * 60 * 1000;
+    const due = kept
+      ? { text: format(t.keptUntil, { date: dayMonth.format(kept) }), button: t.pay }
+      : own && s.status === "AWAITING_PAYMENT"
+        ? { text: t.awaitingPayment, button: t.pay }
+        : ending
+          ? { text: format(t.endsOn, { date: dayMonth.format(s.paidUntil!) }), button: t.extend }
+          : null;
     const meta = [
       online !== null && format(t.playersOnline, { n: online }),
       s.deleteAt && format(t.deletedOn, { date: dayMonth.format(s.deleteAt) }),
-      !s.deleteAt && s.plan !== "FREE" && s.paidUntil && s.paidUntil > now && format(all.billing.paidUntil, { date: dayMonth.format(s.paidUntil) }),
+      !due && !s.deleteAt && s.plan !== "FREE" && s.paidUntil && s.paidUntil > now && format(all.billing.paidUntil, { date: dayMonth.format(s.paidUntil) }),
       owner && format(all.access.ownerLabel, { email: owner }),
     ].filter(Boolean);
     return (
@@ -83,6 +95,7 @@ export default async function DashboardPage({ searchParams }: Props) {
             <strong>{s.name}</strong>
             <span className="mono">{address}</span>
             {meta.length > 0 && <span className="server-meta">{meta.join(" · ")}</span>}
+            {due && <span className="server-due">{due.text}</span>}
           </span>
           <span className="server-side">
             <span className="chip">{all.plans[s.plan]} · {s.memoryMb / 1024} GB</span>
@@ -90,11 +103,19 @@ export default async function DashboardPage({ searchParams }: Props) {
           </span>
         </Link>
         <span className="server-card-copy">
+          {due && <Link className="button" href={`/dashboard/servers/${s.id}/billing`}>{due.button}</Link>}
           <CopyButton text={address} label={t.copyAddress} copiedLabel={all.server.copied} />
         </span>
       </li>
     );
   };
+
+  const friends = shared.length > 0 && (
+    <section className="stack">
+      <h2>{all.access.dashboardTitle}</h2>
+      <ul className="server-list">{shared.map((s, i) => card(s, sharedStates[i], sharedPlayers[i], s.owner.email))}</ul>
+    </section>
+  );
 
   return (
     <main className="stack">
@@ -116,7 +137,17 @@ export default async function DashboardPage({ searchParams }: Props) {
       {me && waiting > 0 && <VerifyBanner t={all.emailVerify} email={me.email} count={waiting} google={googleEnabled} />}
       <TestPaymentNotice userId={session.user.id} all={all} locale={locale} />
       {reviewReply && <ReviewReply t={all.reviews} review={reviewReply} />}
-      {servers.length === 0 ? (
+      {/* Here for a friend's server: that one comes first, and an own server is only offered below. */}
+      {servers.length === 0 && friends}
+      {servers.length === 0 && friends ? (
+        <div className="card row">
+          <span className="stack-tight">
+            <strong>{t.ownToo}</strong>
+            <span className="muted small">{t.emptyHint}</span>
+          </span>
+          <Link className="button secondary" href="/dashboard/new"><Plus size={18} aria-hidden /> {t.createServer}</Link>
+        </div>
+      ) : servers.length === 0 ? (
         <div className="card stack empty">
           <span className="empty-art">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -142,12 +173,7 @@ export default async function DashboardPage({ searchParams }: Props) {
       ) : (
         <ul className="server-list">{servers.map((s, i) => card(s, states[i], players[i]))}</ul>
       )}
-      {shared.length > 0 && (
-        <section className="stack">
-          <h2>{all.access.dashboardTitle}</h2>
-          <ul className="server-list">{shared.map((s, i) => card(s, sharedStates[i], sharedPlayers[i], s.owner.email))}</ul>
-        </section>
-      )}
+      {servers.length > 0 && friends}
       {askReview && <ReviewAsk t={all.reviews} textMax={REVIEW_TEXT_MAX} nameMax={REVIEW_NAME_MAX} />}
       <div className="card row invite-card">
         <span className="row invite-days">

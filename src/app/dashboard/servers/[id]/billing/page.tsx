@@ -13,6 +13,8 @@ import { canUpgrade } from "@/lib/upgrade";
 import { START_OFFER_DISCOUNT, startOfferEnds } from "@/lib/startOffer";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn } from "@/lib/blackFriday";
 import { CHRISTMAS_DISCOUNT, isChristmasCode } from "@/lib/christmas";
+import { CREATOR_DISCOUNT } from "@/lib/creator";
+import { HALLOWEEN_DISCOUNT, isHalloweenCode } from "@/lib/halloween";
 import { RENEW_CODE_DISCOUNT, activeRenewCode } from "@/lib/renewCode";
 import { RENEW_BEFORE_MS } from "@/lib/renewal";
 import { renewalPriceFor } from "@/lib/priceChange";
@@ -42,6 +44,20 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
   // The renewal code from the reminder (renewCode.ts): paid servers get a code field, filled in from ?kod= or with their own code.
   const code = server.plan !== "FREE" && server.status !== "AWAITING_PAYMENT" ? activeRenewCode(server, now) : null;
   const codeField = server.plan === "FREE" || server.status === "AWAITING_PAYMENT" ? null : (query.kod?.slice(0, 40) ?? code?.code ?? "");
+
+  // The same order as in startCheckout (billing.ts), so the total here is what checkout takes.
+  const firstPayment = server.status === "AWAITING_PAYMENT";
+  const sale = blackFridayOn()
+    ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }), first: true }
+    : firstPayment && server.creatorId
+      ? { percent: CREATOR_DISCOUNT }
+      : christmas
+        ? { percent: CHRISTMAS_DISCOUNT, note: format(t.christmas.applied, { percent: CHRISTMAS_DISCOUNT }) }
+        : firstPayment && isHalloweenCode(server.promoCode ?? "")
+          ? { percent: HALLOWEEN_DISCOUNT }
+          : offerEnds
+            ? { percent: START_OFFER_DISCOUNT }
+            : undefined;
 
   const status =
     server.plan === "FREE"
@@ -158,9 +174,9 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
         money={{ locale, currency }}
         adminTest={server.adminTest && (await isAdmin(session.user.id))}
         renewCode={codeField}
-        sale={christmas
-          ? { percent: CHRISTMAS_DISCOUNT, note: format(t.christmas.applied, { percent: CHRISTMAS_DISCOUNT }) }
-          : blackFridayOn() ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }) } : undefined}
+        sale={sale}
+        code={code ? { value: code.code, percent: RENEW_CODE_DISCOUNT } : undefined}
+        paid={{ plan: server.plan, until: server.paidUntil?.getTime() ?? null, now: now.getTime() }}
         addons={{
           // The own domain is for Java addresses only.
           options: addonOptions(t, currency).filter((o) => addonFits(o.id, server.edition)),

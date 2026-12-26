@@ -11,6 +11,7 @@ import Logo from "@/components/Logo";
 import PreferencesPicker from "@/components/PreferencesPicker";
 import ServiceWorker from "@/components/ServiceWorker";
 import HelpBubble from "@/components/HelpBubble";
+import PhoneMenu from "@/components/PhoneMenu";
 import RouteProgress from "@/components/RouteProgress";
 import ActionNudge from "@/components/ActionNudge";
 import UiFeel from "@/components/UiFeel";
@@ -136,6 +137,18 @@ export default async function RootLayout({
                 locale={locale}
                 currency={currency}
                 labels={{ language: t.nav.language, currency: t.nav.currency }}
+              />
+              <PhoneMenu
+                t={{ open: t.nav.menu, close: t.nav.closeMenu }}
+                links={[
+                  { href: "/#cennik", label: t.nav.pricing },
+                  { href: "/gry", label: t.nav.games },
+                  { href: "/poradniki", label: t.footer.guides },
+                  { href: "/narzedzia", label: t.nav.tools },
+                  { href: "/#faq", label: t.nav.faq },
+                  { href: "/porownanie", label: t.compare.nav },
+                  ...(signedIn ? [] : [{ href: "/signup", label: t.nav.signUp }]),
+                ]}
               />
               {signedIn && (
                 <form action={logOut} className="logout">

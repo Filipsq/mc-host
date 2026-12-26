@@ -36,6 +36,7 @@ import AlphaModsPrompt from "./AlphaModsPrompt";
 import MissingLibsPrompt from "./MissingLibsPrompt";
 import { isModLoader } from "@/lib/modpacks";
 import { queuePlace } from "@/lib/startQueue";
+import PanelFrame from "./PanelFrame";
 import LiveBadge from "./LiveBadge";
 import ServerNav, { type NavGroup } from "./ServerNav";
 import PanelSearch, { PanelSearchButton, type SearchItem } from "./PanelSearch";
@@ -257,6 +258,17 @@ export default async function ServerLayout({ children, params }: { children: Rea
     </>
   );
 
+  // Unpaid, Start can't work: the owner gets the way to pay in its place.
+  const controls = unpaid && can("owner") ? (
+    <div className="server-controls">
+      <div className="row controls">
+        <Link className="button" href={`/dashboard/servers/${id}/billing`}>{all.billing.payAndStart}</Link>
+      </div>
+    </div>
+  ) : (
+    <ServerControls id={server.id} live={live} t={t} />
+  );
+
   const job = runningJob(id);
   const jobShown = job ? (job.background ? "hidden" : "window") : null;
 
@@ -300,7 +312,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
           </div>
           <div className="classic-state">
             <LiveBadge id={server.id} live={live} labels={t.live} stopping={t.doing.stopState} />
-            <ServerControls id={server.id} live={live} t={t} />
+            {controls}
           </div>
         </header>
         <div className="classic-content">{children}</div>
@@ -312,12 +324,12 @@ export default async function ServerLayout({ children, params }: { children: Rea
 
   // The Księga questów: the owner's own first steps only (not a friend's, not an admin helping).
   const q = all.quests;
-  const quests = access.role === "owner" ? questsFor(groups, addons, q.items) : [];
+  const quests = access.role === "owner" && !unpaid ? questsFor(groups, addons, q.items) : [];
   const side = quests.length > 0;
 
   return (
     <JobProvider id={id} initial={jobShown} t={all.serverJob}>
-    <main className={["server-panel", side && "with-side", quests.length > 0 && "has-quests"].filter(Boolean).join(" ")}>
+    <PanelFrame id={server.id} className={["server-panel", side && "with-side", quests.length > 0 && "has-quests"].filter(Boolean).join(" ")}>
       <div className="server-body">
       {/* First in the page for phones; on a computer it sits right of the menu, which then starts at the very top and never moves. */}
       <div className="server-top">
@@ -356,7 +368,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
             </div>
           </div>
         </div>
-        <ServerControls id={server.id} live={live} t={t} />
+        {controls}
       </header>
       </div>
         <ServerNav
@@ -384,7 +396,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
         <div className="server-content">{children}</div>
       </div>
       {live === "starting" || live === "restarting" ? <AutoRefresh /> : <LiveWatch id={server.id} live={live} />}
-    </main>
+    </PanelFrame>
     </JobProvider>
   );
 }
