@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CopyForClaude from "@/components/CopyForClaude";
-import { Users } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getServerAccess, allows, type ServerNeed } from "@/lib/access";
@@ -13,7 +12,6 @@ import { getMetrics } from "@/lib/agent";
 import { formatPrice, planById } from "@/lib/plans";
 import { periodPrice } from "@/lib/periods";
 import { getPreferences } from "@/i18n/server";
-import { maxPlayersFor } from "@/lib/settings";
 import { canUpgrade } from "@/lib/upgrade";
 import { addonType, canCrossplay, canRunNonPremium, offersModPicker } from "@/lib/plugins";
 import { kindLabel } from "@/lib/serverType";
@@ -24,11 +22,11 @@ import { isMinecraft } from "@/lib/otherGames";
 import { aiEnabled } from "@/lib/ai";
 import { takesBedrockPlayers } from "@/lib/xbox";
 import { takesBedrockAddons } from "@/lib/bedrockAddons";
-import EditionIcon from "@/components/EditionIcon";
 import { backupsFor } from "@/lib/addons";
 import AutoRefresh from "@/components/AutoRefresh";
 import LiveWatch from "./LiveWatch";
 import CrashNotice from "./CrashNotice";
+import HeadTitle from "./HeadTitle";
 import LeaveButton from "./LeaveButton";
 import ServerControls from "./ServerControls";
 import DeletingNotice from "./DeletingNotice";
@@ -86,7 +84,6 @@ export default async function ServerLayout({ children, params }: { children: Rea
     usesClassicPanel(userId),
   ]);
   const players = live === "online" ? await getMetrics(server.id, "hour").catch(() => null) : null;
-  const maxPlayers = players?.maxPlayers ?? maxPlayersFor(server, planById(server.plan));
 
   const t = all.server;
   const p = all.panel;
@@ -279,6 +276,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
     <ServerControls id={server.id} live={live} t={t} />
   );
 
+  const title = { server, access, gameLabel, latest, players, all };
   const job = runningJob(id);
   const jobShown = job ? (job.background ? "hidden" : "window") : null;
 
@@ -297,29 +295,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
           </span>
         </div>
         <header className="page-head">
-          <div className="page-title">
-            <EditionIcon edition={server.edition} size={52} />
-            <div>
-              <h1 className="row">
-              {server.name}
-              {can("owner") && (
-                <Link className="button secondary small" href={`/dashboard/servers/${id}/settings#nazwa`}>
-                  {all.settings.rename.button}
-                </Link>
-              )}
-            </h1>
-              <div className="meta">
-                <span className="chip">{gameLabel}</span>
-                <span className="chip">{all.plans[server.plan]}</span>
-                <span className="chip">{server.memoryMb / 1024} GB RAM</span>
-                {players && (
-                  <span className="chip" title={p.playersLabel}>
-                    <Users size={14} aria-hidden /> {format(p.players, { n: players.online ?? players.players.length, max: maxPlayers })}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+          <HeadTitle {...title} />
           <div className="classic-state">
             <LiveBadge id={server.id} live={live} labels={t.live} stopping={t.doing.stopState} />
             {controls}
@@ -351,33 +327,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
         <PanelViewToggle classic={false} t={p} />
       </div>
       <header className="card server-head">
-        <div className="server-head-title">
-          <span className="server-head-icon">
-            <EditionIcon edition={server.edition} size={44} />
-          </span>
-          <div>
-            <h1 className="row">
-              {server.name}
-              {can("owner") && (
-                <Link className="button secondary small" href={`/dashboard/servers/${id}/settings#nazwa`}>
-                  {all.settings.rename.button}
-                </Link>
-              )}
-            </h1>
-            <div className="meta">
-              <LiveBadge id={server.id} live={live} labels={t.live} stopping={t.doing.stopState} />
-              <span className="chip">{gameLabel}</span>
-              <span className="chip">
-                {all.plans[server.plan]} · {server.memoryMb / 1024} GB RAM
-              </span>
-              {players && (
-                <span className="chip" title={p.playersLabel}>
-                  <Users size={14} aria-hidden /> {format(p.players, { n: players.online ?? players.players.length, max: maxPlayers })}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
+        <HeadTitle {...title} badge={<LiveBadge id={server.id} live={live} labels={t.live} stopping={t.doing.stopState} />} />
         {controls}
       </header>
       </div>

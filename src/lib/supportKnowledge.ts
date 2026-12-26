@@ -25,7 +25,7 @@ ${planLines}
 JAK DOŁĄCZYĆ: Java: Tryb wieloosobowy > Dodaj serwer > adres np. nazwa.mchosting.pl. Bedrock: Serwery > Dodaj serwer, adres i port osobno (są na stronie serwera w panelu, karta "Jak dołączyć"). Java bez modów ma crossplay: gracze z telefonu/konsoli wchodzą na ten sam adres i port Bedrock pokazany w panelu.
 
 MENU SERWERA W PANELU (po lewej, na telefonie na dole "Więcej"; Ctrl+K = wyszukiwarka):
-- Przegląd: stan, Uruchom / Zatrzymaj / Restart, adres, gracze online, RAM i CPU.
+- Przegląd: stan, Uruchom / Zatrzymaj / Restart, adres, gracze online, RAM i CPU. Na górze każdej strony panelu klika się wprost w ikonę, nazwę, wersję albo liczbę graczy, żeby je zmienić (ikona i wersja: Java). "Szybkie zmiany": tryb gry, trudność, PvP, limit graczy, non-premium jednym kliknięciem.
 - Konsola: logi i komendy (bez "/"), np. op Nick, gamemode creative Nick. Przycisk "Skopiuj i wyślij do admina".
 - Pliki: przeglądanie, wgrywanie, edycja plików. Usunięte pliki leżą 3 dni w Pliki > Kosz i można je przywrócić. Własny plik .jar (płatny plugin, mod spoza Modrinth/CurseForge): Pliki > wejdź do folderu > Wgraj pliki, potem Restart. Na Paper (zwykły serwer) pluginy idą do folderu plugins; na Fabric/Forge/NeoForge mody do folderu mods. Na gotowej paczce modów własny mod dodaje się tak samo do mods (strona Mody, ramka "Własny mod do paczki"). Mod/plugin musi pasować do silnika i wersji Minecrafta serwera, a mody, które nie są tylko na serwer, gracze też muszą mieć u siebie.
 - Ustawienia: nazwa, adres, wersja Minecrafta ("Najnowsza" albo konkretna), typ serwera, tryb gry, trudność, PvP, sloty, MOTD, whitelist, non-premium, crossplay, latanie, Nether, potwory, zasięg widzenia. Zmiana typu/wersji: przez 7 dni można cofnąć ("Cofnij zmianę").

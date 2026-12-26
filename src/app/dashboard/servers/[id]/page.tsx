@@ -5,7 +5,7 @@ import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { crossplayAddress, getLiveDetailsOnce, joinAddress, onHost } from "@/lib/servers";
 import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
-import { diskLimitMb, formatMb, hardDiskLimitMb } from "@/lib/disk";
+import { diskLimitMb, formatDiskUse, formatMb, hardDiskLimitMb } from "@/lib/disk";
 import { deletionDate, idleDeletionDate } from "@/lib/billing";
 import { starterWeekPrice } from "@/lib/planMail";
 import { formatPrice, planById } from "@/lib/plans";
@@ -13,19 +13,21 @@ import { ADDON_SPECS, hasOwnDomain } from "@/lib/addons";
 import { canUpgrade } from "@/lib/upgrade";
 import { START_OFFER_DISCOUNT, startOfferEnds } from "@/lib/startOffer";
 import { RENEW_CODE_DISCOUNT, activeRenewCode } from "@/lib/renewCode";
-import type { Difficulty, GameMode } from "@/lib/settings";
+import { maxPlayersFor, serverPlayerLimit, type Difficulty, type GameMode } from "@/lib/settings";
+import { motdVisible } from "@/lib/motd";
 import { ISLAND_COMMAND, LOADER_NAMES, isModLoader, isServerKind, modpackPage } from "@/lib/modpacks";
-import { canCrossplay, canRunNonPremium } from "@/lib/plugins";
+import { LOGIN_MODS, canCrossplay, canRunNonPremium, loginLoader } from "@/lib/plugins";
 import { usesClassicPanel } from "@/lib/panelView";
 import { kindLabel, shownVersion } from "@/lib/serverType";
 import { allLoaderVersions, latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
-import { Activity, ArrowUpCircle, Gift, Globe } from "lucide-react";
+import { Activity, ArrowUpCircle, ChevronRight, Gift, Globe, Joystick } from "lucide-react";
 import { activeLevel } from "@/lib/worlds";
 import { isTerrariaKind, isWorldDifficulty, isWorldSize } from "@/lib/terraria";
-import { isOtherGame, isValheimPreset } from "@/lib/otherGames";
+import { isMinecraft, isOtherGame, isValheimPreset } from "@/lib/otherGames";
 import AutoRefresh from "@/components/AutoRefresh";
 import { takesBedrockPlayers } from "@/lib/xbox";
 import ClassicOverview from "./ClassicOverview";
+import QuickSettings from "./QuickSettings";
 import Stats from "./Stats";
 import StartSteps from "./StartSteps";
 import ShareButton from "@/components/ShareButton";
@@ -49,7 +51,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
 
-  const [{ id }, { reset, payment, settings, type: typeChanged, dropped, prezent, undo, newWorld }] = await Promise.all([params, searchParams]);
+  const [{ id }, { reset: resetDone, payment, settings, type: typeChanged, dropped, prezent, undo, newWorld }] = await Promise.all([params, searchParams]);
   const access = await getServerAccess(id, session.user.id);
   if (!access) notFound();
   const { server } = access;
@@ -125,6 +127,22 @@ export default async function ServerPage({ params, searchParams }: Props) {
   )
     .filter(Boolean)
     .join(" · ");
+  // On Minecraft servers, those who may change the settings get them as tiles instead of the one line.
+  const quick = isMinecraft(server.edition) && can("settings") && !unpaid;
+  const plan = planById(server.plan);
+  const loginMod = loginLoader(server);
+  const loginHint = kind === "modpack" ? all.settings.loginHintPack : loginMod ? format(all.settings.loginHintMods, { mod: LOGIN_MODS[loginMod].title }) : all.settings.loginHintPlugins;
+  const reset = resetVersions && (
+    <ResetServer
+      key={server.updatedAt.getTime()} // a fresh, closed window after a reset
+      id={server.id}
+      current={{ kind: server.kind, version: server.version }}
+      versions={resetVersions}
+      backup={plan.backupsKept > 0}
+      small={quick}
+      t={all.serverReset}
+    />
+  );
   // Keep refreshing while starting, or while a just-made payment is being confirmed.
   // (While starting, the panel's frame keeps refreshing.)
   // The payment page sends everyone back here, also after giving up, so thanks wait for the payment itself.
@@ -168,7 +186,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
       {typeChanged === "changed" && server.edition === "JAVA" && (
         <p className="notice success">{format(all.serverType.done, { type: kindLabel(server, all, latest), world: activeLevel(server) })}</p>
       )}
-      {reset === "done" && server.edition === "JAVA" && (
+      {resetDone === "done" && server.edition === "JAVA" && (
         <p className="notice success">{format(all.serverReset.done, { type: kindLabel(server, all, latest) })}</p>
       )}
       {undo && undo in all.undoChange.results && (
@@ -282,48 +300,23 @@ export default async function ServerPage({ params, searchParams }: Props) {
               <li key={step}>{step}</li>
             ))}
           </ol>
+          {join.phones && <p>{join.phones}</p>}
+          {join.phones && !plan.alwaysOn && <p className="muted small">{t.crossplaySleeping}</p>}
         </details>
-        {server.edition === "JAVA" && can("owner") && !hasOwnDomain(server) && (
-          <p className="small">
-            <Link href={`/dashboard/servers/${server.id}/address`} className="row-inline">
-              <Globe size={14} aria-hidden /> {format(all.paidAddons.address.teaser, { price: formatPrice(ADDON_SPECS.domain.price[currency], currency, locale) })}
-            </Link>
-          </p>
-        )}
-        {(server.edition === "JAVA" || server.edition === "BEDROCK") && live !== "awaitingPayment" && (
-          <p className="small">
-            <Link
-              className="row-inline"
-              href={`/narzedzia/status-serwera?${new URLSearchParams({ adres: port ? `${host}:${port}` : host, edycja: server.edition === "JAVA" ? "java" : "bedrock" })}`}
-            >
-              <Activity size={14} aria-hidden /> {t.checkFromOutside}
-            </Link>
-          </p>
-        )}
         {isOtherGame(server.edition) && live === "starting" && <p className="muted small">{og[server.edition === "VALHEIM" ? "valheim" : "hytale"].firstStart}</p>}
         {terrariaKind === "tshock" && can("console") && <p className="muted small">{tt.tshockSetup}</p>}
         {terrariaKind === "tmodloader" && <p className="muted small">{tt.tmodJoin}</p>}
         {terraria && live === "starting" && <p className="muted small">{terrariaKind === "tmodloader" ? tt.tmodFirstStart : tt.firstStart}</p>}
         {bedrock && (
-          <>
-            <div className="address-card">
-              <div>
-                <p className="address-label">{t.crossplayAddress}</p>
-                <span className="address-value">
-                  {breakable(bedrock.host)} <span className="muted">· {t.port}</span> {bedrock.port}
-                </span>
-              </div>
-              <CopyButton text={bedrock.host} label={t.copy} copiedLabel={t.copied} />
+          <div className="address-card">
+            <div>
+              <p className="address-label">{t.crossplayAddress}</p>
+              <span className="address-value">
+                {breakable(bedrock.host)} <span className="muted">· {t.port}</span> {bedrock.port}
+              </span>
             </div>
-            <p className="muted small">
-              {t.crossplayJoin} {!planById(server.plan).alwaysOn && t.crossplaySleeping}
-            </p>
-          </>
-        )}
-        {can("owner") && takesBedrockPlayers(server) && !server.xbox && (
-          <p className="muted small">
-            {all.xbox.overviewHint} <Link href={`/dashboard/servers/${server.id}/xbox`}>{all.xbox.overviewLink}</Link>
-          </p>
+            <CopyButton text={bedrock.host} label={t.copy} copiedLabel={t.copied} />
+          </div>
         )}
         {islandCommand && <p className="muted small">{format(t.islandHint, { command: islandCommand })}</p>}
         {kind === "modpack" && server.modpack && (
@@ -348,7 +341,73 @@ export default async function ServerPage({ params, searchParams }: Props) {
             })}
           </p>
         )}
+        <div className="meta">
+          {server.edition === "JAVA" && can("owner") && !hasOwnDomain(server) && (
+            <Link className="chip chip-go" href={`/dashboard/servers/${server.id}/address`}>
+              <Globe size={15} aria-hidden /> {format(all.paidAddons.address.promoTitle, { price: formatPrice(ADDON_SPECS.domain.price[currency], currency, locale) })} <ChevronRight size={15} aria-hidden />
+            </Link>
+          )}
+          {isMinecraft(server.edition) && live !== "awaitingPayment" && (
+            <Link
+              className="chip chip-go"
+              href={`/narzedzia/status-serwera?${new URLSearchParams({ adres: port ? `${host}:${port}` : host, edycja: server.edition === "JAVA" ? "java" : "bedrock" })}`}
+            >
+              <Activity size={15} aria-hidden /> {t.checkFromOutside} <ChevronRight size={15} aria-hidden />
+            </Link>
+          )}
+          {can("owner") && takesBedrockPlayers(server) && !server.xbox && (
+            <Link className="chip chip-go" href={`/dashboard/servers/${server.id}/xbox`}>
+              <Joystick size={15} aria-hidden /> {all.quick.consoles} <ChevronRight size={15} aria-hidden />
+            </Link>
+          )}
+        </div>
       </div>
+
+      {quick && (
+        <section className="card stack">
+          <div className="row">
+            <h2 className="quick-title">
+              {all.quick.title} <span>{all.quick.hint}</span>
+            </h2>
+            <span className="row-actions">
+              {reset}
+              <Link className="button secondary small quick-all" href={`/dashboard/servers/${server.id}/settings`}>
+                {all.quick.all}
+              </Link>
+            </span>
+          </div>
+          <QuickSettings
+            id={server.id}
+            running={live === "online" || live === "starting" || live === "restarting" || live === "unknown"}
+            java={server.edition === "JAVA"}
+            gameMode={server.gameMode as GameMode}
+            forceGamemode={server.forceGamemode}
+            difficulty={server.difficulty as Difficulty}
+            hardcore={server.hardcore}
+            pvp={server.pvp}
+            maxPlayers={{ value: maxPlayersFor(server, plan) || serverPlayerLimit(server, plan), max: serverPlayerLimit(server, plan) }}
+            nonPremium={
+              canRunNonPremium(server)
+                ? { on: !server.onlineMode, warnOn: `${loginHint} ${all.settings.nonPremiumHint}`, warnOff: all.settings.nonPremiumHint }
+                : null
+            }
+            whitelist={server.whitelist ? server.whitelistPlayers.length : null}
+            motd={motdVisible(server.motd)}
+            disk={
+              diskUsed === undefined
+                ? null
+                : { text: formatDiskUse(diskUsed, diskLimit, locale), percent: (diskUsed / diskLimit) * 100, open: can("files") }
+            }
+            t={{
+              modes: all.settings.modes,
+              difficulties: all.settings.difficulties,
+              errors: all.settings.errors,
+              quick: all.quick,
+              hardcore: all.settings.hardcore,
+            }}
+          />
+        </section>
+      )}
 
       <div className="card row">
         <span>
@@ -403,8 +462,8 @@ export default async function ServerPage({ params, searchParams }: Props) {
         />
       )}
 
-      <div className="card stack">
-        <div className="row">
+      {!quick && (
+        <div className="card row">
           <span>
             <strong>{all.settings.title}</strong> <span className="muted">· {settingsSummary}</span>
             {diskVars && (
@@ -420,16 +479,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
             )}
           </span>
           <span className="row-actions">
-            {resetVersions && (
-              <ResetServer
-                key={server.updatedAt.getTime()} // a fresh, closed window after a reset
-                id={server.id}
-                current={{ kind: server.kind, version: server.version }}
-                versions={resetVersions}
-                backup={planById(server.plan).backupsKept > 0}
-                t={all.serverReset}
-              />
-            )}
+            {reset}
             {can("settings") && (
               <Link className="button secondary" href={`/dashboard/servers/${server.id}/settings`}>
                 {all.settings.edit}
@@ -437,7 +487,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
             )}
           </span>
         </div>
-      </div>
+      )}
 
       {classic && <ClassicOverview server={server} live={live} can={can} locale={locale} />}
 

@@ -4,6 +4,7 @@ import { getMessages } from "@/i18n/server";
 import { allows, getServerAccess } from "@/lib/access";
 import { getLiveDetailsOnce } from "@/lib/servers";
 import { PACK_MAX_BYTES, isUploadedPack } from "@/lib/resourcePack";
+import PanelTitle from "../PanelTitle";
 import PackForm from "./PackForm";
 import { panelTitle } from "@/lib/panelTitle";
 
@@ -24,7 +25,7 @@ export default async function ResourcePackPage({ params }: { params: Promise<{ i
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="resourcepack">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
       <PackForm
         serverId={server.id}

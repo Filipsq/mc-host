@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { TOAST_EVENT, type Toast } from "./toast";
 
 /** How long after a form is sent an error or "saved" message still counts as its answer. */
 const ANSWER_WINDOW = 20_000;
@@ -18,7 +19,7 @@ const FIELD = "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):n
  * - buttons and links with a title get a quick, neat tooltip instead of the browser's slow grey one.
  */
 export default function UiFeel() {
-  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [toast, setToast] = useState<(Toast & { id: number }) | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
@@ -77,6 +78,11 @@ export default function UiFeel() {
       field.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
     };
 
+    const pop = ({ text, bad }: Toast) => {
+      clearTimeout(toastTimer.current);
+      setToast({ id: Date.now(), text, bad });
+      toastTimer.current = setTimeout(() => setToast(null), bad ? 6200 : 3200); // as long as it shows (globals.css)
+    };
     const onSaved = (el: HTMLElement) => {
       if (!fresh(el) && !(lastSubmit && Date.now() - lastSubmit.at < ANSWER_WINDOW)) return;
       const text = (el.textContent ?? "").trim();
@@ -85,11 +91,11 @@ export default function UiFeel() {
       const first = text.match(/^.+?[.!](\s|$)/)?.[0].trim() ?? text;
       const short = first.length > 60 ? first.slice(0, 57).trimEnd() + "…" : first;
       if (first === text && text.length <= 60) el.classList.add("ui-toasted");
-      clearTimeout(toastTimer.current);
-      setToast({ id: Date.now(), text: short });
-      toastTimer.current = setTimeout(() => setToast(null), 3200);
+      pop({ text: short });
       lastSubmit = null; // one toast per send
     };
+    // Saved without a form: the page asks for the toast itself (toast.ts).
+    const onToast = (e: Event) => pop((e as CustomEvent<Toast>).detail);
 
     const look = (node: Node) => {
       if (!(node instanceof HTMLElement)) return;
@@ -147,7 +153,7 @@ export default function UiFeel() {
       return el.dataset.tip;
     };
     const target = (e: Event) =>
-      (e.target as Element | null)?.closest?.<HTMLElement>("button[title], a[title], summary[title], [role=button][title], button[data-tip], a[data-tip], summary[data-tip], [role=button][data-tip]") ?? null;
+      (e.target as Element | null)?.closest?.<HTMLElement>("button[title], a[title], label[title], summary[title], [role=button][title], button[data-tip], a[data-tip], label[data-tip], summary[data-tip], [role=button][data-tip]") ?? null;
     const onOver = (e: PointerEvent) => {
       if (!hover.matches || e.pointerType !== "mouse") return;
       const el = target(e);
@@ -167,6 +173,7 @@ export default function UiFeel() {
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && hide();
 
+    window.addEventListener(TOAST_EVENT, onToast);
     document.addEventListener("submit", onSubmit, true);
     document.addEventListener("input", onInput, true);
     document.addEventListener("invalid", onInvalid, true);
@@ -180,6 +187,7 @@ export default function UiFeel() {
       observer.disconnect();
       tip.remove();
       clearTimeout(tipTimer);
+      window.removeEventListener(TOAST_EVENT, onToast);
       document.removeEventListener("submit", onSubmit, true);
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("invalid", onInvalid, true);
@@ -195,8 +203,8 @@ export default function UiFeel() {
   return (
     <div className="ui-toast-area" aria-live="polite">
       {toast && (
-        <div key={toast.id} className="ui-toast" role="status">
-          <span className="ui-toast-check" aria-hidden><Check size={16} strokeWidth={3} /></span>
+        <div key={toast.id} className={toast.bad ? "ui-toast bad" : "ui-toast"} role={toast.bad ? "alert" : "status"}>
+          <span className="ui-toast-check" aria-hidden>{toast.bad ? <X size={16} strokeWidth={3} /> : <Check size={16} strokeWidth={3} />}</span>
           {toast.text}
         </div>
       )}

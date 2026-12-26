@@ -5,6 +5,7 @@ import { getSession } from "@/lib/session";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format, type Messages } from "@/i18n/messages";
 import { allows, getServerAccess } from "@/lib/access";
+import PanelTitle from "../PanelTitle";
 import UndoNotice from "../undo/UndoNotice";
 import { ADDON_CATEGORIES, addonBuilds, addonCategory, addonLoaders, autoBuild, getPluginInfos, searchAddonMisses, searchAddons, versionSpan, type AddonBuild, type MissHit } from "@/lib/modrinth";
 import { curseforgeEnabled, getCurseforgeModInfos, searchCurseforgeMods } from "@/lib/curseforge";
@@ -67,7 +68,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   if (!type) {
     return (
       <div className="wide-form stack">
-        <h2>{t.title}</h2>
+        <PanelTitle page="plugins">{t.title}</PanelTitle>
         <p className="notice">{{ BEDROCK: t.notBedrock, TERRARIA: t.notTerraria, VALHEIM: t.notOtherGame, HYTALE: t.notOtherGame, JAVA: t.notModpack }[server.edition]}</p>
       </div>
     );
@@ -78,7 +79,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
     const titles = await getWorkshopTitles(server.plugins);
     return (
       <div className="stack">
-        <h2>{tw.title}</h2>
+        <PanelTitle page="plugins">{tw.title}</PanelTitle>
         <p className="muted">{tw.intro}</p>
         <ApplyPlugins id={server.id} pending={server.pluginsPending} t={tw} />
         <section className="stack">
@@ -229,7 +230,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="plugins">{t.title}</PanelTitle>
       <UndoNotice server={server} all={all} locale={locale} owner={allows(access, "owner")} />
       {type === "mod" && (
         <p className="notice">

@@ -11,6 +11,7 @@ import { PLUGINS_MAX, isPickedMod, supportsPlugins } from "@/lib/plugins";
 import { onHost } from "@/lib/servers";
 import { kindLabel, typeOfKind, usesMods } from "@/lib/serverType";
 import { allLoaderVersions, latestVersionNumber } from "@/lib/addonVersions";
+import PanelTitle from "../PanelTitle";
 import TypeForm from "./TypeForm";
 import UploadPack from "./UploadPack";
 import { panelTitle } from "@/lib/panelTitle";
@@ -41,7 +42,7 @@ export default async function ServerTypePage({ params, searchParams }: Props) {
     <div className="wide-form stack">
       <Link className="back" href={`/dashboard/servers/${server.id}/settings`}>← {t.settings.title}</Link>
       <header className="stack-tight">
-        <h2>{t.serverType.pageTitle}</h2>
+        <PanelTitle page="type">{t.serverType.pageTitle}</PanelTitle>
         <p className="muted">
           {t.serverType.title}: <strong>{kindLabel(server, t, latest)}</strong>
         </p>

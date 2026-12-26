@@ -21,3 +21,7 @@ export function formatMb(mb: number, locale: string) {
     maximumFractionDigits: gb ? 1 : 0,
   }).format(gb ? mb / 1024 : mb);
 }
+
+/** "0.9 / 20 GB": how much of its disk a server takes, short enough for a tile. */
+export const formatDiskUse = (usedMb: number, limitMb: number, locale: string) =>
+  `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(usedMb / 1024)} / ${formatMb(limitMb, locale)}`;

@@ -5,6 +5,7 @@ import { getServerFor } from "@/lib/access";
 import { plans } from "@/lib/plans";
 import { kindLabel } from "@/lib/serverType";
 import { MINIGAMES_FROM, minigamesBack } from "@/lib/minigamesSwitch";
+import PanelTitle from "../PanelTitle";
 import SwitchButton from "./SwitchButton";
 import { panelTitle } from "@/lib/panelTitle";
 
@@ -28,7 +29,7 @@ export default async function MinigamesPage({ params, searchParams }: Props) {
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="minigames">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
       {message && <p className={done === "on" || done === "off" ? "notice" : "error"}>{message}</p>}
       <section className="card stack">

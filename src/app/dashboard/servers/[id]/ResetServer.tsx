@@ -15,15 +15,17 @@ type Props = {
   versions: Record<ResetKind, string[]>;
   /** Whether the plan makes a backup before the reset. */
   backup: boolean;
+  /** A small button, for a card's title row. */
+  small?: boolean;
   t: Messages["serverReset"];
 };
 
 /**
- * "Resetuj serwer" beside "Zmień ustawienia": a window to pick Paper or a mod
+ * "Resetuj serwer" on the overview, beside the settings: a window to pick Paper or a mod
  * loader and a version, then a second step that says what goes and asks the
  * owner to tick that they understand before the red button works.
  */
-export default function ResetServer({ id, current, versions, backup, t }: Props) {
+export default function ResetServer({ id, current, versions, backup, small, t }: Props) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"pick" | "confirm">("pick");
   const startKind = (RESET_KINDS as readonly string[]).includes(current.kind) ? (current.kind as ResetKind) : "vanilla";
@@ -53,7 +55,7 @@ export default function ResetServer({ id, current, versions, backup, t }: Props)
 
   return (
     <>
-      <button type="button" className="secondary" onClick={() => setOpen(true)}>
+      <button type="button" className={small ? "secondary small" : "secondary"} onClick={() => setOpen(true)}>
         {t.button}
       </button>
       <NoticeDialog

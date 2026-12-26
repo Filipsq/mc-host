@@ -12,6 +12,7 @@ import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
 import { HardDrive, Trash2 } from "lucide-react";
 import { canChangeFiles, EDIT_MAX_BYTES, type FileError } from "@/lib/files";
 import { supportsPlugins } from "@/lib/plugins";
+import PanelTitle from "../PanelTitle";
 import FileBrowser, { type FileRow } from "./FileBrowser";
 import { panelTitle } from "@/lib/panelTitle";
 
@@ -42,7 +43,7 @@ export default async function FilesPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="files">{t.title}</PanelTitle>
       {server.status === "AWAITING_PAYMENT" ? (
         <p className="notice">{t.notYet}</p>
       ) : query ? (

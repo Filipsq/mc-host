@@ -4,62 +4,10 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSheetDrag } from "@/components/useSheetDrag";
-import {
-  ArrowLeft,
-  Blocks,
-  ArrowUpCircle,
-  Archive,
-  ChevronDown,
-  ChevronsUpDown,
-  CreditCard,
-  FolderOpen,
-  Gamepad2,
-  Gift,
-  Joystick,
-  Globe,
-  History,
-  LayoutDashboard,
-  Link2,
-  Menu,
-  LayoutGrid,
-  Package,
-  X,
-  PackagePlus,
-  Palette,
-  Puzzle,
-  SlidersHorizontal,
-  Sparkles,
-  Terminal,
-  Trophy,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronsUpDown, LayoutGrid, Menu, X } from "lucide-react";
+import { ICONS, toneOf, type NavKey } from "./navIcons";
 
-export const ICONS = {
-  overview: LayoutDashboard,
-  assistant: Sparkles,
-  console: Terminal,
-  files: FolderOpen,
-  settings: SlidersHorizontal,
-  backups: Archive,
-  worlds: Globe,
-  plugins: Puzzle,
-  bedrockAddons: Puzzle,
-  mods: Blocks,
-  modpack: Package,
-  minigames: Gamepad2,
-  resourcepack: Palette,
-  xbox: Joystick,
-  links: Link2,
-  billing: CreditCard,
-  upgrade: ArrowUpCircle,
-  addons: PackagePlus,
-  access: Users,
-  creator: Gift,
-  summary: Trophy,
-  history: History,
-};
-
-export type NavItem = { key: keyof typeof ICONS; label: string; path: string; also?: string[] };
+export type NavItem = { key: NavKey; label: string; path: string; also?: string[] };
 export type NavGroup = { title?: string; items: NavItem[] };
 
 type Props = {
@@ -72,6 +20,9 @@ type Props = {
   search?: ReactNode;
   t: { menu: string; servers: string; switchServer: string; more: string; close: string };
 };
+
+// Where a long word may break on a phone's narrow tile: browsers there don't know Polish syllables.
+const breakable = (label: string) => label.replace("Podsumowanie", "Podsumo\u00ADwanie");
 
 /** The server panel's menu: down the left on a computer, folded under a button on a phone. */
 export default function ServerNav({ id, name, groups, others, search, t }: Props) {
@@ -161,7 +112,7 @@ export default function ServerNav({ id, name, groups, others, search, t }: Props
         {search && <div className="server-nav-search">{search}</div>}
         </div>
         {groups.map((group, i) => (
-          <div key={i} className="server-nav-group">
+          <div key={i} className="server-nav-group" data-tone={toneOf(group.items[0].key)}>
             {group.title && <p className="server-nav-title">{group.title}</p>}
             {group.items.map((item) => {
               const Icon = ICONS[item.key];
@@ -170,7 +121,7 @@ export default function ServerNav({ id, name, groups, others, search, t }: Props
               const style = { "--i": all.indexOf(item) } as CSSProperties;
               return (
                 <Link key={item.key} href={base + item.path} onClick={go(item)} className={active ? "active" : undefined} aria-current={active ? "page" : undefined} style={style}>
-                  <Icon size={18} aria-hidden /> <span>{item.label}</span>
+                  <Icon size={18} aria-hidden /> <span>{breakable(item.label)}</span>
                 </Link>
               );
             })}

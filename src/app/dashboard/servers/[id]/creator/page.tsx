@@ -4,6 +4,7 @@ import { getOwnedServer } from "@/lib/servers";
 import { getMessages } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { CREATOR_DISCOUNT, CREATOR_GOAL, FREE_STARTER_DAYS } from "@/lib/creator";
+import PanelTitle from "../PanelTitle";
 import ReferralProgram, { type ProgramSearch } from "../../../invite/ReferralProgram";
 import { panelTitle } from "@/lib/panelTitle";
 
@@ -21,7 +22,7 @@ export default async function CreatorPage({ params, searchParams }: { params: Pr
   return (
     <div className="stack">
       <header>
-        <h2>{all.creator.title}</h2>
+        <PanelTitle page="creator">{all.creator.title}</PanelTitle>
         <p className="muted">{format(all.creator.subtitle, { percent: CREATOR_DISCOUNT, goal: CREATOR_GOAL, days: FREE_STARTER_DAYS })}</p>
       </header>
       <ReferralProgram userId={session.user.id} search={search} back={`/dashboard/servers/${server.id}/creator`} />

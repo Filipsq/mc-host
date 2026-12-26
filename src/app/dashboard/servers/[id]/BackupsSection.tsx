@@ -7,6 +7,7 @@ import { getServerState, listBackups, type Backup } from "@/lib/agent";
 import { backupsFor, diskGbFor } from "@/lib/addons";
 import { BACKUP_BUDGET, nextBackupBytes, survivesNewBackup } from "@/lib/backupRules";
 import { diskLimitMb, formatMb } from "@/lib/disk";
+import PanelTitle from "./PanelTitle";
 import Backups, { type BackupRow } from "./Backups";
 
 /** A server's backups: the Kopie zapasowe page, and the bottom of the classic overview. */
@@ -22,7 +23,7 @@ export default async function BackupsSection({ server }: { server: Pick<Server, 
   const t = all.server;
   return (
     <section className="stack">
-      <h2>{t.backups.title}</h2>
+      <PanelTitle page="backups">{t.backups.title}</PanelTitle>
       <div className="card stack">
         {keep === 0 ? (
           <div className="row">

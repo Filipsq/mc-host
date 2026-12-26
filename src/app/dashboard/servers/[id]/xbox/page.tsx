@@ -10,6 +10,7 @@ import { XBOX_ADDON_PRICE, XBOX_DAYS, XBOX_PRICE, takesBedrockPlayers, xboxAllow
 import { canBuyAddons } from "@/lib/addons";
 import { formatPrice } from "@/lib/plans";
 import { getPreferences } from "@/i18n/server";
+import PanelTitle from "../PanelTitle";
 import BuyXbox from "./BuyXbox";
 import AutoRefresh from "@/components/AutoRefresh";
 import CopyButton from "@/components/CopyButton";
@@ -40,7 +41,7 @@ export default async function XboxPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="xbox">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
 
       {free ? (

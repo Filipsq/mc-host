@@ -4,6 +4,7 @@ import { AgentError, openFile, writeFile, writeFilePart } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { fileError, canChangeFiles, EDIT_SAVE_MAX_BYTES } from "@/lib/files";
 import { changedSince, fileVersion } from "@/lib/fileVersion";
+import { forgetServerIcon } from "@/lib/serverIcon";
 import { fromSnbt, NbtError, packNbt, type NbtPacking } from "@/lib/nbt";
 
 // Downloads and uploads for the file manager, streamed between the browser
@@ -73,6 +74,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     } else {
       await writeFile(found.server.id, found.path, req.body, Number.isFinite(length) ? length : undefined);
     }
+    forgetServerIcon(found.server.id); // the file may be the server's icon
     // One line per folder per 10 minutes, so uploading 100 files isn't 100 lines.
     const folder = found.path.includes("/") ? found.path.slice(0, found.path.lastIndexOf("/")) : ".";
     await logServerEvent(found.server, "fileEdit", found.path, { ref: `${folder}@${Math.floor(Date.now() / 600_000)}` });
