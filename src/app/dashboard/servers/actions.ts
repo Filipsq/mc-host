@@ -553,7 +553,7 @@ export async function upgradeAction(id: string, _: CheckoutState, form: FormData
       locale,
       productName: format(t.upgrade.productName, { from: t.plans[server.plan], to: t.plans[parsed.data.plan], server: server.name }),
       startConsent: true,
-      upgrade: { from: server.plan, amount },
+      upgrade: { from: server.plan, amount, until: server.paidUntil! },
       adminTest,
       // The add-ons stay; only the plan's difference is paid.
       addons: serverAddons(server),
@@ -593,7 +593,7 @@ export async function buyAddonsAction(id: string, _: CheckoutState, form: FormDa
       productName: format(t.paidAddons.productName, { list: added.map((a) => t.paidAddons.names[a]).join(", "), server: server.name }),
       startConsent: true,
       addons: [...have, ...added],
-      addonsOnly: { amount },
+      addonsOnly: { amount, until: server.paidUntil! },
       adminTest,
       method: payMethod(form),
     });

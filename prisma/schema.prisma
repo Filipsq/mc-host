@@ -593,6 +593,8 @@ model Payment {
   addons                String[]      @default([])
   // Only add-ons bought for the time left of the period (addonCost in addons.ts): days is 0.
   addonsOnly            Boolean       @default(false)
+  // For upgrades and add-ons: the end of the paid period (Server.paidUntil) the price was counted for.
+  baseUntil             DateTime?
   // Days of console joining bought for a free server (src/lib/xbox.ts): nothing else changes, and days is 0.
   xboxDays              Int           @default(0)
   // Days of an own domain bought for a free server (DOMAIN_DAYS in src/lib/addons.ts): nothing else changes, and days is 0.
