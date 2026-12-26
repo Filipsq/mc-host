@@ -239,6 +239,7 @@ model SupportMessage {
   // the open chats drop it on their next poll.
   deletedAt DateTime?
   image     SupportImage?
+  file      SupportFile?
   // A server console the user sent from the console page ("Skopiuj i wyślij
   // do admina"): the log text and which server it came from.
   log       String?
@@ -256,6 +257,17 @@ model SupportImage {
   message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   // image/png, image/jpeg, image/webp or image/gif, checked from the file's first bytes.
   type      String
+  size      Int
+  data      Bytes
+}
+
+// Any other file sent with a chat message (a log, a plugin, a config), up to
+// 15 MB. Only ever served as a download, never shown by the browser.
+model SupportFile {
+  id        String         @id @default(cuid())
+  messageId String         @unique
+  message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  name      String
   size      Int
   data      Bytes
 }

@@ -89,19 +89,19 @@ export async function askBot(userId: string, messageId: string) {
   if (!(await botActive())) return;
   const message = await db.supportMessage.findUnique({
     where: { id: messageId },
-    select: { body: true, log: true, image: { select: { id: true } }, chat: { select: { user: { select: { locale: true, email: true } } } } },
+    select: { body: true, log: true, image: { select: { id: true } }, file: { select: { name: true } }, chat: { select: { user: { select: { locale: true, email: true } } } } },
   });
   if (!message) return;
   const now = Date.now();
   await db.supportChat.update({ where: { userId }, data: { botWaitingSince: new Date(now) } });
-  const question = message.body || (message.image ? "[zdjęcie]" : message.log ? "[konsola serwera]" : "");
+  const question = message.body || (message.image ? "[zdjęcie]" : message.file ? `[plik: ${message.file.name}]` : message.log ? "[konsola serwera]" : "");
   await db.supportBotCase.create({ data: { userId, question, askedAt: new Date(now) } }).catch(() => {});
   // The bot doesn't need the customer's email address, so it doesn't get it.
   // Reading live server state can be slow on a busy machine; the bot gets what's there after CONTEXT_WAIT_MS.
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CONTEXT_WAIT_MS));
   const full = ((await Promise.race([chatContextText(userId).catch(() => null), timeout])) ?? "").split(message.chat.user.email).join("(adres ukryty)");
   const context = lastBytes(full, CONTEXT_MAX_BYTES);
-  const q: BotQuestion = { language: message.chat.user.locale, customerMessage: message.body || "", sentPicture: !!message.image, sentConsole: !!message.log, context };
+  const q: BotQuestion = { language: message.chat.user.locale, customerMessage: message.body || "", sentPicture: !!message.image, sentFile: message.file?.name, sentConsole: !!message.log, context };
   // Only the bot built into the site: it answers right away.
   if (!openBotConfigured()) return answerBuiltin(userId, new Date(now), q, "failed");
   const body = JSON.stringify({
@@ -115,6 +115,8 @@ export async function askBot(userId: string, messageId: string) {
       language: message.chat.user.locale,
       customerMessage: message.body || "",
       sentPicture: !!message.image,
+      // Only its name: the bot can't open it.
+      sentFile: message.file?.name ?? null,
       sentConsole: !!message.log,
       context,
       reply: {
@@ -252,9 +254,9 @@ async function handOver(userId: string, text: string | null, why: "failed" | "ti
   const question = await db.supportMessage.findFirst({
     where: { chatId: userId, fromStaff: false, deletedAt: null },
     orderBy: { createdAt: "desc" },
-    select: { body: true, image: { select: { id: true } } },
+    select: { body: true, image: { select: { id: true } }, file: { select: { name: true } } },
   });
-  await notify(userId, "user", question?.body ?? "", !!question?.image, why);
+  await notify(userId, "user", question?.body ?? "", { picture: !!question?.image, file: question?.file?.name }, why);
 }
 
 /** The user asked for a person instead of the bot. */
@@ -360,5 +362,5 @@ async function notifyUserIfAway(userId: string, body: string) {
   const chat = await db.supportChat.findUnique({ where: { userId }, select: { userReadAt: true, userUnread: true } });
   if (!chat || chat.userUnread !== 1) return;
   if (chat.userReadAt && Date.now() - chat.userReadAt.getTime() < 60_000) return;
-  await notify(userId, "staff", body, false);
+  await notify(userId, "staff", body, {});
 }

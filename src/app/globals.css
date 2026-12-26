@@ -1480,9 +1480,16 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
 .chat-delete:hover, .chat-delete:focus-visible { opacity: 1; color: #ff6b6b; background: transparent; }
 .chat-attach { padding: 0 13px; }
 .chat-attachment { display: flex; align-items: center; gap: 10px; padding: 10px 14px 0; border-top: 1px solid var(--border); background: var(--bg-alt); }
+.chat-attachment > svg { flex: none; color: var(--accent-strong); }
 .chat-attachment img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
 .chat-attachment span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-attachment .chat-attachment-size { flex: none; font-variant-numeric: tabular-nums; }
 .chat-attachment-remove { padding: 6px; height: auto; }
+.chat-file { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--fg); text-decoration: none; white-space: normal; }
+.chat-file svg { flex: none; color: var(--accent-strong); }
+.chat-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.chat-file:hover strong { text-decoration: underline; }
+.chat-file + p { margin-top: 6px; }
 .chat-attachment + .chat-form { border-top: none; }
 /* The support bot (OpenBot): its messages, "writing" note and the ask-a-person bar. */
 .chat-msg.bot .chat-bubble { border-style: dashed; }

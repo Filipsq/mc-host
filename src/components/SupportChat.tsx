@@ -4,11 +4,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { ImagePlus, MessageCircle, Send, Trash2, UserRound, X } from "lucide-react";
+import { Download, FileText, MessageCircle, Paperclip, Send, Trash2, UserRound, X } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { askForPersonAction, deleteSupportMessage, sendSupportMessage } from "@/app/dashboard/support/actions";
 import CopyButton from "./CopyButton";
-import type { ChatMessage, ChatRate, ChatState, SendError } from "@/lib/support";
+import { fileSize } from "@/lib/fileSize";
+import type { ChatMessage, ChatRate, ChatState, SendError, SendResult } from "@/lib/support";
 
 type Props = {
   t: Messages["support"];
@@ -34,6 +35,10 @@ const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const SHRINK_BYTES = 1.5 * 1024 * 1024;
 const SHRINK_PX = 2048;
 
+/** iPhone photos, which most other browsers can't show, so they're turned into a JPEG. */
+const HEIC = /\.(heic|heif)$/i;
+const isHeic = (file: File) => /^image\/hei[cf]/.test(file.type) || HEIC.test(file.name);
+
 /**
  * Phone photos are often several megabytes: send them as a JPEG at most
  * SHRINK_PX across instead. Screenshots and GIFs (which may move) stay as they are.
@@ -43,16 +48,33 @@ async function shrink(file: File): Promise<File> {
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, SHRINK_PX / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size <= SHRINK_BYTES) return file;
+    if (scale === 1 && file.size <= SHRINK_BYTES && !isHeic(file)) return file;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
-    return blob && blob.size < file.size ? new File([blob], "image.jpg", { type: "image/jpeg" }) : file;
+    return blob && (blob.size < file.size || isHeic(file)) ? new File([blob], "image.jpg", { type: "image/jpeg" }) : file;
   } catch {
     return file;
   }
+}
+
+type FileResult = SendResult | { ok: false; error: "signedOut" };
+
+/** Sends a file with how far it got (0-100) along the way, which fetch can't tell. */
+function uploadFile(form: FormData, signal: AbortSignal, onProgress: (percent: number) => void) {
+  return new Promise<FileResult>((resolve, reject) => {
+    const req = new XMLHttpRequest();
+    req.open("POST", "/api/support/file");
+    req.responseType = "json";
+    req.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.floor((e.loaded / e.total) * 100));
+    req.onload = () => (req.response ? resolve(req.response as FileResult) : reject(new Error(`upload: ${req.status}`)));
+    req.onerror = () => reject(new Error("upload failed"));
+    req.onabort = () => reject(new DOMException("cancelled", "AbortError"));
+    signal.addEventListener("abort", () => req.abort());
+    req.send(form);
+  });
 }
 
 function merge(list: ChatMessage[], more: ChatMessage[]) {
@@ -70,7 +92,10 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
   const [text, setText] = useState(draft ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [picture, setPicture] = useState<{ file: File; url: string } | null>(null);
+  // A picture (with a preview url) or any other file, waiting to be sent.
+  const [attached, setAttached] = useState<{ file: File; url?: string } | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const upload = useRef<AbortController | null>(null);
   // A chat picture opened large over the page (Fiq asked 2026-11-18: not in a new tab).
   const [zoomed, setZoomed] = useState<string | null>(null);
   useEffect(() => {
@@ -151,49 +176,59 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
   }, [messages, seenAt]);
 
   useEffect(() => () => {
-    if (picture) URL.revokeObjectURL(picture.url);
-  }, [picture]);
+    if (attached?.url) URL.revokeObjectURL(attached.url);
+  }, [attached]);
 
   function errorText(e: SendError) {
-    const n = { tooMany: rate.count, imageTooMany: rate.images, imageTooBig: rate.imageMb }[e as string] ?? maxLength;
-    return format(t.errors[e], { n, minutes: rate.minutes });
+    const n = { tooMany: rate.count, imageTooMany: rate.images, imageTooBig: rate.imageMb, fileTooMany: rate.files, fileTooBig: rate.fileMb, fileTotal: rate.fileTotalMb }[e as string] ?? maxLength;
+    return format(t.errors[e], { n, minutes: rate.minutes, days: rate.fileDays });
   }
 
   function attach(file: File | undefined | null) {
-    if (!file) return;
+    if (!file || sending) return;
     setError(null);
-    if (!IMAGE_TYPES.includes(file.type)) return setError(errorText("imageType"));
-    setPicture({ file, url: URL.createObjectURL(file) });
+    const picture = IMAGE_TYPES.includes(file.type);
+    // Pictures are shrunk before sending, so a big one may still fit.
+    if (!picture && !isHeic(file) && file.size > rate.fileMb * 1024 * 1024) return setError(errorText("fileTooBig"));
+    if (file.size === 0) return setError(errorText("fileEmpty"));
+    setAttached({ file, ...(picture ? { url: URL.createObjectURL(file) } : {}) });
     input.current?.focus();
   }
 
-  async function sendPicture(file: File, body: string) {
-    const ready = await shrink(file);
-    if (ready.size > rate.imageMb * 1024 * 1024) return { ok: false as const, error: "imageTooBig" as const };
+  async function sendAttached(file: File, body: string): Promise<FileResult> {
+    const ready = IMAGE_TYPES.includes(file.type) || isHeic(file) ? await shrink(file) : file;
+    // What doesn't fit as a picture in the chat (a long GIF, say) goes as a file.
+    const picture = IMAGE_TYPES.includes(ready.type) && ready.size <= rate.imageMb * 1024 * 1024;
+    if (ready.size > rate.fileMb * 1024 * 1024) return { ok: false, error: "fileTooBig" };
     const form = new FormData();
-    form.set("image", ready);
     form.set("text", body);
     if (chat) form.set("chat", chat);
+    form.set(picture ? "image" : "file", ready);
+    if (!picture) {
+      upload.current = new AbortController();
+      setProgress(0);
+      return uploadFile(form, upload.current.signal, setProgress);
+    }
     const res = await fetch("/api/support/image", { method: "POST", body: form });
-    if (res.status === 401) return { ok: false as const, error: "signedOut" as const };
-    return (await res.json()) as Awaited<ReturnType<typeof sendSupportMessage>>;
+    if (res.status === 401) return { ok: false, error: "signedOut" };
+    return (await res.json()) as FileResult;
   }
 
   async function send() {
     if (sending) return;
     const body = text.trim();
-    if (!body && !picture) return;
+    if (!body && !attached) return;
     setSending(true);
     setError(null);
     try {
-      const result = picture ? await sendPicture(picture.file, body) : await sendSupportMessage(body, chat);
+      const result = attached ? await sendAttached(attached.file, body) : await sendSupportMessage(body, chat);
       if (result.ok) {
         stick.current = true;
         setMessages((list) => merge(list, [result.message]));
         // The bot starts on it right away; the next poll confirms.
         if (!staff && bot?.on) setBot({ on: true, waiting: true });
         setText("");
-        setPicture(null);
+        setAttached(null);
       } else if (result.error === "signedOut") {
         // Kept for after signing in again, so the message isn't typed twice.
         sessionStorage.setItem(UNSENT_KEY, body);
@@ -201,10 +236,13 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
       } else {
         setError(errorText(result.error));
       }
-    } catch {
-      setError(t.errors.failed);
+    } catch (err) {
+      // The sender cancelled the upload: nothing went wrong.
+      if (!(err instanceof DOMException && err.name === "AbortError")) setError(t.errors.failed);
     } finally {
       setSending(false);
+      setProgress(null);
+      upload.current = null;
       input.current?.focus();
     }
   }
@@ -313,6 +351,16 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
                           />
                         </a>
                       )}
+                      {m.file && (
+                        <a className="chat-file" href={m.file.url} download={m.file.name} aria-label={format(t.downloadFile, { name: m.file.name })}>
+                          <FileText size={22} aria-hidden />
+                          <span className="chat-file-text">
+                            <strong>{m.file.name}</strong>
+                            <span className="muted small">{m.file.size}</span>
+                          </span>
+                          <Download size={18} aria-hidden />
+                        </a>
+                      )}
                       {m.body && <p>{m.body}</p>}
                       {m.log && (
                         <details className="chat-console">
@@ -353,12 +401,28 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
           </ol>
         )}
       </div>
-      {picture && (
+      {attached && (
         <div className="chat-attachment">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview */}
-          <img src={picture.url} alt={t.photo} />
-          <span className="muted small break">{picture.file.name}</span>
-          <button type="button" className="secondary chat-attachment-remove" onClick={() => setPicture(null)} aria-label={t.removeAttachment} title={t.removeAttachment}>
+          {attached.url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a local preview
+            <img src={attached.url} alt={t.photo} />
+          ) : (
+            <FileText size={24} aria-hidden />
+          )}
+          <span className="muted small">{attached.file.name}</span>
+          <span className="muted small chat-attachment-size" role="status">
+            {progress !== null ? `${progress}%` : fileSize(attached.file.size, document.documentElement.lang)}
+          </span>
+          <button
+            type="button"
+            className="secondary chat-attachment-remove"
+            onClick={() => {
+              upload.current?.abort();
+              setAttached(null);
+            }}
+            aria-label={t.removeAttachment}
+            title={t.removeAttachment}
+          >
             <X size={16} aria-hidden />
           </button>
         </div>
@@ -382,15 +446,14 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
         <input
           ref={fileInput}
           type="file"
-          accept={IMAGE_TYPES.join(",")}
           hidden
           onChange={(e) => {
             attach(e.target.files?.[0]);
             e.target.value = "";
           }}
         />
-        <button type="button" className="secondary chat-attach" onClick={() => fileInput.current?.click()} aria-label={t.attach} title={t.attach}>
-          <ImagePlus size={18} aria-hidden />
+        <button type="button" className="secondary chat-attach" onClick={() => fileInput.current?.click()} disabled={sending} aria-label={format(t.attach, { n: rate.fileMb })} title={format(t.attach, { n: rate.fileMb })}>
+          <Paperclip size={18} aria-hidden />
         </button>
         <textarea
           ref={input}
@@ -402,7 +465,7 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
           aria-label={t.placeholder}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
-            const file = [...e.clipboardData.files].find((f) => IMAGE_TYPES.includes(f.type));
+            const file = [...e.clipboardData.files].find((f) => IMAGE_TYPES.includes(f.type)) ?? e.clipboardData.files[0];
             if (!file) return;
             e.preventDefault();
             attach(file);
@@ -414,12 +477,12 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
             }
           }}
         />
-        <button type="submit" disabled={sending || (!text.trim() && !picture)} aria-label={t.send}>
+        <button type="submit" disabled={sending || (!text.trim() && !attached)} aria-label={t.send}>
           <Send size={18} aria-hidden /> <span className="hide-phone">{sending ? t.sending : t.send}</span>
         </button>
       </form>
       <div className="chat-foot">
-        {error ? <p className="error small" role="alert">{error}</p> : <p className="muted small hide-phone">{t.keys} {t.attachHint}</p>}
+        {error ? <p className="error small" role="alert">{error}</p> : <p className="muted small hide-phone">{t.keys} {format(t.attachHint, { n: rate.fileMb })}</p>}
         {text.length > maxLength - 200 && <span className="muted small">{text.length}/{maxLength}</span>}
       </div>
       {zoomed &&

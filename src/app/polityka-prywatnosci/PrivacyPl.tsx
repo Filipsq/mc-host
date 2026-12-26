@@ -72,7 +72,7 @@ export default function PrivacyPl({ site }: { site: string }) {
               <td>art. 6 ust. 1 lit. f – prawnie uzasadniony interes</td>
             </tr>
             <tr>
-              <td>Treść wiadomości e-mail, wiadomości z czatu w panelu (także wysłane zdjęcia), reklamacji i odstąpień</td>
+              <td>Treść wiadomości e-mail, wiadomości z czatu w panelu (także wysłane zdjęcia i pliki), reklamacji i odstąpień</td>
               <td>Odpowiedź na wiadomość, obsługa reklamacji i odstąpień</td>
               <td>art. 6 ust. 1 lit. b, c i f</td>
             </tr>
@@ -177,7 +177,7 @@ export default function PrivacyPl({ site }: { site: string }) {
         <li>Dane płatności – 5 lat od końca roku, w którym nastąpiła płatność (przepisy podatkowe).</li>
         <li>Logi techniczne – na bieżąco zastępowane nowszymi wpisami; usuwamy je najpóźniej z usunięciem Serwera.</li>
         <li>Korespondencja – przez czas obsługi sprawy, a potem do upływu terminu przedawnienia roszczeń.</li>
-        <li>Wiadomości z czatu w panelu, razem z wysłanymi zdjęciami – do usunięcia Konta albo usunięcia wiadomości przez administratora.</li>
+        <li>Wiadomości z czatu w panelu, razem z wysłanymi zdjęciami i plikami – do usunięcia Konta albo usunięcia wiadomości przez administratora.</li>
         <li>
           Czat graczy – wiadomości i zgłoszenia do 90 dni od wysłania, krócej, jeśli administrator usunie
           wiadomość albo Użytkownik usunie Konto. Wiadomości widzą wszyscy zalogowani Użytkownicy, ale tylko z
