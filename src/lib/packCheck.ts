@@ -8,10 +8,12 @@ export type PackProblem = "nested" | "noMcmeta" | "bedrock";
 export type PackWarning = "oldItems";
 
 /** How much of a pack's end is kept for the check: all of a small pack, the file list of a big one. */
-export const PACK_TAIL_BYTES = 8 * 1024 * 1024;
+export const PACK_TAIL_BYTES = 16 * 1024 * 1024;
 
 const MODEL_MAX_BYTES = 256 * 1024;
 const MODELS_MAX = 2000;
+// What may follow the file list: the end record, the ZIP64 one, a digital signature.
+const LIST_ENDS = [0x06054b50, 0x06064b50, 0x05054b50];
 
 type Entry = { name: string; method: number; packed: number; size: number; local: number };
 
@@ -22,11 +24,21 @@ function listEntries(tail: Buffer, from: number): Entry[] | null {
   const stop = Math.max(0, end - 0xffff);
   while (end >= stop && tail.readUInt32LE(end) !== 0x06054b50) end--;
   if (end < stop) return null;
-  const count = tail.readUInt16LE(end + 10);
-  let at = tail.readUInt32LE(end + 16) - from;
+  let at = tail.readUInt32LE(end + 16);
+  // Over 65,535 files the zip is ZIP64: the end record's 16-bit count is wrong
+  // there, and its offset may be left to the ZIP64 end record. So the entries
+  // are read one after another until the list ends, without the count.
+  if (at === 0xffffffff) {
+    const locator = end - 20;
+    if (locator < 0 || tail.readUInt32LE(locator) !== 0x07064b50) return null;
+    const end64 = Number(tail.readBigUInt64LE(locator + 8)) - from;
+    if (end64 < 0 || end64 + 56 > locator || tail.readUInt32LE(end64) !== 0x06064b50) return null;
+    at = Number(tail.readBigUInt64LE(end64 + 48));
+  }
+  at -= from;
+  if (at < 0) return null;
   const entries: Entry[] = [];
-  for (let n = 0; n < count; n++) {
-    if (at < 0 || at + 46 > tail.length || tail.readUInt32LE(at) !== 0x02014b50) return null;
+  while (at + 46 <= end && tail.readUInt32LE(at) === 0x02014b50) {
     const nameLen = tail.readUInt16LE(at + 28);
     entries.push({
       name: tail.toString("utf8", at + 46, at + 46 + nameLen),
@@ -37,7 +49,8 @@ function listEntries(tail: Buffer, from: number): Entry[] | null {
     });
     at += 46 + nameLen + tail.readUInt16LE(at + 30) + tail.readUInt16LE(at + 32);
   }
-  return entries;
+  // After the last entry comes an end record (or a signature); anything else is a damaged list.
+  return at <= end && LIST_ENDS.includes(tail.readUInt32LE(at)) ? entries : null;
 }
 
 /** An entry's text; empty when it's outside the kept bytes, too big or unreadable. */
