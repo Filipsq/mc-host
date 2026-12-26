@@ -22,7 +22,7 @@ export type ServerWithOwner = Server & { owner: Pick<User, "email" | "locale"> }
 /** How long before the end of a paid period its owner is reminded. */
 export const REMIND_BEFORE_DAYS = 3;
 /** How long the terms promise to keep a suspended server's world. */
-export const KEEP_DAYS = 14;
+export const KEEP_DAYS = 21;
 /** How long before deleting a suspended server its owner is told. */
 export const WARN_BEFORE_DELETE_DAYS = 3;
 /** After how many days with nobody playing a free server is deleted (the terms say so too). */

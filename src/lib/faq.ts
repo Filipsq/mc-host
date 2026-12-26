@@ -82,7 +82,7 @@ export function faqGroups(): FaqGroup[] {
         },
         {
           q: "Co się stanie, gdy skończy się opłacony okres?",
-          a: "Serwer zostanie zawieszony, ale świat zostanie zachowany. Wystarczy opłacić kolejny okres. Zawieszony płatny serwer jest usuwany po 14 dniach.",
+          a: "Serwer zostanie zawieszony, ale świat zostanie zachowany. Wystarczy opłacić kolejny okres. Zawieszony płatny serwer jest usuwany po 21 dniach.",
         },
         {
           q: "Czy mogę zmienić plan na większy?",

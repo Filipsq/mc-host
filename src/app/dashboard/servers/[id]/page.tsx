@@ -28,6 +28,8 @@ import { takesBedrockPlayers } from "@/lib/xbox";
 import ClassicOverview from "./ClassicOverview";
 import Stats from "./Stats";
 import StartSteps from "./StartSteps";
+import ShareButton from "@/components/ShareButton";
+import { joinHelp } from "@/lib/joinSteps";
 import CopyButton from "@/components/CopyButton";
 import TestPaymentNotice from "@/components/TestPaymentNotice";
 import UndoNotice from "./undo/UndoNotice";
@@ -74,6 +76,13 @@ export default async function ServerPage({ params, searchParams }: Props) {
   const terrariaKind = terraria && isTerrariaKind(server.kind) ? server.kind : null;
   const { host, port } = joinAddress(server);
   const bedrock = crossplayAddress(server);
+  const join = joinHelp({
+    server,
+    version: server.version === "LATEST" ? (latest ?? version) : server.version,
+    address: { host, port },
+    bedrock,
+    t: all.joinHelp,
+  });
   const kind = server.edition === "JAVA" && isServerKind(server.kind) ? server.kind : "vanilla";
   const islandCommand = ISLAND_COMMAND[kind];
   const unpaid = live === "awaitingPayment" || live === "suspended";
@@ -120,7 +129,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
   // (While starting, the panel's frame keeps refreshing.)
   // The payment page sends everyone back here, also after giving up, so thanks wait for the payment itself.
   const order = payment === "success"
-    ? await db.payment.findFirst({ where: { serverId: server.id }, orderBy: { createdAt: "desc" }, select: { status: true, paidAt: true } })
+    ? await db.payment.findFirst({ where: { serverId: server.id, chipIn: { is: null } }, orderBy: { createdAt: "desc" }, select: { status: true, paidAt: true } })
     : null;
   const thanks = order?.status === "PAID" && !!order.paidAt && order.paidAt.getTime() > Date.now() - 24 * 60 * 60 * 1000;
   const waiting = order?.status === "PENDING";
@@ -262,8 +271,18 @@ export default async function ServerPage({ params, searchParams }: Props) {
               </Link>
             )}
             <CopyButton text={server.edition === "VALHEIM" || server.edition === "HYTALE" ? `${host}:${port}` : host} label={t.copy} copiedLabel={t.copied} />
+            <ShareButton text={join.message} label={all.joinHelp.share} copied={all.joinHelp.shared} className="small" />
           </span>
         </div>
+        {/* Open in the server's first days, when its owner and friends still need it. */}
+        <details className="join-help" open={Date.now() - server.createdAt.getTime() < 3 * 24 * 60 * 60 * 1000}>
+          <summary>{all.joinHelp.title}</summary>
+          <ol>
+            {join.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </details>
         {server.edition === "JAVA" && can("owner") && !hasOwnDomain(server) && (
           <p className="small">
             <Link href={`/dashboard/servers/${server.id}/address`} className="row-inline">
@@ -271,7 +290,6 @@ export default async function ServerPage({ params, searchParams }: Props) {
             </Link>
           </p>
         )}
-        {server.edition === "BEDROCK" && <p className="muted small">{t.bedrockJoin}</p>}
         {(server.edition === "JAVA" || server.edition === "BEDROCK") && live !== "awaitingPayment" && (
           <p className="small">
             <Link
@@ -282,30 +300,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
             </Link>
           </p>
         )}
-        {server.edition === "VALHEIM" && (
-          <p className="muted small">
-            {format(og.valheim.join, { address: `${host}:${port}` })}
-            {server.serverPassword && (
-              <>
-                <br />
-                {format(og.valheim.joinPassword, { password: server.serverPassword })}
-              </>
-            )}
-          </p>
-        )}
-        {server.edition === "HYTALE" && <p className="muted small">{format(og.hytale.join, { address: `${host}:${port}` })}</p>}
         {isOtherGame(server.edition) && live === "starting" && <p className="muted small">{og[server.edition === "VALHEIM" ? "valheim" : "hytale"].firstStart}</p>}
-        {terraria && (
-          <p className="muted small">
-            {tt.join}
-            {server.serverPassword && (
-              <>
-                <br />
-                {format(tt.joinPassword, { password: server.serverPassword })}
-              </>
-            )}
-          </p>
-        )}
         {terrariaKind === "tshock" && can("console") && <p className="muted small">{tt.tshockSetup}</p>}
         {terrariaKind === "tmodloader" && <p className="muted small">{tt.tmodJoin}</p>}
         {terraria && live === "starting" && <p className="muted small">{terrariaKind === "tmodloader" ? tt.tmodFirstStart : tt.firstStart}</p>}

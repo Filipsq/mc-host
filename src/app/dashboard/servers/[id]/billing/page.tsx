@@ -20,6 +20,8 @@ import { RENEW_BEFORE_MS } from "@/lib/renewal";
 import { renewalPriceFor } from "@/lib/priceChange";
 import { PERIOD_DAYS, type PeriodDays } from "@/lib/periods";
 import type { Currency } from "@/i18n/config";
+import { canChipIn, chipInsOn } from "@/lib/chipIn";
+import ChipInCard from "./ChipInCard";
 import CheckoutForm from "./CheckoutForm";
 import AutoRenewButton from "./AutoRenewButton";
 import { paysafecardEnabled } from "@/lib/cashbill";
@@ -115,6 +117,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
             </>
           )}
         </dl>
+        <Link className="small" href={`/dashboard/servers/${server.id}/historia?co=platnosci`}>{t.ownHistory.payments}</Link>
       </section>
 
       {canUpgrade(server, now) && (
@@ -140,6 +143,8 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
           {renewal && <AutoRenewButton serverId={server.id} on={!renewal.on} label={renewal.on ? b.turnOff : b.turnOn} />}
         </section>
       )}
+
+      {chipInsOn() && canChipIn(server) && <ChipInCard server={server} locale={locale} all={t} />}
 
       {code && (
         <p className="notice success">

@@ -38,6 +38,8 @@ import { BLACK_FRIDAY_CODE, blackFridayOn, withBlackFridayDiscount } from "./bla
 import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffer";
 import { RENEW_CODE_DISCOUNT, isRenewCodeFor, issueRenewCode, normalizeRenewCode, renewCodeDiscount } from "./renewCode";
 import { checkMachines, tellLostPayment } from "./adminAlerts";
+import { chipInMs, tellChipIn } from "./chipIn";
+import { tellCrashes } from "./crashAlerts";
 import { claimPayment } from "./claimPayment";
 import { startQueued } from "./startQueue";
 import { xboxAllowed, xboxPaid, xboxUntilAfter } from "./xbox";
@@ -222,6 +224,8 @@ export async function fulfillPayment(paymentId: string) {
   if (await fulfillGiftPurchase(paymentId)) return;
   // Mcoins for the network (mcoins.ts): no server either.
   if (await fulfillMcoinPurchase(paymentId)) return;
+  // A friend chipping in (chipIn.ts): more time on the plan the server has.
+  if (await fulfillChipIn(paymentId)) return;
   // Console joining for a free server (xbox.ts): only its own days change.
   if (await fulfillXboxPayment(paymentId)) return;
   // An own domain for a free server: the same.
@@ -293,6 +297,36 @@ export async function fulfillPayment(paymentId: string) {
     await agent.disableXbox(server.id).catch((err) => console.error("xbox not stopped", server.id, err));
   }
   if (server.status === "PROVISIONING") await provision(server);
+}
+
+/** Money chipped in for a paid server: its worth in time on the plan it has now. Safe to call more than once. */
+async function fulfillChipIn(paymentId: string): Promise<boolean> {
+  const chipIn = await db.chipIn.findUnique({ where: { paymentId } });
+  // Without its row (the server was deleted and took it along) the payment is told to the admins as lost, like any other.
+  if (!chipIn) return false;
+  const now = new Date();
+  const server = await db.$transaction(async (tx) => {
+    if (!(await claimPayment(paymentId, now, tx))) return null;
+    // Two friends may pay at the same moment: each adds to what the other left.
+    await tx.$queryRaw`SELECT "id" FROM "Server" WHERE "id" = ${chipIn.serverId} FOR UPDATE`;
+    const s = await tx.server.findUniqueOrThrow({ where: { id: chipIn.serverId } });
+    await tx.chipIn.update({ where: { id: chipIn.id }, data: { paidAt: now } });
+    // Counted on the plan it has at this moment, so money sent before an upgrade doesn't buy the bigger plan at the old price.
+    const from = s.paidUntil && s.paidUntil > now ? s.paidUntil : now;
+    return tx.server.update({
+      where: { id: s.id },
+      data: {
+        paidUntil: new Date(from.getTime() + chipInMs(s, chipIn.amount)),
+        deletionWarnedAt: null,
+        ...(s.status === "SUSPENDED" && { status: "PROVISIONING" as const }),
+      },
+      include: OWNER,
+    });
+  });
+  if (!server) return true;
+  await tellChipIn(chipIn, server);
+  if (server.status === "PROVISIONING") await provision(server);
+  return true;
 }
 
 /**
@@ -598,6 +632,8 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
     console.error("comeback reminders failed", err);
     return 0;
   });
+  // Servers that crashed: their owners hear about it (crashAlerts.ts).
+  await tellCrashes(now, stats.servers).catch((err) => console.error("crash notices failed", err));
   // Someone keeps playing on a free server: offer them a cheaper first payment.
   result.startOffers += await startOffers(now, playing).catch((err) => {
     console.error("start offers failed", err);

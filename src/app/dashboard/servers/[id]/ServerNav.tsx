@@ -17,6 +17,7 @@ import {
   Gift,
   Joystick,
   Globe,
+  History,
   LayoutDashboard,
   Link2,
   Menu,
@@ -55,6 +56,7 @@ export const ICONS = {
   access: Users,
   creator: Gift,
   summary: Trophy,
+  history: History,
 };
 
 export type NavItem = { key: keyof typeof ICONS; label: string; path: string; also?: string[] };

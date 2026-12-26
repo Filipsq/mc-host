@@ -331,6 +331,11 @@ model Server {
   alphaMods            Boolean        @default(false)
   // Until when an admin is working on it (src/lib/adminWork.ts): its owner sees a "please wait" window meanwhile.
   adminWorkUntil       DateTime?
+  // When its owner was last told that it crashed (src/lib/crashAlerts.ts).
+  crashToldAt          DateTime?
+  // The owner turned the "zrzutka" on: the link anyone can pay for some of the server's time with (src/lib/chipIn.ts).
+  chipInToken          String?        @unique
+  chipIns              ChipIn[]
   // The AI assistant (src/lib/assistant.ts): paid until when, and how much of its
   // bought budget for Claude is left, in USD. Bought ASSISTANT_DAYS at a time.
   aiUntil              DateTime?
@@ -613,6 +618,8 @@ model Payment {
   promoCode             String?
   // Buys this gift code (serverId is null then).
   gift                  GiftCode?     @relation("GiftPurchase")
+  // Someone chipping in for the server without an account (src/lib/chipIn.ts): userId is the owner's and days 0.
+  chipIn                ChipIn?
   // Buys mcoins for the mchosting.pl network (src/lib/mcoins.ts): plan is FREE and days 0 then.
   mcoinOrder            McoinOrder?
   // Paid for with a gift code instead of money (amount is 0).
@@ -649,6 +656,25 @@ model GiftCode {
 
   @@index([buyerId])
   @@index([redeemedById])
+}
+
+// Money anyone with the server's link put towards it (src/lib/chipIn.ts); it buys
+// time on the plan the server has, as much as the amount is worth.
+model ChipIn {
+  id        String    @id @default(cuid())
+  server    Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId  String
+  name      String
+  // The payer's, for CashBill and the confirmation; the owner doesn't see it.
+  email     String
+  locale    String    @default("pl")
+  amount    Int // grosze
+  payment   Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  paymentId String    @unique
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([serverId, paidAt])
 }
 
 // Mcoins for the own mchosting.pl network (Filipsq/mc-server), bought on /mcoiny

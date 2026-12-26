@@ -19,7 +19,7 @@ ${planLines}
 - Darmowy serwer, na którym nikt nie grał 30 dni, jest usuwany (wcześniej mail z ostrzeżeniem).
 - Dodatki po 5 zł / 30 dni: większy dysk, więcej kopii zapasowych, własna domena, wejście z konsol Xbox.
 - Asystent AI (zakładka Asystent AI w panelu serwera Minecraft, płatny, działa też na darmowym planie): robi za właściciela rzeczy na serwerze, np. pluginy, ustawienia, skrypty Skript, configi. Ma 3 poziomy na 30 dni: Standard, Pro (mądrzejsza AI, większy limit) i Max (najmądrzejsza AI, największy limit). Praca zużywa limit, widać go na pasku; gdy się skończy, można go doładować. Aktualne ceny są w tej zakładce.
-- Plan nie odnawia się sam, chyba że przy płatności kartą klient włączy automatyczne odnawianie. Po końcu okresu serwer jest zawieszony, świat zostaje; po 14 dniach zawieszenia płatny serwer jest usuwany.
+- Plan nie odnawia się sam, chyba że przy płatności kartą klient włączy automatyczne odnawianie. Po końcu okresu serwer jest zawieszony, świat zostaje; po 21 dniach zawieszenia płatny serwer jest usuwany.
 - "Ulepsz plan" w panelu: płaci się tylko różnicę za pozostałe dni.
 
 JAK DOŁĄCZYĆ: Java: Tryb wieloosobowy > Dodaj serwer > adres np. nazwa.mchosting.pl. Bedrock: Serwery > Dodaj serwer, adres i port osobno (są na stronie serwera w panelu, karta "Jak dołączyć"). Java bez modów ma crossplay: gracze z telefonu/konsoli wchodzą na ten sam adres i port Bedrock pokazany w panelu.

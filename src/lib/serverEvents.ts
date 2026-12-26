@@ -113,7 +113,7 @@ export function kindText(s: Pick<Server, "kind" | "version" | "modpackTitle" | "
 export type HistoryEntry = {
   id: string;
   at: Date;
-  kind: EventKind | "payment" | "upgrade" | "paymentGift";
+  kind: EventKind | "payment" | "upgrade" | "paymentGift" | "chipIn";
   detail: string;
   actor: EventActor;
   actorEmail: string | null;
@@ -130,7 +130,7 @@ export async function serverHistory(serverId: string, take = 15): Promise<Histor
       where: { serverId, status: "PAID" },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, plan: true, days: true, amount: true, currency: true, upgradeFrom: true, paidAt: true, createdAt: true, redeemedGiftId: true, addonsOnly: true, xboxDays: true, domainDays: true, aiDays: true, aiLevel: true, aiCreditUsd: true, renewal: true },
+      select: { id: true, plan: true, days: true, amount: true, currency: true, upgradeFrom: true, paidAt: true, createdAt: true, redeemedGiftId: true, addonsOnly: true, xboxDays: true, domainDays: true, aiDays: true, aiLevel: true, aiCreditUsd: true, renewal: true, chipIn: { select: { name: true } } },
     }),
   ]);
   const list: HistoryEntry[] = events.map((e) => ({
@@ -143,7 +143,9 @@ export async function serverHistory(serverId: string, take = 15): Promise<Histor
   }));
   for (const p of payments) {
     const money = p.amount > 0 ? `${(p.amount / 100).toFixed(2).replace(".", ",").replace(",00", "")} ${p.currency.toUpperCase() === "PLN" ? "zł" : p.currency.toUpperCase()}` : "";
-    const what = p.upgradeFrom
+    const what = p.chipIn
+      ? p.chipIn.name
+      : p.upgradeFrom
       ? `${p.upgradeFrom} → ${p.plan}`
       : p.xboxDays
         ? `Xbox ${p.xboxDays} dni`
@@ -159,7 +161,7 @@ export async function serverHistory(serverId: string, take = 15): Promise<Histor
     list.push({
       id: p.id,
       at: p.paidAt ?? p.createdAt,
-      kind: p.upgradeFrom ? "upgrade" : p.redeemedGiftId ? "paymentGift" : "payment",
+      kind: p.chipIn ? "chipIn" : p.upgradeFrom ? "upgrade" : p.redeemedGiftId ? "paymentGift" : "payment",
       detail: [what, money].filter(Boolean).join(" · "),
       actor: "owner",
       actorEmail: null,
