@@ -4171,6 +4171,7 @@ const en: Messages = {
     sending: "Sending…",
     sent: "We sent a link to {email}. Click it in the email.",
     tooMany: "We already sent the link. Check your inbox (and spam) or try again in an hour.",
+    failed: "The email couldn't be sent, that's a problem on our side. Try again in a moment, and if it still fails, write to us on the support chat.",
     noMail: "No email after a few minutes? Check spam, or sign out and sign in with the Google button as {email}. That confirms the address right away.",
     doneTitle: "Address confirmed",
     done: "Thanks! Important messages about your server will reach you, and servers shared by friends are on your list.",

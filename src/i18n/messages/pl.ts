@@ -4173,6 +4173,7 @@ const pl = {
     sending: "Wysyłanie…",
     sent: "Wysłaliśmy link na {email}. Kliknij go w mailu.",
     tooMany: "Link już wysłaliśmy. Sprawdź skrzynkę (także spam) albo spróbuj za godzinę.",
+    failed: "Nie udało się wysłać maila, to błąd po naszej stronie. Spróbuj za chwilę, a jeśli dalej nie działa, napisz na czacie pomocy.",
     noMail: "Mail nie przyszedł po kilku minutach? Sprawdź spam albo wyloguj się i zaloguj przyciskiem Google na {email}. To od razu potwierdza adres.",
     doneTitle: "Adres potwierdzony",
     done: "Dziękujemy! Ważne wiadomości o serwerze będą tu dochodzić, a serwery od znajomych są już na Twojej liście.",

@@ -35,6 +35,11 @@ export function hit(key: string) {
   hits.set(key, list);
 }
 
+/** Takes back the key's last attempt, e.g. when it failed because of us. */
+export function unhit(key: string) {
+  hits.get(key)?.pop();
+}
+
 /** Forgets the key's attempts, e.g. after the right password. */
 export function clearHits(key: string) {
   hits.delete(key);
