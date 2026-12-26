@@ -6,6 +6,7 @@ import { format } from "@/i18n/messages";
 import { getOwnedServer } from "@/lib/servers";
 import { formatPrice, plans } from "@/lib/plans";
 import { canUpgrade, upgradeCost } from "@/lib/upgrade";
+import PanelTitle from "../PanelTitle";
 import UpgradeForm from "./UpgradeForm";
 import { paysafecardEnabled } from "@/lib/cashbill";
 import { panelTitle } from "@/lib/panelTitle";
@@ -34,7 +35,7 @@ export default async function UpgradePage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="upgrade">{t.title}</PanelTitle>
       <UpgradeForm
         cashbill={paysafecardEnabled(currency)}
         serverId={server.id}

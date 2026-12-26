@@ -5,6 +5,7 @@ import { getServerFor } from "@/lib/access";
 import { BAD_EVENTS, serverHistory, type HistoryEntry } from "@/lib/serverEvents";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { panelTitle } from "@/lib/panelTitle";
+import PanelTitle from "../PanelTitle";
 
 export const generateMetadata = panelTitle((t) => t.ownHistory.title);
 
@@ -34,7 +35,7 @@ export default async function HistoryPage({ params, searchParams }: { params: Pr
 
   return (
     <div className="stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="history">{t.title}</PanelTitle>
       <nav className="row-inline wrap" aria-label={t.show}>
         {(Object.keys(FILTERS) as Filter[]).map((f) => (
           <Link key={f} className={f === filter ? "chip active" : "chip"} aria-current={f === filter ? "page" : undefined} href={f === "wszystko" ? "?" : `?co=${f}`}>

@@ -10,6 +10,7 @@ import { formatPrice } from "@/lib/plans";
 import { addonOptions } from "@/lib/planOptions";
 import { ADDON_SPECS, DOMAIN_DAYS, addonCost, canBuyAddons, domainPaidFor, hasOwnDomain } from "@/lib/addons";
 import { serverIps } from "@/lib/ownDomain";
+import PanelTitle from "../PanelTitle";
 import { BuyAddonsForm, BuyDomainForm, DomainForm } from "../addons/AddonForms";
 import AddressForm from "./AddressForm";
 import { paysafecardEnabled } from "@/lib/cashbill";
@@ -42,7 +43,7 @@ export default async function AddressPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="wide-form stack">
-      <h2>{a.title}</h2>
+      <PanelTitle page="address">{a.title}</PanelTitle>
       <p className="muted">
         {a.now} <strong>{joinAddress(server).host}</strong>
       </p>

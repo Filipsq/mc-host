@@ -14,6 +14,7 @@ import { startJob, wantsBackup } from "@/lib/serverJob";
 import { offeredVersions } from "@/lib/addonVersions";
 import { isModLoader } from "@/lib/modpacks";
 import { RESET_KINDS, resetRemovals } from "@/lib/serverReset";
+import { forgetServerIcon } from "@/lib/serverIcon";
 import { nextWorldName, randomSeed } from "@/lib/worlds";
 
 export type ResetError = "notOnHost" | "version" | "failed";
@@ -53,6 +54,7 @@ export async function resetServerAction(id: string, _: ResetState, form: FormDat
     for (const name of resetRemovals(entries.map((e) => e.name), kept)) {
       await agent.changeFiles(server.id, { remove: name });
     }
+    forgetServerIcon(server.id);
     const updated = await db.server.update({
       where: { id: server.id },
       data: {

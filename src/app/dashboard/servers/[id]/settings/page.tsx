@@ -15,6 +15,7 @@ import { kindLabel, shownVersion } from "@/lib/serverType";
 import { latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
 import { format } from "@/i18n/messages";
 import { isWorldDifficulty, isWorldSize } from "@/lib/terraria";
+import PanelTitle from "../PanelTitle";
 import IconForm from "./IconForm";
 import LoaderVersion from "./LoaderVersion";
 import ReinstallLoader from "./ReinstallLoader";
@@ -65,7 +66,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
   if (server.edition === "VALHEIM") {
     return (
       <div className="wide-form stack">
-        <h2>{t.settings.title}</h2>
+        <PanelTitle page="settings">{t.settings.title}</PanelTitle>
         <ValheimSettingsForm
           serverId={server.id}
           initial={{ password: server.serverPassword ?? "", preset: server.difficulty }}
@@ -79,7 +80,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
   if (server.edition === "HYTALE") {
     return (
       <div className="wide-form stack">
-        <h2>{t.settings.title}</h2>
+        <PanelTitle page="settings">{t.settings.title}</PanelTitle>
         <p className="notice">{t.otherGames.hytale.settingsNote}</p>
         {danger}
       </div>
@@ -94,7 +95,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
     });
     return (
       <div className="wide-form stack">
-        <h2>{t.settings.title}</h2>
+        <PanelTitle page="settings">{t.settings.title}</PanelTitle>
         <TerrariaSettingsForm
           serverId={server.id}
           name={server.name}
@@ -136,7 +137,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
 
   return (
     <div className="wide-form stack">
-      <h2>{t.settings.title}</h2>
+      <PanelTitle page="settings">{t.settings.title}</PanelTitle>
       <UndoNotice server={server} all={t} locale={locale} owner={allows(access, "owner")} />
       {server.edition === "JAVA" && allows(access, "owner") && (
         <div className="card row">
@@ -216,6 +217,7 @@ export default async function SettingsPage({ params, searchParams }: { params: P
       {server.edition === "JAVA" && <IconForm serverId={server.id} t={t.settings} />}
       {access.role !== "friend" && (
         <NameForm
+          key={server.name} // renamed at the top of the panel: this form must not bring the old name back
           serverId={server.id}
           name={server.name}
           subdomain={server.edition === "JAVA" ? (server.subdomain ?? "") : null}

@@ -9,6 +9,7 @@ import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import { offersModPicker } from "@/lib/plugins";
 import { planAtLeast, planForRam } from "@/lib/modpacks";
 import { gameById } from "@/lib/games";
+import PanelTitle from "../PanelTitle";
 import ModPicker, { type PickerHit } from "./ModPicker";
 import { SourceToggles, interleave, offSource, sameName } from "@/components/ModSources";
 import PackMods from "./PackMods";
@@ -63,7 +64,7 @@ export default async function ModsPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      <h2>{all.mods.title}</h2>
+      <PanelTitle page="mods">{all.mods.title}</PanelTitle>
       <p className="muted">{format(cfOffered ? t.introBoth : t.intro, { version: mc ? `, Minecraft ${mc}` : "" })}</p>
       <SearchArea>
         {cfOffered && <SourceToggles off={off} href={sourceHref} label={all.mods.search} />}

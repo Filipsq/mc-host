@@ -12,6 +12,7 @@ import { activeLevel, canTrim } from "@/lib/worlds";
 import { isMinecraft } from "@/lib/otherGames";
 import { diskTip, type DiskTip } from "@/lib/diskTips";
 import { panelTitle } from "@/lib/panelTitle";
+import PanelTitle from "../../PanelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ path?: string }> };
 
@@ -74,7 +75,7 @@ export default async function DiskPage({ params, searchParams }: Props) {
         <p className="muted small">
           <Link href={filesAt(dir)}>{all.files.title}</Link>
         </p>
-        <h2>{t.title}</h2>
+        <PanelTitle page="files">{t.title}</PanelTitle>
         <p className="muted">{t.intro}</p>
       </header>
 

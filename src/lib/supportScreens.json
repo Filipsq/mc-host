@@ -107,14 +107,6 @@
     "tall": true
   },
   {
-    "key": "minigry",
-    "path": "minigames",
-    "highlight": ".server-nav-body a[href$='/minigames']",
-    "title": "Menu serwera > Minigry",
-    "when": "jak włączyć minigry na serwerze i wrócić do poprzedniego świata",
-    "tall": true
-  },
-  {
     "key": "polaczone-serwery",
     "path": "links",
     "highlight": ".server-nav-body a[href$='/links']",

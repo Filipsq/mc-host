@@ -58,7 +58,6 @@ import {
   DIFFICULTIES,
   GAME_MODES,
   MOD_DEFAULT_VERSION,
-  ICON_SIZE,
   MOTD_MAX,
   SPAWN_PROTECTION_MAX,
   VIEW_DISTANCE_MIN,
@@ -76,6 +75,8 @@ import { CURATED_PACKS, LOADER_NAMES, MODPACK_MIN_PLAN, MOD_LOADERS, forgeLoader
 import { fitAddonsToVersion, offeredLoaderVersions, offeredVersions } from "@/lib/addonVersions";
 import { loaderBuilds, loaderPin, pickableLoader, pinnedLoader } from "@/lib/loaderVersions";
 import { canChangeFiles } from "@/lib/files";
+import { forgetServerIcon, iconVersion, isServerIcon } from "@/lib/serverIcon";
+import { settingsForm } from "@/lib/settingsForm";
 import { GAME_IDS, gameById } from "@/lib/games";
 import { canHubLink, hubLinkKeys } from "@/lib/hubLink";
 import { KNOWN_PLUGINS, PLUGIN_SETS, parsePins, pinEntry, addonType, canCrossplay, canRunNonPremium, ourLoginRuns, isProjectId, pluginIds, setFits, supportsPlugins, type KnownPlugin } from "@/lib/plugins";
@@ -1316,6 +1317,42 @@ export async function saveSettingsAction(id: string, _: SettingsState, form: For
   return failed ? { error: "applyFailed" } : { started: true };
 }
 
+const quickChange = z.union([
+  z.strictObject({ gameMode: z.enum(GAME_MODES) }),
+  z.strictObject({ difficulty: z.enum(DIFFICULTIES) }),
+  z.strictObject({ maxPlayers: z.number().int() }),
+  z.strictObject({ pvp: z.boolean() }),
+  z.strictObject({ nonPremium: z.boolean() }),
+]);
+export type QuickChange = z.infer<typeof quickChange>;
+
+/**
+ * One setting changed right where the panel shows it, the rest as it is. A
+ * server that is off is ready when this answers; a running one restarts with
+ * it after the answer, in the window every longer change has.
+ */
+export async function quickSettingAction(id: string, change: QuickChange, off: boolean): Promise<SettingsState> {
+  const parsed = quickChange.safeParse(change);
+  if (!parsed.success) return { error: "invalidSettings" };
+  const form = settingsForm(await serverOrThrow(id, "settings"), parsed.data);
+  if ("nonPremium" in parsed.data) {
+    if (parsed.data.nonPremium) form.set("nonPremium", "on");
+    else form.delete("nonPremium");
+  }
+  if (off === true) form.set("now", "on");
+  return saveSettingsAction(id, {}, form);
+}
+
+/** Another Minecraft version, picked from the list at the top of the panel; the same as picking it in Settings. */
+export async function changeVersionAction(id: string, version: string, backup: boolean): Promise<SettingsState> {
+  const server = await serverOrThrow(id, "settings");
+  if (server.edition !== "JAVA" || !(await offeredVersions(server.kind)).includes(version)) return { error: "invalidSettings" };
+  const form = settingsForm(server, {});
+  form.set("version", version);
+  form.set("backup", backup === false ? "off" : "on");
+  return saveSettingsAction(id, {}, form);
+}
+
 // Settings worth a line on the server's history when they change (src/lib/serverEvents.ts).
 const SETTING_FIELDS = [
   "gameMode",
@@ -1389,6 +1426,22 @@ const renameSchema = z.object({
  */
 export async function renameServerAction(id: string, _: NameState, form: FormData): Promise<NameState> {
   const server = await serverOrThrow(id, "owner");
+  const { error, same } = await rename(server, form);
+  if (error) return { error };
+  if (same) return {};
+  redirect(`/dashboard/servers/${id}?settings=saved`);
+}
+
+/** The pencil beside the server's name at the top of the panel: only the name, and the page stays where it is. */
+export async function renameInPlaceAction(id: string, name: string): Promise<NameState> {
+  const server = await serverOrThrow(id, "owner");
+  const form = new FormData();
+  form.set("name", String(name));
+  const { error } = await rename(server, form);
+  return { error };
+}
+
+async function rename(server: Server, form: FormData): Promise<NameState & { same?: boolean }> {
   const parsed = renameSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "invalidName" };
   const { name } = parsed.data;
@@ -1396,7 +1449,7 @@ export async function renameServerAction(id: string, _: NameState, form: FormDat
   const subdomain = java ? (parsed.data.subdomain ?? server.subdomain ?? "").replace(/-+$/, "") : server.subdomain;
   const moved = java && subdomain !== server.subdomain;
   if (moved && !isValidSubdomain(subdomain ?? "")) return { error: "invalidSubdomain" };
-  if (name === server.name && !moved) return {};
+  if (name === server.name && !moved) return { same: true };
   let updated;
   try {
     updated = await db.server.update({ where: { id: server.id }, data: { name, subdomain } });
@@ -1415,11 +1468,11 @@ export async function renameServerAction(id: string, _: NameState, form: FormDat
       return { error: "applyFailed" };
     }
   }
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  redirect(`/dashboard/servers/${id}?settings=saved`);
+  revalidatePath(`/dashboard/servers/${server.id}`, "layout");
+  return {};
 }
 
-export type IconState = { error?: "iconInvalid" | "applyFailed"; saved?: boolean };
+export type IconState = { error?: "iconInvalid" | "applyFailed"; /** The saved picture's version, for its address. */ icon?: string };
 
 /** Saves the picture in the server list (the browser already made it a 64×64 PNG). */
 export async function saveIconAction(id: string, _: IconState, form: FormData): Promise<IconState> {
@@ -1427,10 +1480,7 @@ export async function saveIconAction(id: string, _: IconState, form: FormData): 
   const file = form.get("icon");
   if (server.edition !== "JAVA" || !(file instanceof Blob) || file.size > 64 * 1024) return { error: "iconInvalid" };
   const png = new Uint8Array(await file.arrayBuffer());
-  // The PNG signature, then the image header's width and height.
-  const view = new DataView(png.buffer);
-  const isPng = png.length > 24 && [0x89, 0x50, 0x4e, 0x47].every((b, i) => png[i] === b);
-  if (!isPng || view.getUint32(16) !== ICON_SIZE || view.getUint32(20) !== ICON_SIZE) return { error: "iconInvalid" };
+  if (!isServerIcon(png)) return { error: "iconInvalid" };
   if (!canChangeFiles(server)) return { error: "applyFailed" };
   try {
     await agent.writeFile(server.id, "server-icon.png", new Blob([png]).stream(), png.length);
@@ -1438,7 +1488,8 @@ export async function saveIconAction(id: string, _: IconState, form: FormData): 
     console.error("save icon failed", server.id, err);
     return { error: "applyFailed" };
   }
-  return { saved: true };
+  forgetServerIcon(server.id);
+  return { icon: iconVersion(png) };
 }
 
 const terrariaSettingsSchema = z.object({ motd: z.string().trim(), password: z.string().default("") });

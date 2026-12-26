@@ -17,6 +17,9 @@
   --amber: #f0a33a;
   --sky: #60a5fa;
   --error: #f87171;
+  /* The colour of a part of the server panel, set by data-tone (navIcons.ts): emerald unless it says otherwise. */
+  --tone: 91 194 54;
+  --tone-fg: #72d94b;
   --radius: 14px;
   --radius-sm: 9px;
   --font-body: "Inter Variable", system-ui, -apple-system, sans-serif;
@@ -28,6 +31,9 @@
   --dur-press: 150ms;
   interpolate-size: allow-keywords; /* lets folds animate to height: auto */
 }
+
+[data-tone="game"] { --tone: 77 208 225; --tone-fg: #82e3ee; } /* diamond */
+[data-tone="plan"] { --tone: 242 193 78; --tone-fg: #f7d683; } /* gold */
 
 * { box-sizing: border-box; }
 
@@ -619,6 +625,21 @@ button.pack-hit:hover:not(:disabled) { background: var(--surface-2); border-colo
   background: var(--surface-2); border: 1px solid var(--border); font-size: 0.85rem; color: #c3cfdd;
 }
 
+/* A value of the server that a click changes, or opens the page to change it on: raised, with an arrow and
+   its part's colour, so it can't be taken for a plain fact (.chip). */
+.chip-go {
+  gap: 7px; min-height: 34px; padding: 4px 8px 5px 10px; border-color: var(--border-strong); border-radius: 8px;
+  background: linear-gradient(180deg, #222d3a, #1a222c); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 0 rgb(0 0 0 / 0.35);
+  color: var(--fg); font-weight: 600; line-height: 1.3; text-align: left; text-decoration: none; white-space: normal; cursor: pointer;
+}
+.chip-go svg { flex: none; }
+.chip-go svg:first-child { color: var(--tone-fg); }
+.chip-go svg:last-child { color: var(--muted); }
+.chip-go:hover:not(:disabled), .chip-go[aria-expanded="true"] {
+  background: #222d3a; border-color: rgb(var(--tone) / 0.65); color: var(--fg);
+  box-shadow: 0 0 0 3px rgb(var(--tone) / 0.12), 0 0 22px -6px rgb(var(--tone) / 0.7);
+}
+
 .notice {
   margin: 0; padding: 12px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border);
   border-left: 4px solid var(--sky); background: var(--surface);
@@ -647,6 +668,7 @@ code {
 .page-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .page-title img { flex-shrink: 0; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.meta:empty { display: none; }
 
 /* A server's panel: name, state and Start/Stop on top, its menu down the left. */
 main.server-panel { max-width: 1240px; display: flex; flex-direction: column; gap: 18px; }
@@ -654,13 +676,34 @@ main.server-panel { max-width: 1240px; display: flex; flex-direction: column; ga
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   background: linear-gradient(120deg, var(--surface-2), var(--surface) 60%);
 }
-.server-head-title { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.server-head-title { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.server-head-title > div { min-width: 0; }
+/* In a narrower window the chips take a second line before Start/Stop has to. */
+@media (min-width: 901px) { .server-head > .server-head-title { flex: 1 1 400px; } }
+/* The edge is a shadow, so the server's own 64×64 picture fills the square pixel for pixel. */
 .server-head-icon {
-  flex-shrink: 0; display: grid; place-items: center; width: 64px; height: 64px;
-  border-radius: 12px; background: var(--bg); border: 1px solid var(--border-strong);
+  position: relative; flex-shrink: 0; display: grid; place-items: center; width: 64px; height: 64px;
+  border-radius: 12px; background: var(--bg); box-shadow: 0 0 0 1px var(--border-strong);
 }
+.own-icon { display: block; width: 100%; height: 100%; border-radius: inherit; image-rendering: pixelated; }
+label.server-head-icon { cursor: pointer; }
+label.server-head-icon:hover, label.server-head-icon:focus-within { box-shadow: 0 0 0 2px var(--accent), 0 0 24px -4px var(--accent); }
+.head-pencil {
+  position: absolute; right: -8px; bottom: -8px; display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--fg);
+}
+label.server-head-icon:hover .head-pencil { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .server-head h1 { margin: 0 0 2px; font-size: 2.4rem; overflow-wrap: anywhere; }
-.server-head .meta { align-items: center; }
+.head-name { display: flex; align-items: center; gap: 4px; }
+.head-name > span { min-width: 0; }
+.head-rename { flex: none; width: 36px; height: 36px; padding: 0; background: none; color: var(--muted); box-shadow: none; }
+.head-rename:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-strong); transform: none; }
+.head-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.head-name-form input { flex: 1 1 180px; min-width: 0; max-width: 340px; padding: 7px 12px; font-size: 1.1rem; font-weight: 600; }
+.head-name-form button { width: 42px; height: 42px; padding: 0; }
+.head-name-form .error { flex-basis: 100%; }
+.server-head-title .meta { align-items: center; gap: 8px; margin-top: 8px; }
+.server-head-title .meta > .error { width: 0; min-width: 100%; } /* on a line of its own, without making the header wider */
 .server-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .server-controls .controls { padding: 0; border: 0; justify-content: flex-end; }
 button.stop { background: transparent; color: var(--error); border: 1px solid rgb(248 113 113 / 0.5); box-shadow: none; }
@@ -672,19 +715,25 @@ button.stop:hover:not(:disabled) { background: rgb(248 113 113 / 0.1); color: va
 .server-nav { position: sticky; top: 84px; }
 .server-nav-toggle { display: none; }
 .server-nav-body {
-  display: flex; flex-direction: column; gap: 14px; padding: 12px;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
+/* One panel, its groups set apart by a thin line and by the colour of their icons. */
 .server-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.server-nav-group + .server-nav-group { padding-top: 9px; border-top: 1px solid var(--border); }
 .server-nav-title { margin: 0 0 4px; padding: 0 10px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .server-nav-group a {
   display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm);
   color: #c3cfdd; text-decoration: none; font-weight: 500;
 }
-.server-nav-group a svg { flex-shrink: 0; color: var(--muted); }
+.server-nav-group a svg {
+  flex-shrink: 0; width: var(--tile); height: var(--tile); padding: calc(var(--tile) * 0.18); border-radius: 7px;
+  background: rgb(var(--tone) / 0.16); color: var(--tone-fg);
+}
 .server-nav-group a:hover { background: var(--surface-2); color: var(--fg); }
-.server-nav-group a.active { background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 3px 0 0 var(--accent); }
-.server-nav-group a.active svg { color: var(--accent-strong); }
+.server-nav-group a:hover svg { background: rgb(var(--tone) / 0.26); }
+.server-nav-group a.active { background: rgb(var(--tone) / 0.16); color: #fff; }
+.server-nav-group a.active svg { background: rgb(var(--tone)); color: var(--accent-ink); }
 .server-switch { position: relative; }
 .server-switch summary, .server-switch-back {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px;
@@ -716,19 +765,23 @@ button.stop:hover:not(:disabled) { background: rgb(248 113 113 / 0.1); color: va
   .server-nav { grid-column: 1; grid-row: 1 / -1; }
   .server-content { grid-column: 2; grid-row: 2; }
   .server-nav-body {
-    --row: clamp(24px, calc((100dvh - 84px - 12px - var(--nav-rest)) / var(--rows)), 40px);
-    --nav-rest: 250px; /* everything but the rows: padding, switcher, search, group titles, gaps */
-    gap: 12px;
+    --row: clamp(21px, calc((100dvh - 84px - 12px - var(--nav-rest)) / var(--rows)), 40px);
+    --nav-rest: 250px; /* everything but the rows: padding, switcher, search, group titles, lines, gaps */
+    --tile: clamp(18px, calc(var(--row) - 4px), 28px); /* the coloured square an icon sits on */
+    padding: 10px; gap: 8px;
   }
   .server-nav-top { gap: 8px; }
   .server-nav-group { gap: 0; }
-  .server-nav-group a { height: var(--row); padding-block: 0; font-size: clamp(0.86rem, calc(var(--row) * 0.46), 1rem); }
+  .server-nav-group + .server-nav-group { padding-top: 7px; }
+  .server-nav-group a { height: var(--row); padding: 0 6px; font-size: clamp(0.86rem, calc(var(--row) * 0.46), 1rem); }
+  .server-nav-title { padding: 0 6px; }
+  /* One line per row, whatever the text: a wrapped one would lie over its neighbours. */
+  .server-nav-group a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-/* Laptops: a thin line instead of each group's title. */
+/* Laptops: only the line and the colours, without the groups' titles. */
 @media (min-width: 901px) and (max-height: 860px) {
-  .server-nav-body { --nav-rest: 160px; padding: 8px; gap: 8px; }
+  .server-nav-body { --nav-rest: 160px; padding: 8px; }
   .server-nav-title { height: 0; margin: 0; padding: 0; overflow: hidden; }
-  .server-nav-group + .server-nav-group { padding-top: 7px; border-top: 1px solid var(--border); }
   .server-nav-top .server-switch summary, .server-nav-top .server-switch-back { padding: 5px 10px; }
   .server-nav-top .panel-search-menu { padding: 5px 10px; min-height: 0; }
 }
@@ -739,9 +792,102 @@ button.stop:hover:not(:disabled) { background: rgb(248 113 113 / 0.1); color: va
   .server-nav-top > :first-child { flex: 1; min-width: 0; }
   .server-nav-top .panel-search-menu span, .server-nav-top .panel-search-menu kbd { display: none; }
 }
+/* Low laptop screens (768 px less the browser's and the system's bars): the groups move closer together. */
+@media (min-width: 901px) and (max-height: 680px) {
+  .server-nav-body { --nav-rest: 88px; gap: 4px; }
+  .server-nav-group + .server-nav-group { padding-top: 4px; }
+}
 /* Only a window too low for even the tightest rows scrolls the menu itself. */
 @media (min-width: 901px) and (max-height: 600px) {
   .server-nav-body { max-height: calc(100dvh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+/* The coloured square with an icon: the menu's rows, the title of the page they open and the quick tiles all have it. */
+.tone-tile {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px;
+  background: rgb(var(--tone) / 0.16); color: var(--tone-fg);
+}
+.panel-title { display: flex; align-items: center; gap: 12px; }
+/* "Szybkie zmiany" on the overview: a setting on each tile, a click changes it. */
+.quick-title { margin: 0; font-size: 1.1rem; }
+.quick-title span { margin-left: 8px; font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.quick-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.quick-tile {
+  display: flex; align-items: center; justify-content: flex-start; gap: 9px; min-width: 0; padding: 11px 8px 11px 11px;
+  border: 1px solid var(--border); border-radius: 11px; background: rgb(255 255 255 / 0.02); box-shadow: none;
+  color: var(--fg); font-weight: 400; text-align: left; text-decoration: none;
+}
+button.quick-tile:hover:not(:disabled), a.quick-tile:hover, .quick-tile[aria-expanded="true"] {
+  background: rgb(var(--tone) / 0.07); border-color: rgb(var(--tone) / 0.5); color: var(--fg); transform: none;
+  box-shadow: 0 0 26px -10px rgb(var(--tone) / 0.7);
+}
+.quick-tile-text { flex: 1; display: grid; min-width: 0; line-height: 1.3; }
+.quick-tile-text small { font-size: 0.78rem; font-weight: 500; color: var(--muted); }
+.quick-tile-text strong { font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-tile-go { flex: none; color: var(--muted); opacity: 0.6; }
+.quick-tile:hover .quick-tile-go { opacity: 1; color: var(--tone-fg); }
+.quick-tile-bar { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.quick-tile-bar > span { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+.quick-tile-bar.full > span { background: var(--error); }
+/* The small panel a chip or a tile opens (QuickPop.tsx), placed under it by --x and --y. */
+.quick-pop { position: absolute; inset: auto; left: var(--x); top: var(--y); width: var(--w); margin: 0; padding: 0; overflow: visible; border: 0; background: none; color: var(--fg); }
+.quick-pop.up { translate: 0 -100%; }
+.quick-pop-panel {
+  max-height: max(200px, var(--room)); padding: 8px; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid rgb(var(--tone) / 0.4); border-radius: 13px; background: var(--surface-2); font-size: 0.92rem;
+  box-shadow: 0 22px 50px rgb(0 0 0 / 0.55), 0 0 40px -16px rgb(var(--tone) / 0.9);
+  animation: ui-enter 0.16s var(--ease-out-ui); transform-origin: 20% 0;
+}
+.quick-pop.up .quick-pop-panel { transform-origin: 20% 100%; }
+@supports not selector(:popover-open) { .quick-pop { display: none; } }
+.quick-pop p { margin: 0; }
+.quick-pop-title { padding: 4px 10px 8px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.quick-pop-list { position: relative; display: flex; flex-direction: column; gap: 2px; max-height: 258px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } /* half a row more shows there is more to scroll to */
+.quick-pop-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; width: 100%; min-height: 38px; padding: 7px 10px; border-radius: 8px;
+  background: none; box-shadow: none; color: var(--fg); font-weight: 500; line-height: 1.3; text-align: left; text-decoration: none; white-space: normal;
+}
+.quick-pop-row:hover:not(:disabled) { background: rgb(255 255 255 / 0.06); color: var(--fg); transform: none; }
+.quick-pop-row small { display: block; margin-top: 1px; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.quick-pop-row > svg { flex: none; color: var(--muted); }
+.quick-pop-row[aria-pressed="true"], .quick-pop-row[aria-pressed="true"]:hover { background: rgb(var(--tone) / 0.16); font-weight: 600; }
+.quick-pop-row[aria-pressed="true"] > svg { color: var(--tone-fg); }
+.quick-pop-links { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.quick-pop-links .quick-pop-row > span { display: flex; align-items: center; gap: 9px; }
+.quick-pop-links .quick-pop-row > span svg { flex: none; color: var(--muted); }
+.quick-pop p.quick-pop-note { margin: 6px 10px; }
+.quick-pop p.quick-pop-note.notice { margin: 8px 2px; padding: 9px 12px; }
+.quick-pop-names { display: grid; gap: 7px; max-height: 190px; padding: 2px 12px 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-weight: 500; }
+.quick-pop-names li { display: flex; align-items: center; gap: 11px; overflow-wrap: anywhere; }
+.quick-pop-number { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px; padding: 0 2px; }
+.quick-pop-number button { padding: 0; }
+.quick-pop-number input { min-width: 0; padding: 9px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; appearance: textfield; }
+.quick-pop-number input::-webkit-inner-spin-button { display: none; }
+.quick-pop-save { display: grid; gap: 8px; margin-top: 8px; padding: 10px 2px 2px; border-top: 1px solid var(--border); }
+.quick-pop-save p { padding: 0 8px; }
+.quick-pop-save button { width: 100%; }
+@media (max-width: 640px) {
+  .quick-title { flex: 1 1 150px; }
+  .quick-title span { display: block; margin: 3px 0 0; font-size: 0.82rem; }
+  .server-panel .quick-all { display: none; } /* "Ustawienia" is on the bar at the bottom */
+  .quick-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .quick-tile { gap: 9px; padding: 10px 8px; }
+  .quick-tile .tone-tile { width: 30px; height: 30px; border-radius: 8px; }
+  .quick-tile-go { display: none; }
+  .quick-tile-text strong { font-size: 0.88rem; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  /* On a phone it comes from the bottom, as the menu does, over a darkened page. */
+  .quick-pop, .quick-pop.up { position: fixed; inset: 0; translate: none; width: auto; height: auto; max-width: none; max-height: none; overflow: hidden; background: rgb(0 0 0 / 0.55); touch-action: none; }
+  .quick-pop:popover-open { display: flex; align-items: flex-end; animation: fade-in 0.2s ease-out; }
+  .quick-pop-panel {
+    width: 100%; max-height: 82dvh; padding: 12px 14px max(16px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 18px 18px 0 0;
+    font-size: 1rem; touch-action: pan-y; animation: sheet-up 0.28s var(--ease-out-ui);
+  }
+  .quick-pop-list { max-height: 46dvh; }
+  .quick-pop-row { min-height: 46px; }
+}
+@media (pointer: coarse) {
+  .chip-go { min-height: 42px; }
+  .head-rename { width: 44px; height: 44px; }
+  .quick-pop-row { min-height: 46px; }
 }
 /* The classic panel (src/lib/panelView.ts): one page, no menu on the left. */
 /* As wide as the menu look, so the switch between the two stays in one spot. */
@@ -773,7 +919,14 @@ main.classic-panel { max-width: 1240px; }
   main.server-panel { gap: 14px; padding-top: 18px; }
   .server-head { padding: 16px; }
   .server-head-icon { width: 52px; height: 52px; }
-  .server-head-icon img { width: 36px; height: 36px; }
+  .server-head-icon img:not(.own-icon) { width: 36px; height: 36px; }
+  .server-head-title { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; }
+  .server-head-title > div { display: contents; }
+  .server-head-title .meta { grid-column: 1 / -1; margin: 0; }
+  .server-head-title .head-name { margin: 0; }
+  /* The state and who plays fit one line, then the longer ones. */
+  .server-head-title .meta > .chip-go { order: 1; }
+  .server-head-title .meta > .chip-go[data-tone] { order: 2; }
   .server-head h1 { font-size: 2rem; }
   .server-controls, .server-controls .controls { width: 100%; align-items: stretch; }
   .server-controls .controls button { flex: 1; }
@@ -782,9 +935,10 @@ main.classic-panel { max-width: 1240px; }
 /* Phones, on every page but the overview: name, state and buttons only, so the page itself starts on the first screen. */
 @media (max-width: 900px) {
   .inner-page .panel-side, .inner-page .server-top > .classic-top, .inner-page .server-head-icon,
-  .inner-page .server-head .chip, .inner-page .server-head h1 .button { display: none; }
+  .inner-page .server-head .chip, .inner-page .head-rename { display: none; }
   .inner-page .server-head { padding: 10px 14px; gap: 8px 12px; }
   .inner-page .server-head h1 { font-size: 1.35rem; margin: 0; }
+  .inner-page .server-head-title { display: flex; }
   .inner-page .server-head-title > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .inner-page .server-head .meta { margin: 0; }
   html:has(.server-nav.open) { overflow: hidden; }
@@ -808,7 +962,7 @@ main.classic-panel { max-width: 1240px; }
 .server-meta { color: #c3cfdd; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .server-card-copy { padding-right: 16px; flex-shrink: 0; display: flex; gap: 8px; }
 .server-card-copy button { background: var(--surface-2); color: var(--fg); border: 1px solid var(--border-strong); box-shadow: none; padding: 8px 12px; font-size: 0.88rem; }
-.server-link img { flex-shrink: 0; }
+.server-card-icon { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 10px; }
 .server-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .server-main strong { font-size: 1.05rem; overflow-wrap: anywhere; }
 .server-due { color: var(--amber); font-size: 0.9rem; font-weight: 600; }
@@ -2642,6 +2796,8 @@ body:has(.server-tabbar) .ui-toast-area { bottom: max(98px, calc(env(safe-area-i
   display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 50%;
   background: var(--accent); color: var(--accent-ink); animation: toast-check 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) 0.1s both;
 }
+.ui-toast.bad { border-radius: 18px; border-color: rgb(248 113 113 / 0.55); animation: toast-in var(--dur-enter) var(--ease-out-ui), toast-out 0.2s ease-in 6s forwards; }
+.ui-toast.bad .ui-toast-check { background: var(--error); color: #2a0808; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
 @keyframes toast-check { from { transform: scale(0.4); } }
@@ -2679,19 +2835,18 @@ body:has(.server-tabbar) .ui-toast-area { bottom: max(98px, calc(env(safe-area-i
   .server-nav.open .sheet-grip:has(.sheet-close) { padding: 22px 0 18px; }
   .sheet-close { position: absolute; right: 8px; top: 50%; translate: 0 -50%; width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
   /* The open phone menu: every section as a tile, four to a row, so all of them fit without hunting down a long list. */
-  .server-nav.open .server-nav-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .server-nav.open .server-nav-group { --tile: 30px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .server-nav.open .server-nav-title { grid-column: 1 / -1; margin: 2px 0 0; padding: 0 2px; }
   .server-nav.open .server-nav-group a {
-    flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 7px 4px;
+    flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 7px 2px;
     background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: none;
     text-align: center; font-size: 0.74rem; line-height: 1.2; color: var(--fg);
     transition: transform 0.15s var(--ease-out-ui), background 0.15s;
     animation: tile-in 0.22s var(--ease-out-ui) both; animation-delay: calc(60ms + min(var(--i, 0), 12) * 16ms);
   }
-  .server-nav.open .server-nav-group a svg { width: 22px; height: 22px; color: var(--accent-strong); }
   .server-nav.open .server-nav-group a span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; text-wrap: balance; }
   .server-nav.open .server-nav-group a:active { transform: scale(0.97); }
-  .server-nav.open .server-nav-group a.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); box-shadow: none; }
+  .server-nav.open .server-nav-group a.active { background: rgb(var(--tone) / 0.14); border-color: rgb(var(--tone)); color: #fff; }
   /* Overview, the one item with no group, is a wide bar on top. */
   .server-nav.open .server-nav-group:not(:has(.server-nav-title)) a { grid-column: 1 / -1; flex-direction: row; min-height: 48px; font-size: 0.9rem; }
 }

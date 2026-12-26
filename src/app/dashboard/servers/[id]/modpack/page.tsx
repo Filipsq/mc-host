@@ -12,6 +12,7 @@ import { onHost } from "@/lib/servers";
 import { kindLabel, typeOfKind, usesMods } from "@/lib/serverType";
 import { latestVersionNumber } from "@/lib/addonVersions";
 import { LOADER_VERSIONS } from "@/lib/settings";
+import PanelTitle from "../PanelTitle";
 import TypeForm from "../type/TypeForm";
 import UploadPack from "../type/UploadPack";
 import UpdatePack from "./UpdatePack";
@@ -40,7 +41,7 @@ export default async function ModpackPage({ params }: Props) {
   return (
     <div className="wide-form stack">
       <header className="stack-tight">
-        <h2>{t.modpackPage.title}</h2>
+        <PanelTitle page="modpack">{t.modpackPage.title}</PanelTitle>
         <p className="muted">
           {t.serverType.title}: <strong>{kindLabel(server, t, latest)}</strong>
         </p>

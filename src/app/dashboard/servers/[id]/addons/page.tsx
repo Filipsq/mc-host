@@ -10,6 +10,7 @@ import { formatPrice } from "@/lib/plans";
 import { addonOptions } from "@/lib/planOptions";
 import { ADDONS, ADDON_SPECS, DOMAIN_DAYS, FLAT_ADDONS, addonCost, addonFits, canBuyAddons, domainPaidFor, hasOwnDomain, serverAddons, type AddonId } from "@/lib/addons";
 import { serverIps } from "@/lib/ownDomain";
+import PanelTitle from "../PanelTitle";
 import { BuyAddonsForm, BuyDomainForm, DomainForm, RemoveAddonButton } from "./AddonForms";
 import { paysafecardEnabled } from "@/lib/cashbill";
 import { panelTitle } from "@/lib/panelTitle";
@@ -51,7 +52,7 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="addons">{t.title}</PanelTitle>
       {server.plan !== "FREE" && <p className="muted">{t.pageHint}</p>}
 
       {server.plan === "FREE" ? (

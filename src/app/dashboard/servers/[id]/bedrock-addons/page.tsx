@@ -10,6 +10,7 @@ import { onHost } from "@/lib/servers";
 import { canChangeFiles } from "@/lib/files";
 import { activeLevel } from "@/lib/worlds";
 import { takesBedrockAddons } from "@/lib/bedrockAddons";
+import PanelTitle from "../PanelTitle";
 import { RemoveAddonButton, UploadAddon } from "./AddonControls";
 import { panelTitle } from "@/lib/panelTitle";
 
@@ -35,7 +36,7 @@ export default async function BedrockAddonsPage({ params, searchParams }: Props)
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="bedrockAddons">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
       {done.added && <p className="notice success" role="status">{format(t.added, { names: done.added })}</p>}
       {done.removed && <p className="notice success" role="status">{t.removed}</p>}

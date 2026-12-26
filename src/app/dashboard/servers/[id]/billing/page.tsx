@@ -21,6 +21,7 @@ import { renewalPriceFor } from "@/lib/priceChange";
 import { PERIOD_DAYS, type PeriodDays } from "@/lib/periods";
 import type { Currency } from "@/i18n/config";
 import { canChipIn, chipInsOn } from "@/lib/chipIn";
+import PanelTitle from "../PanelTitle";
 import ChipInCard from "./ChipInCard";
 import CheckoutForm from "./CheckoutForm";
 import AutoRenewButton from "./AutoRenewButton";
@@ -96,7 +97,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
 
   return (
     <div className="wide-form stack">
-      <h2>{b.title}</h2>
+      <PanelTitle page="billing">{b.title}</PanelTitle>
 
       <section className="card stack">
         <h2 className="card-title">

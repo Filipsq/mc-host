@@ -15,7 +15,8 @@ import CopyButton from "@/components/CopyButton";
 import QRCode from "qrcode";
 import { deletionDate } from "@/lib/billing";
 import { sharedServers } from "@/lib/access";
-import EditionIcon from "@/components/EditionIcon";
+import ServerIcon from "@/components/ServerIcon";
+import { serverIcon } from "@/lib/serverIcon";
 import { GAME_ICONS } from "@/components/gameIcons";
 import { offeredGames } from "@/lib/games";
 import { halloweenOn } from "@/lib/halloween";
@@ -50,9 +51,10 @@ export default async function DashboardPage({ searchParams }: Props) {
     shouldAskReview(session.user.id),
     unseenReviewReply(session.user.id),
   ]);
-  const [states, sharedStates] = await Promise.all([
+  const [states, sharedStates, icons] = await Promise.all([
     Promise.all(servers.map((s) => getLiveState(s))),
     Promise.all(shared.map((s) => getLiveState(s))),
+    Promise.all([...servers, ...shared].map(async (s) => [s.id, await serverIcon(s)] as const)).then((list) => new Map(list)),
   ]);
   // Players on the servers that are up right now (a slow or missing answer just leaves the count out).
   const playersOn = (list: { id: string }[], live: LiveState[]) =>
@@ -94,7 +96,9 @@ export default async function DashboardPage({ searchParams }: Props) {
     return (
       <li key={s.id} className="server-card">
         <Link href={`/dashboard/servers/${s.id}`} className="server-link">
-          <EditionIcon edition={s.edition} size={40} />
+          <span className="server-card-icon">
+            <ServerIcon id={s.id} edition={s.edition} icon={icons.get(s.id) ?? null} size={40} />
+          </span>
           <span className="server-main">
             <strong>{s.name}</strong>
             <span className="mono">{address}</span>

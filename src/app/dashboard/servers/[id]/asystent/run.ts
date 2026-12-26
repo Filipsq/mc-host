@@ -20,6 +20,7 @@ import { getLiveDetails } from "@/lib/servers";
 import { downloadVersion, versionsToCheck } from "@/lib/addonVersions";
 import { planById } from "@/lib/plans";
 import { serverPlayerLimit } from "@/lib/settings";
+import { settingsForm } from "@/lib/settingsForm";
 import { format, messages as allMessages } from "@/i18n/messages";
 import {
   createBackupAction,
@@ -94,40 +95,10 @@ const settingsLine = (s: Server) =>
     `flight ${s.allowFlight ? "on" : "off"}, hardcore ${s.hardcore ? "on" : "off"}, monsters ${s.spawnMonsters ? "on" : "off"}, nether ${s.allowNether ? "on" : "off"}, end ${s.allowEnd ? "on" : "off"}, command blocks ${s.commandBlocks ? "on" : "off"}, spawn protection ${s.spawnProtection}, view distance ${s.viewDistance ?? "plan default"}`,
   ].join("\n");
 
-/** The Settings form as it stands, with the changes asked for, for saveSettingsAction. */
-function settingsForm(s: Server, change: Record<string, unknown>) {
-  const v = { ...change };
-  const flag = (key: string, current: boolean) => (typeof v[key] === "boolean" ? (v[key] as boolean) : current);
-  const form = new FormData();
-  form.set("version", s.version);
-  form.set("gameMode", typeof v.gameMode === "string" ? v.gameMode : s.gameMode);
-  form.set("difficulty", typeof v.difficulty === "string" ? v.difficulty : s.difficulty);
-  form.set("motd", typeof v.motd === "string" ? v.motd : s.motd);
-  const max = typeof v.maxPlayers === "number" ? v.maxPlayers : s.maxPlayers;
-  if (max != null) form.set("maxPlayers", String(max));
-  const checks: [string, boolean][] = [
-    ["pvp", s.pvp],
-    ["allowFlight", s.allowFlight],
-    ["hardcore", s.hardcore],
-    ["commandBlocks", s.commandBlocks],
-    ["allowNether", s.allowNether],
-    ["allowEnd", s.allowEnd],
-    ["forceGamemode", s.forceGamemode],
-    ["spawnMonsters", s.spawnMonsters],
-    ["whitelist", s.whitelist],
-  ];
-  for (const [key, current] of checks) if (flag(key, current)) form.set(key, "on");
-  // Kept exactly as they are: the assistant doesn't change these.
-  if (!s.onlineMode) form.set("nonPremium", "on");
-  if (s.crossplay) form.set("crossplay", "on");
-  if (s.hubLink) form.set("hubLink", "on");
-  if (s.alphaMods) form.set("alphaMods", "on");
-  form.set("spawnProtection", String(typeof v.spawnProtection === "number" ? v.spawnProtection : s.spawnProtection));
-  const view = typeof v.viewDistance === "number" ? v.viewDistance : s.viewDistance;
-  if (view != null) form.set("viewDistance", String(view));
-  const players = Array.isArray(v.whitelistPlayers) ? v.whitelistPlayers.filter((p): p is string => typeof p === "string") : s.whitelistPlayers;
-  form.set("players", players.join("\n"));
-  form.set("now", "on"); // saved and rebuilt before the assistant goes on
+/** The Settings form with the assistant's changes, which waits until the server is rebuilt before it goes on. */
+function assistantForm(server: Server, change: Record<string, unknown>) {
+  const form = settingsForm(server, change);
+  form.set("now", "on");
   return form;
 }
 
@@ -284,7 +255,7 @@ const TOOLS: ToolDef[] = [
           (await ctx.consent(`players ${input.whitelistPlayers.join()}`, c.whitelistPlayers, input.whitelistPlayers.join(", ") || "–")));
       if (no) return no;
       ctx.steps.push(ctx.t.steps.settings);
-      const r = await saveSettingsAction(ctx.server.id, {}, settingsForm(ctx.server, input));
+      const r = await saveSettingsAction(ctx.server.id, {}, assistantForm(ctx.server, input));
       if (r.error) return `Not saved: ${pl.settings.errors[r.error] ?? r.error}${r.player ? ` (${r.player})` : ""}`;
       await reload(ctx);
       return `Saved. Settings now:\n${settingsLine(ctx.server)}\nIf it was running, it restarts: call wait_until_ready before any command.`;

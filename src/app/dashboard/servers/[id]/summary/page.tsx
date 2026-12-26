@@ -5,6 +5,7 @@ import { getMessages, getPreferences } from "@/i18n/server";
 import { getServerFor } from "@/lib/access";
 import { getMonthSummary } from "@/lib/agent";
 import { isMonth, monthName, monthOf, previousMonth } from "@/lib/monthSummary";
+import PanelTitle from "../PanelTitle";
 import ShareSummary from "./ShareSummary";
 import { panelTitle } from "@/lib/panelTitle";
 
@@ -31,7 +32,7 @@ export default async function SummaryPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="summary">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
       <div className="row-inline summary-months" role="tablist">
         {[thisMonth, lastMonth].map((m) => (

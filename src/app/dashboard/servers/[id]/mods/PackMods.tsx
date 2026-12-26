@@ -3,6 +3,7 @@ import type { Server } from "@prisma/client";
 import { getMessages } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { listFiles } from "@/lib/agent";
+import PanelTitle from "../PanelTitle";
 import PlayerMods from "./PlayerMods";
 import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
 
@@ -27,7 +28,7 @@ export default async function PackMods({ server, q }: { server: Server; q: strin
 
   return (
     <div className="stack">
-      <h2>{all.mods.title}</h2>
+      <PanelTitle page="mods">{all.mods.title}</PanelTitle>
       {/* Above the list: a pack can have hundreds of mods, and below them the way to add one was never seen. */}
       <div className="card stack-tight">
         <strong>{t.addTitle}</strong>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDown, ClipboardCopy, FileSearch, Send, Wand2 } from "lucide-react";
 import CommandBuilder from "@/components/CommandBuilder";
 import { giveVersionFor } from "@/lib/tools/commands";
+import PanelTitle from "./PanelTitle";
 import { sendCommandAction } from "../actions";
 import { sendConsoleToAdmin } from "@/app/dashboard/support/actions";
 import { copyText } from "@/lib/copyText";
@@ -141,7 +142,7 @@ export default function Console({
 
   return (
     <section className="stack">
-      <h2>{t.console}</h2>
+      <PanelTitle page="console">{t.console}</PanelTitle>
       {note && <p className="notice">{note}</p>}
       {live === "crashed" && lines.length > 0 && hints.length === 0 && (
         <p className="notice warn">

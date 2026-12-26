@@ -1,5 +1,4 @@
 import { notFound, redirect } from "next/navigation";
-import { Sparkles } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
@@ -24,6 +23,7 @@ import {
   type Brain,
 } from "@/lib/assistant";
 import { isWorking } from "@/lib/assistantWork";
+import PanelTitle from "../PanelTitle";
 import AssistantChat from "./AssistantChat";
 import BuyAssistantForm, { type BuyOption, type BuyProps } from "./BuyAssistantForm";
 import AutoRefresh from "@/components/AutoRefresh";
@@ -103,9 +103,7 @@ export default async function AssistantPage({
   return (
     <div className="wide-form stack">
       <header className="stack-tight">
-        <h2>
-          <Sparkles size={20} aria-hidden /> {t.title}
-        </h2>
+        <PanelTitle page="assistant">{t.title}</PanelTitle>
         <p className="muted">{t.intro}</p>
       </header>
 

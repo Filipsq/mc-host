@@ -3,11 +3,13 @@
 import { logServerEvent } from "@/lib/serverEvents";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { getSession } from "@/lib/session";
 import { getServerFor } from "@/lib/access";
 import * as agent from "@/lib/agent";
 import { AgentError } from "@/lib/agent";
 import { canChangeFiles, fileError, type FileError } from "@/lib/files";
+import { forgetServerIcon } from "@/lib/serverIcon";
 
 export type FileOp = { mkdir: string } | { newFile: string } | { rename: string; to: string } | { remove: string } | { removeMany: string[] } | { unzip: string };
 export type FileResult = { error?: FileError; files?: number };
@@ -25,6 +27,7 @@ export async function fileAction(id: string, op: FileOp): Promise<FileResult> {
   if (!canChangeFiles(server)) return { error: "readOnly" };
   const shape = Object.keys(op ?? {}).sort().join(",");
   if (!["mkdir", "newFile", "remove", "removeMany", "unzip", "rename,to"].includes(shape)) return { error: "badName" };
+  after(() => forgetServerIcon(server.id)); // one of the files may be the server's icon
   if ("removeMany" in op) {
     const paths = op.removeMany;
     if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_MANY || !paths.every(okPath)) return { error: "badName" };
@@ -95,6 +98,7 @@ export async function trashAction(id: string, op: { restore: string } | "empty")
   } catch (err) {
     return { error: fileError(err) };
   }
+  forgetServerIcon(server.id);
   await logServerEvent(server, "fileDelete", op === "empty" ? "opróżniony kosz" : "przywrócone z kosza");
   revalidatePath(`/dashboard/servers/${server.id}/files`);
   return {};

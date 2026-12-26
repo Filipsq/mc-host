@@ -97,9 +97,7 @@ export function modeGuides({ free, starter }: GuidePlans): Guide[] {
         {
           heading: "Gotowe minigry w panelu",
           body: [
-            "Na naszym hostingu możesz utworzyć serwer typu Minigry albo włączyć minigry na istniejącym serwerze w zakładce Minigry. Serwer buduje lobby z przyciskami i areny do Spleefa, TNT Run, SkyWars, chowanego i parkouru. Rundy zaczynają się dla wszystkich graczy w lobby, a wygrane liczą się na tablicy z wynikami.",
-            "Gdy skończycie grać, jednym kliknięciem wrócisz do poprzedniego świata. Minigry mają osobny świat, więc Wasz survival zostaje nietknięty.",
-            "![Zakładka Minigry w panelu](/pomoc/minigry.png)",
+            "Na naszym hostingu możesz utworzyć serwer typu Minigry. Serwer buduje lobby z przyciskami i areny do Spleefa, TNT Run, SkyWars, chowanego i parkouru. Rundy zaczynają się dla wszystkich graczy w lobby, a wygrane liczą się na tablicy z wynikami.",
             "Czas rundy zmienisz w konsoli, np. scoreboard players set chowany czas 6 ustawi 6 minut na chowanego.",
           ],
         },
@@ -126,8 +124,8 @@ export function modeGuides({ free, starter }: GuidePlans): Guide[] {
           a: "Wpisz /trigger lobby.",
         },
         {
-          q: "Czy stracę swój świat, gdy włączę minigry?",
-          a: "Nie. Minigry mają własny świat, a przycisk Wróć do poprzedniego świata przywraca serwer do stanu sprzed włączenia minigier.",
+          q: "Czy na serwerze z minigrami mogę mieć też survival?",
+          a: "Najwygodniej załóż na minigry osobny serwer. Twój survival zostaje wtedy bez zmian i oba mogą działać naraz. Darmowy serwer jest jeden na konto, więc drugi musi być płatny.",
         },
       ],
     },

@@ -7,6 +7,7 @@ import { canChangeFiles } from "@/lib/files";
 import { panelTitle } from "@/lib/panelTitle";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
+import PanelTitle from "../../PanelTitle";
 import TrashList from "./TrashList";
 
 export const generateMetadata = panelTitle((t) => t.files.trash.title);
@@ -30,7 +31,7 @@ export default async function TrashPage({ params }: { params: Promise<{ id: stri
     <div className="stack">
       <Link className="back" href={`/dashboard/servers/${server.id}/files`}>← {t.title}</Link>
       <div className="stack-tight">
-        <h2>{t.trash.title}</h2>
+        <PanelTitle page="files">{t.trash.title}</PanelTitle>
         <p className="muted">{t.trash.intro}</p>
       </div>
       {!trash ? (

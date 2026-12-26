@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import PanelTitle from "../PanelTitle";
 import DroppedDialog from "../DroppedDialog";
 import Link from "next/link";
 import { Download, Globe, Map as MapIcon, Scissors } from "lucide-react";
@@ -45,7 +46,7 @@ export default async function WorldsPage({ params, searchParams }: Props) {
   if (!listing || listing === "unavailable") {
     return (
       <div className="wide-form stack">
-        <h2>{t.title}</h2>
+        <PanelTitle page="worlds">{t.title}</PanelTitle>
         <p className={listing ? "notice warn" : "notice"}>{listing ? t.errors.unavailable : t.errors.notOnHost}</p>
       </div>
     );
@@ -87,7 +88,7 @@ export default async function WorldsPage({ params, searchParams }: Props) {
   return (
     <div className="wide-form stack">
       <header className="stack-tight">
-        <h2>{t.title}</h2>
+        <PanelTitle page="worlds">{t.title}</PanelTitle>
         <p className="muted">{t.intro}</p>
       </header>
       {notice && <p className="notice">{notice}</p>}

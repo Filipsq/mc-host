@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { javaHost } from "@/lib/servers";
 import { LINKS_MAX, canLink, linkName } from "@/lib/links";
 import { canHubLink, parsePeers } from "@/lib/hubLink";
+import PanelTitle from "../PanelTitle";
 import LinksForm from "./LinksForm";
 import { panelTitle } from "@/lib/panelTitle";
 
@@ -34,7 +35,7 @@ export default async function LinksPage({ params, searchParams }: Props) {
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="links">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
       {done === "saved" && <p className="notice">{t.saved}</p>}
       {done === "failed" && <p className="error">{t.failed}</p>}
