@@ -65,6 +65,7 @@ export default function PackForm({ serverId, initial, maxBytes, running, t }: Pr
         const failed = await sendPack(serverId, file, setProgress);
         setProgress(null);
         if (failed) return setUploadError(failed);
+        data.set("fresh", "1");
       }
     }
     data.delete("file");
@@ -119,6 +120,7 @@ export default function PackForm({ serverId, initial, maxBytes, running, t }: Pr
       {progress !== null && <p className="muted small">{format(t.uploading, { percent: progress })}</p>}
       {pending && <p className="muted small">{t.checking}</p>}
       {!busy && result.saved && <p className="notice small">{t.saved}</p>}
+      {!busy && result.saved && result.warning && <p className="notice warn small">{t.warnings[result.warning]}</p>}
       {!busy && result.removed && <p className="notice small">{t.removed}</p>}
       {!busy && result.error && <p className="error">{t.errors[result.error]}</p>}
       <div className="row">

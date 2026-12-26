@@ -2,11 +2,11 @@ import { getApiSession } from "@/lib/session";
 import { writeFile } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { canChangeFiles, fileError } from "@/lib/files";
-import { PACK_FILE, PACK_MAX_BYTES } from "@/lib/resourcePack";
+import { PACK_NEW_FILE, PACK_MAX_BYTES } from "@/lib/resourcePack";
 
 // The resource pack page's "upload a file": the .zip is streamed into the
-// server's own files (PACK_FILE). Saving the form then checks it and gives
-// players the link to it (resourcepack/actions.ts).
+// server's own files (PACK_NEW_FILE). Saving the form then checks it, puts it in
+// place of the old pack and gives players the link to it (resourcepack/actions.ts).
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   // Only the panel's own pages may upload (browsers send Origin with XHR).
@@ -22,7 +22,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (!Number.isFinite(length) || length <= 0) return Response.json({ error: "uploadFailed" }, { status: 411 });
   if (length > PACK_MAX_BYTES) return Response.json({ error: "tooBig" }, { status: 413 });
   try {
-    await writeFile(server.id, PACK_FILE, req.body, length);
+    await writeFile(server.id, PACK_NEW_FILE, req.body, length);
     return Response.json({ ok: true });
   } catch (err) {
     const error = fileError(err);

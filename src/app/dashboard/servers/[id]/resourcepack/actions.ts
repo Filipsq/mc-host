@@ -15,13 +15,16 @@ import {
   checkUploadedPack,
   directPackUrl,
   isUploadedPack,
+  takeNewPack,
   uploadedPackUrl,
   type PackError,
 } from "@/lib/resourcePack";
+import type { PackWarning } from "@/lib/packCheck";
 
 export type PackState = {
-  error?: PackError | "promptTooLong" | "applyFailed" | "uploadFailed" | "noSpace" | "readOnly";
+  error?: PackError | "promptTooLong" | "applyFailed" | "noSpace" | "readOnly";
   saved?: boolean;
+  warning?: PackWarning; // saved, but some of it won't show
   removed?: boolean;
 };
 
@@ -47,7 +50,11 @@ export async function savePackAction(id: string, _: PackState, form: FormData): 
   const uploaded = form.get("source") === "upload";
   const prompt = String(form.get("prompt") ?? "").trim();
   if (prompt.length > PACK_PROMPT_MAX || /[\p{Cc}]/u.test(prompt)) return { error: "promptTooLong" };
-  const checked = uploaded ? await checkUploadedPack(server.id) : await checkPack(directPackUrl(String(form.get("url") ?? "")));
+  const checked = !uploaded
+    ? await checkPack(directPackUrl(String(form.get("url") ?? "")), server.version)
+    : form.get("fresh") === "1"
+      ? await takeNewPack(server.id, server.version)
+      : await checkUploadedPack(server.id, server.version);
   if ("error" in checked) return { error: checked.error };
   const url = uploaded ? uploadedPackUrl(server.id, checked.sha1) : directPackUrl(String(form.get("url") ?? ""));
   if (!uploaded && isUploadedPack(server.resourcePack)) await dropUploadedFile(server.id);
@@ -63,7 +70,7 @@ export async function savePackAction(id: string, _: PackState, form: FormData): 
   }
   await logServerEvent(server, "resourcePack", uploaded ? "wgrana paczka" : url);
   revalidatePath(`/dashboard/servers/${id}`, "layout");
-  return { saved: true };
+  return { saved: true, warning: checked.warning };
 }
 
 /** Takes the pack off: players join without being asked to download anything. */
