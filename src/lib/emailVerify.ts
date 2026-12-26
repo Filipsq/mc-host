@@ -28,12 +28,14 @@ export function verifyToken(userId: string, email: string, now = Date.now()) {
 export async function confirmEmail(token: string): Promise<string | null> {
   const [userId, expiresRaw, given] = token.split(".");
   const expires = Number(expiresRaw);
-  if (!userId || !given || !(expires > Date.now()) || !process.env.AUTH_SECRET) return null;
+  if (!userId || !given || !Number.isFinite(expires) || !process.env.AUTH_SECRET) return null;
   const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true, deletedAt: true } });
   if (!user || user.deletedAt) return null;
   const expected = Buffer.from(sign(userId, user.email, expires));
   const got = Buffer.from(given);
   if (got.length !== expected.length || !timingSafeEqual(got, expected)) return null;
+  // An old link of an address that's already confirmed is fine: nothing is left to do.
+  if (expires <= Date.now()) return user.emailVerifiedAt ? user.email : null;
   await markVerified(userId, user.email);
   return user.email;
 }
