@@ -5,6 +5,7 @@ import { getMessages } from "@/i18n/server";
 import { getServerFor } from "@/lib/access";
 import { AgentError, openFile } from "@/lib/agent";
 import { canChangeFiles, EDIT_MAX_BYTES } from "@/lib/files";
+import { fileVersion } from "@/lib/fileVersion";
 import { NBT_FILE, NbtError, toSnbt, unpackNbt } from "@/lib/nbt";
 import FileEditor from "./FileEditor";
 
@@ -45,7 +46,7 @@ export default async function EditFilePage({ params, searchParams }: Props) {
         <>
           {!canChangeFiles(server) && <p className="notice warn">{t.readOnly}</p>}
           {text.nbt && <p className="notice">{t.nbtNote}</p>}
-          <FileEditor id={server.id} path={path} initial={text.content} nbt={text.nbt} readOnly={!canChangeFiles(server)} t={t} />
+          <FileEditor id={server.id} path={path} initial={text.content} version={text.version} nbt={text.nbt} readOnly={!canChangeFiles(server)} t={t} />
         </>
       )}
     </div>
@@ -56,8 +57,9 @@ export default async function EditFilePage({ params, searchParams }: Props) {
 async function readNbtText(id: string, path: string) {
   try {
     const res = await openFile(id, path, { max: EDIT_MAX_BYTES });
-    const { packing, root, version } = await unpackNbt(new Uint8Array(await res.arrayBuffer()));
-    return { content: toSnbt(root.tag) + "\n", nbt: { packing, root: root.name, version } };
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const { packing, root, version } = await unpackNbt(bytes);
+    return { version: fileVersion(bytes), content: toSnbt(root.tag) + "\n", nbt: { packing, root: root.name, version } };
   } catch (err) {
     if (err instanceof NbtError) return "notText" as const;
     if (err instanceof AgentError) {
@@ -75,7 +77,7 @@ async function readText(id: string, path: string) {
     const res = await openFile(id, path, { max: EDIT_MAX_BYTES });
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.includes(0)) return "notText" as const;
-    return { content: new TextDecoder("utf-8", { fatal: true }).decode(bytes), nbt: undefined };
+    return { version: fileVersion(bytes), content: new TextDecoder("utf-8", { fatal: true }).decode(bytes), nbt: undefined };
   } catch (err) {
     if (err instanceof TypeError) return "notText" as const; // not UTF-8
     if (err instanceof AgentError) {

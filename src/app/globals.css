@@ -3441,3 +3441,14 @@ button.danger-solid:hover:not(:disabled) { background: rgb(248 113 113 / 0.85); 
 .ai-hero-open svg { color: var(--accent-strong); }
 .ai-open-link { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .ai-with-assistant svg { color: var(--accent-strong); vertical-align: -2px; }
+
+/* Settings: with unsaved changes the save button stays in sight, above the phone's bottom bar. */
+.save-bar { display: flex; flex-direction: column; gap: 8px; }
+.save-bar.dirty {
+  position: sticky; bottom: 12px; z-index: 5; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 10px 10px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+@media (max-width: 900px) {
+  body:has(.server-tabbar) .save-bar.dirty { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  body:has(.server-tabbar):has(.save-bar.dirty) .help { bottom: calc(168px + env(safe-area-inset-bottom)); }
+}

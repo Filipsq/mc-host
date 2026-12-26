@@ -937,6 +937,8 @@ const en: Messages = {
     },
   },
   settings: {
+    unsaved: "You have unsaved changes",
+    unsavedLeave: "You have unsaved settings. Leave anyway?",
     loaderVersion: {
       title: "{loader} version",
       auto: "Automatic (recommended)",
@@ -1287,7 +1289,10 @@ const en: Messages = {
     nbtLine: "Line {n}:",
     notText: "This file can't be edited in the browser: it isn't text or it's over 1 MB. You can download it.",
     unsaved: "You have unsaved changes. Leave anyway?",
+    loadNew: "Load the new version (your changes are lost)",
+    overwrite: "Save anyway",
     errors: {
+      changed: "Someone changed this file since you opened it. Nothing has been saved yet.",
       busy: "A backup is being made or restored. Please try again in a moment.",
       exists: "A file or folder with that name already exists.",
       notFound: "That file or folder is gone. Refresh the page.",

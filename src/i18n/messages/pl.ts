@@ -936,6 +936,8 @@ const pl = {
     },
   },
   settings: {
+    unsaved: "Masz niezapisane zmiany",
+    unsavedLeave: "Masz niezapisane zmiany w ustawieniach. Na pewno wyjść?",
     loaderVersion: {
       title: "Wersja {loader}",
       auto: "Automatycznie (zalecana)",
@@ -1286,7 +1288,10 @@ const pl = {
     nbtLine: "Linia {n}:",
     notText: "Tego pliku nie da się edytować w przeglądarce: nie jest tekstowy albo ma ponad 1 MB. Możesz go pobrać.",
     unsaved: "Masz niezapisane zmiany. Na pewno wyjść?",
+    loadNew: "Wczytaj nową wersję (Twoje zmiany przepadną)",
+    overwrite: "Zapisz mimo to",
     errors: {
+      changed: "Ktoś zmienił ten plik, odkąd go otworzyłeś. Jeszcze nic nie zapisaliśmy.",
       busy: "Trwa robienie albo przywracanie kopii zapasowej. Spróbuj za chwilę.",
       exists: "Plik albo folder o tej nazwie już istnieje.",
       notFound: "Tego pliku albo folderu już nie ma. Odśwież stronę.",

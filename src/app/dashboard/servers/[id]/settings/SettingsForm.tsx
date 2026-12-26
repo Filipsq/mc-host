@@ -7,6 +7,7 @@ import { DIFFICULTIES, GAME_MODES, MOTD_MAX, SPAWN_PROTECTION_MAX, VIEW_DISTANCE
 import { format, type Messages } from "@/i18n/messages";
 import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
 import { useServerJob } from "../JobProvider";
+import { useFormDirty } from "./useFormDirty";
 import MotdPalette from "./MotdPalette";
 import MotdPreview from "./MotdPreview";
 
@@ -55,6 +56,7 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
   useEffect(() => {
     if (state.started) watch();
   }, [state, watch]);
+  const { form, dirty, check } = useFormDirty(state.started && state, t.unsavedLeave);
   const [version, setVersion] = useState(initial.version);
   const [whitelist, setWhitelist] = useState(initial.whitelist);
   const [motd, setMotd] = useState(initial.motd);
@@ -67,6 +69,8 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
 
   return (
     <form
+      ref={form}
+      onChange={check}
       className="card stack"
       // `action` only serves a submit made before the page's script has loaded.
       action={action}
@@ -265,9 +269,12 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
       <p className="muted small">{t.opHint}</p>
       <p className="muted small">{t.restartNote}</p>
       {state.error && <p className="error">{t.errors[state.error].replace("{player}", state.player ?? "")}</p>}
-      <button type="submit" disabled={pending}>
-        {pending ? t.saving : t.save}
-      </button>
+      <div className={dirty ? "save-bar dirty" : "save-bar"}>
+        {dirty && !pending && <span className="small">{t.unsaved}</span>}
+        <button type="submit" disabled={pending}>
+          {pending ? t.saving : t.save}
+        </button>
+      </div>
     </form>
   );
 }
