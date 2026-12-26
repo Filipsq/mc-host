@@ -107,7 +107,7 @@ export type CreateServerSpec = {
   onlineMode: boolean; // false: non-premium (Java on Paper, or a mod loader or pack where a login mod runs)
   ownLogin?: boolean; // non-premium with the owner's own login plugin: no AuthMe/EasyAuth/EasyLogin from us
   alphaMods?: boolean; // mod loaders: mods with only alpha builds may install (the owner agreed)
-  crossplay?: boolean; // Bedrock players join too, through Geyser (Java on Paper only)
+  crossplay?: boolean; // Bedrock players join too, through Geyser (Java on Paper, Fabric or NeoForge)
   voiceHost?: string; // Java only: the machine players' games reach Simple Voice Chat on
   xbox?: boolean; // Bedrock, or Java with crossplay: console players join through an Xbox account (src/lib/xbox.ts); false signs it out
   allowFlight: boolean; // Java only

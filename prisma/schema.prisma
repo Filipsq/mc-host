@@ -389,8 +389,8 @@ model Server {
   // True for servers made since 2026-11-14 (owners add a login plugin themselves); older
   // non-premium servers keep our AuthMe until non-premium is turned off and on again.
   ownLogin             Boolean        @default(true)
-  // Java on Paper only: Bedrock players (phones, consoles, Windows) join too, through the
-  // Geyser plugin on the server's port over UDP.
+  // Java on Paper, or Fabric and NeoForge from 26.3 (canCrossplay): Bedrock players (phones,
+  // consoles, Windows) join too, through Geyser on the server's port over UDP.
   crossplay            Boolean        @default(false)
   // Java on Paper 1.20.6+ only: the mchosting-link plugin, /hub to the mchosting.pl network's hub
   // and /wroc back (src/lib/hubLink.ts). The key pair signs players' return tickets; made the

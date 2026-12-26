@@ -509,6 +509,11 @@ const en: Messages = {
     bedrockJoin: "In Bedrock, enter the address and port separately under Servers → Add Server.",
     javaAddress: "From computers (Java)",
     crossplayAddress: "From phones, consoles and Windows 10/11 (Bedrock)",
+    crossplayOff: "Off. Turn it on and the address and port show up here.",
+    crossplayNone: "They can't join this server. Crossplay works without mods, and on Fabric and NeoForge from Minecraft 26.3 (not 26.4).",
+    crossplayTurnOn: "Turn on crossplay",
+    copyAddress: "Copy address",
+    copyPort: "Copy port",
     crossplaySleeping: "A sleeping server wakes up when someone tries to join. A Bedrock player sees an error then and can join again after about a minute.",
     start: "Start",
     stop: "Stop",
@@ -1105,7 +1110,8 @@ const en: Messages = {
     crossplay: "Crossplay: let in players on phones and consoles too (Bedrock)",
     crossplayHint:
       "Players of Minecraft on a phone, console or Windows 10/11 join with the address {host} and port {port}, without a Java account. Their names start with a dot. They need the latest version of the game. The whitelist only lets in Java players.",
-    crossplayPaperOnly: "Crossplay with Bedrock works on servers without mods.",
+    crossplayPaperOnly: "Crossplay with Bedrock works on servers without mods, and on Fabric and NeoForge from Minecraft 26.3 (not 26.4).",
+    crossplayMods: "On a server with mods they get in only if the mods work on the server's side. If players need a mod too (new blocks, items, mobs), Bedrock can't connect.",
     crossplayOn: "crossplay",
     hubLink: "Link to the mchosting.pl hub: the /hub command",
     hubLinkHint:

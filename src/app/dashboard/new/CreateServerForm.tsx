@@ -260,6 +260,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
     return gb ? planForRam(gb) : MODPACK_MIN_PLAN;
   };
   // tModLoader needs more memory than the free plan has.
+  const crossplayOffered = canCrossplay({ edition: edition as Edition, kind: mods ? loader : gameById(game).kind, version: mods ? modVersion : "LATEST" });
   const tmod = edition === "TERRARIA" && terrariaKind === "tmodloader";
   const other = isOtherGame(edition as Edition) ? (edition as (typeof OTHER_GAMES)[number]) : null;
   const minPlan = other ? OTHER_GAME_MIN_PLAN[other] : modded ? packPlan(pack) : tmod ? TMOD_MIN_PLAN : "FREE";
@@ -406,7 +407,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
               <button type="button" key={label} aria-pressed={edition==="BEDROCK"?i===1:crossplay?i===2:i===0}
                 onClick={()=>{
                   const ed=i===1?"BEDROCK":"JAVA";
-                  const nextGame=i===2 && !canCrossplay({edition:"JAVA",kind:gameById(game).kind})?"survival":game;
+                  const nextGame=i===2 && !canCrossplay({edition:"JAVA",kind:game==="mods"?loader:gameById(game).kind,version:game==="mods"?modVersion:"LATEST"})?"survival":game;
                   setGame(nextGame);setEdition(ed);setCrossplay(i===2);applyPlayers(step,{edition:ed,game:nextGame});
                 }}>
                 {label}<span className="muted small">{["Java Edition","Bedrock · Windows 10/11","Java + Bedrock"][i]}</span>
@@ -507,7 +508,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           )}
         </div>
       <section className="card wizard-review">
-        {[edition==="JAVA" ? (crossplay && canCrossplay({edition,kind:gameById(game).kind})?"Minecraft Java + Bedrock":"Minecraft Java") : EDITION_NAMES[edition as Edition],
+        {[edition==="JAVA" ? (crossplay && crossplayOffered?"Minecraft Java + Bedrock":"Minecraft Java") : EDITION_NAMES[edition as Edition],
           edition==="JAVA"?t.games[game]:edition==="TERRARIA"?terrariaKind:EDITION_NAMES[edition as Edition],
           planName(plan)+" · "+PLAYER_STEPS[step].label+" "+w.players].map((item,i)=>(
             <div key={i}>{item}<button type="button" className="secondary" onClick={()=>go(i)}>{w.edit}</button></div>
@@ -645,12 +646,12 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           </span>
         </label>
       )}
-      {edition === "JAVA" && canCrossplay({ edition, kind: gameById(game).kind }) && (
+      {crossplayOffered && (
         <label className="check">
           <input type="checkbox" name="crossplay" checked={crossplay} onChange={(e) => setCrossplay(e.target.checked)} />
           <span className="stack-tight">
             <span>{settings.crossplay}</span>
-            <span className="muted small">{t.crossplayHint}</span>
+            <span className="muted small">{t.crossplayHint} {mods && settings.crossplayMods}</span>
           </span>
         </label>
       )}
@@ -821,7 +822,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
       </div>
       </aside>
       {(mods || modded || tmod || wanted>planById("FREE").ramGb) && stage<3 && plan!=="FREE" &&
-        <p className="notice" role="status">{modded || tmod?w.required:w.recommend} <strong>{planName(plan)}</strong> · {planById(plan).ramGb} GB RAM. {crossplay && (mods || modded) && w.javaOnly}</p>}
+        <p className="notice" role="status">{modded || tmod?w.required:w.recommend} <strong>{planName(plan)}</strong> · {planById(plan).ramGb} GB RAM. {crossplay && (mods || modded) && !crossplayOffered && w.javaOnly}</p>}
       <div className="wizard-actions">
         {stage>0 && <button type="button" className="secondary" onClick={()=>go(stage-1)}>← {w.back}</button>}
         {stage<3 && <span aria-live="polite">{planName(plan)}<strong>{paying ? total : formatPrice(0,money.currency as Currency,money.locale)}</strong>

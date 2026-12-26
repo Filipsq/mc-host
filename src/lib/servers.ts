@@ -251,7 +251,7 @@ export function bedrockHost(server: Pick<Server, "subdomain" | "node">) {
   return server.node === MAIN_NODE ? javaHost(server) : nodeById(server.node).host;
 }
 
-export function crossplayAddress(server: Pick<Server, "edition" | "kind" | "crossplay" | "subdomain" | "port" | "node">) {
+export function crossplayAddress(server: Pick<Server, "edition" | "kind" | "version" | "crossplay" | "subdomain" | "port" | "node">) {
   if (!server.crossplay || !canCrossplay(server)) return null;
   return { host: bedrockHost(server), port: server.port };
 }

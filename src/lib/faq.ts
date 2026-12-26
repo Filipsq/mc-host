@@ -104,7 +104,7 @@ export function faqGroups(): FaqGroup[] {
         },
         {
           q: "Czy gracze z telefonu wejdą na serwer Java?",
-          a: "Tak, jeśli serwer nie ma modów i ma włączony crossplay. Zobacz [crossplay Java i Bedrock](/poradniki/crossplay-java-bedrock).",
+          a: "Tak, jeśli serwer ma włączony crossplay. Działa bez modów oraz na Fabricu i NeoForge od Minecrafta 26.3 (bez 26.4), o ile gracze nie muszą mieć tych modów u siebie. Zobacz [crossplay Java i Bedrock](/poradniki/crossplay-java-bedrock).",
         },
         {
           q: "Czy mogę wejść z Xboxa, PlayStation albo Switcha?",

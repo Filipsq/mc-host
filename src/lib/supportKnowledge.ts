@@ -22,7 +22,7 @@ ${planLines}
 - Plan nie odnawia się sam, chyba że przy płatności kartą klient włączy automatyczne odnawianie. Po końcu okresu serwer jest zawieszony, świat zostaje; po 21 dniach zawieszenia płatny serwer jest usuwany.
 - "Ulepsz plan" w panelu: płaci się tylko różnicę za pozostałe dni.
 
-JAK DOŁĄCZYĆ: Java: Tryb wieloosobowy > Dodaj serwer > adres np. nazwa.mchosting.pl. Bedrock: Serwery > Dodaj serwer, adres i port osobno (są na stronie serwera w panelu, karta "Jak dołączyć"). Java bez modów ma crossplay: gracze z telefonu/konsoli wchodzą na ten sam adres i port Bedrock pokazany w panelu.
+JAK DOŁĄCZYĆ: Java: Tryb wieloosobowy > Dodaj serwer > adres np. nazwa.mchosting.pl. Bedrock: Serwery > Dodaj serwer, adres i port osobno (są na stronie serwera w panelu, w Przeglądzie pod adresem Java). Java bez modów ma crossplay, Fabric i NeoForge od 26.3 (bez 26.4) też, gdy włączy się go w Ustawieniach (tylko z modami, których gracze nie muszą mieć): gracze z telefonu wchodzą na adres i port Bedrock pokazane w panelu. Forge i paczki modów crossplay nie mają.
 
 MENU SERWERA W PANELU (po lewej, na telefonie na dole "Więcej"; Ctrl+K = wyszukiwarka):
 - Przegląd: stan, Uruchom / Zatrzymaj / Restart, adres, gracze online, RAM i CPU. Na górze każdej strony panelu klika się wprost w ikonę, nazwę, wersję albo liczbę graczy, żeby je zmienić (ikona i wersja: Java). "Szybkie zmiany": tryb gry, trudność, PvP, limit graczy, non-premium jednym kliknięciem.

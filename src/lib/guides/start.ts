@@ -121,7 +121,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
         {
           heading: "Ograniczenia crossplay",
           body: [
-            "- Mody działają tylko na Javie. Serwer z modami (Fabric, Forge, NeoForge, paczki modów) nie przyjmie graczy z Bedrocka.",
+            "- Mody działają tylko na Javie. Na Fabricu i NeoForge od Minecrafta 26.3 (bez 26.4) crossplay da się włączyć, ale gracze z Bedrocka wejdą tylko wtedy, gdy mody działają po stronie serwera i gracze nie muszą ich mieć. Forge i paczki modów nie przyjmą graczy z Bedrocka.",
             "- Geyser zawsze obsługuje najnowszą wersję Bedrocka. Gracz Bedrock musi mieć aktualną grę, a serwer Java może mieć starszą wersję (pomaga w tym dodatek ViaVersion).",
             "- Niektóre rzeczy wyglądają inaczej: menu z pluginów (GUI ze skrzynek) działają, ale własne tekstury z paczki zasobów Java nie przenoszą się na Bedrocka.",
             "- Pluginy sprawdzające nicki muszą znać kropkę przed nickiem Bedrock. Przy białej liście dopisz gracza razem z kropką.",
