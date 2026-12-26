@@ -1,15 +1,16 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { logServerEvent } from "@/lib/serverEvents";
 import { AgentError, openFile, writeFile, writeFilePart } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
-import { fileError, canChangeFiles } from "@/lib/files";
+import { fileError, canChangeFiles, EDIT_SAVE_MAX_BYTES } from "@/lib/files";
+import { changedSince, fileVersion } from "@/lib/fileVersion";
 import { fromSnbt, NbtError, packNbt, type NbtPacking } from "@/lib/nbt";
 
 // Downloads and uploads for the file manager, streamed between the browser
 // and the agent after checking that the user may use the server's files.
 
 async function ownedServer(req: Request, params: Promise<{ id: string }>) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return null;
   const { id } = await params;
   const path = new URL(req.url).searchParams.get("path") ?? "";
@@ -54,8 +55,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const total = Number(query.get("total") ?? NaN);
   const offset = Number(query.get("offset") ?? NaN);
   const isPart = query.has("total");
+  // An edit from the editor names the content it opened; another person may have saved since.
+  const base = query.get("base");
+  let version: string | undefined;
   try {
-    if (isPart) {
+    if (base) {
+      if (await changedSince(found.server.id, found.path, base)) return Response.json({ error: "changed" }, { status: 409 });
+      if (length > EDIT_SAVE_MAX_BYTES) return Response.json({ error: "tooBig" }, { status: 413 });
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      await writeFile(found.server.id, found.path, bytes, bytes.length);
+      version = fileVersion(bytes);
+    } else if (isPart) {
       if (![total, offset, length].every((n) => Number.isSafeInteger(n) && n >= 0)) return Response.json({ error: "failed" }, { status: 400 });
       await writeFilePart(found.server.id, found.path, { offset, total, length }, req.body);
       // Only the last part makes the file.
@@ -66,7 +76,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     // One line per folder per 10 minutes, so uploading 100 files isn't 100 lines.
     const folder = found.path.includes("/") ? found.path.slice(0, found.path.lastIndexOf("/")) : ".";
     await logServerEvent(found.server, "fileEdit", found.path, { ref: `${folder}@${Math.floor(Date.now() / 600_000)}` });
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, version });
   } catch (err) {
     if (isPart && err instanceof AgentError) {
       // The earlier parts are gone: the browser sends the file again from the start.
@@ -79,7 +89,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 const PACKINGS: NbtPacking[] = ["gzip", "zlib", "raw", "bedrock", "le"];
-const NBT_TEXT_MAX = 32 * 1024 * 1024;
 
 /** An edit of a binary NBT file (level.dat etc.): the editor sends text, the file gets NBT packed like before. */
 async function saveNbt(id: string, path: string, req: Request, packing: string) {
@@ -89,7 +98,7 @@ async function saveNbt(id: string, path: string, req: Request, packing: string) 
   const version = Number(query.get("v") ?? 10);
   if (!Number.isInteger(version) || version < 0 || version > 0xffffffff) return Response.json({ error: "failed" }, { status: 400 });
   const text = await req.text();
-  if (text.length > NBT_TEXT_MAX) return Response.json({ error: "tooBig" }, { status: 413 });
+  if (text.length > EDIT_SAVE_MAX_BYTES) return Response.json({ error: "tooBig" }, { status: 413 });
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = await packNbt({ name: root, tag: fromSnbt(text) }, packing as NbtPacking, version);
@@ -98,8 +107,10 @@ async function saveNbt(id: string, path: string, req: Request, packing: string) 
     throw err;
   }
   try {
+    const base = query.get("base");
+    if (base && (await changedSince(id, path, base))) return Response.json({ error: "changed" }, { status: 409 });
     await writeFile(id, path, bytes, bytes.length);
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, version: fileVersion(bytes) });
   } catch (err) {
     return Response.json({ error: fileError(err) }, { status: 400 });
   }

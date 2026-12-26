@@ -27,8 +27,11 @@ import { isWorking } from "@/lib/assistantWork";
 import AssistantChat from "./AssistantChat";
 import BuyAssistantForm, { type BuyOption, type BuyProps } from "./BuyAssistantForm";
 import AutoRefresh from "@/components/AutoRefresh";
+import { panelTitle } from "@/lib/panelTitle";
 
 const LOW_PERCENT = 20; // from here on the page says the limit is running out
+
+export const generateMetadata = panelTitle((t) => t.assistant.nav);
 
 // The AI assistant (src/lib/assistant.ts): what it does and its levels to buy,
 // then the days and limit left, the chat with a microphone, top-ups, changing
@@ -58,7 +61,7 @@ export default async function AssistantPage({
       ? db.payment.findFirst({ where: { serverId: server.id, OR: [{ aiDays: { gt: 0 } }, { aiCreditUsd: { gt: 0 } }] }, orderBy: { createdAt: "desc" }, select: { status: true } })
       : null,
   ]);
-  const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(d);
+  const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(d);
   const price = (p: Record<Currency, number>) => formatPrice(p[currency], currency, locale);
   const percent = creditPercent(server);
   const level = assistantLevel(server.aiLevel);
@@ -67,12 +70,8 @@ export default async function AssistantPage({
   const waiting = payment === "success" && (!paid || lastOrder?.status === "PENDING");
   const low = ready && percent <= LOW_PERCENT;
 
-  /** What a budget is enough for at a level: small requests in its cheapest mode, scripts in its best one. */
-  const enough = (text: string, usd: number, brains: readonly Brain[]) => {
-    const best = brains[brains.length - 1];
-    const count = { small: jobsFor(usd, brains[0]).small, script: jobsFor(usd, best).script };
-    return format(text, { jobs: format(brains.length > 1 ? t.jobsModes : t.jobs, { ...count, fast: t.brains[brains[0]].name, mode: t.brains[best].name }) });
-  };
+  /** What a budget is enough for in one mode; levels are compared in the mode they all have. */
+  const enough = (text: string, usd: number, brain: Brain = "fast") => format(text, { jobs: format(t.jobs, { ...jobsFor(usd, brain), mode: t.brains[brain].name }) });
   const levelOptions: BuyOption[] = levelsToBuy(server).map((l) => {
     const times = Math.floor(l.creditUsd / ASSISTANT_LEVELS[0].creditUsd);
     return {
@@ -83,7 +82,7 @@ export default async function AssistantPage({
         t.levels[l.id].for,
         format(l.brains.length > 1 ? t.modes : t.mode, { list: l.brains.map((b) => t.brains[b].name).join(", ") }),
         ...(times > 1 ? [format(t.limitTimes, { n: times })] : []),
-        enough(t.enoughFor, l.creditUsd, l.brains),
+        enough(t.enoughFor, l.creditUsd),
       ],
     };
   });
@@ -91,7 +90,7 @@ export default async function AssistantPage({
     value: `topup:${p.id}`,
     name: format(t.topupMore, { percent: Math.round((p.creditUsd / level.creditUsd) * 20) * 5 }),
     price: price(p.price),
-    lines: [enough(t.enoughFor, p.creditUsd, level.brains)],
+    lines: [enough(t.enoughFor, p.creditUsd)],
   }));
   const buy: BuyProps = { serverId: server.id, billing: all.billing, legal: all.legal, errors: all.server.errors, cashbill: paysafecardEnabled(currency), adminTest };
   const topup = (
@@ -128,7 +127,6 @@ export default async function AssistantPage({
           <div className={`meter ${low ? "mid" : ""}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t.creditLabel}>
             <span style={{ width: `${percent}%` }} />
           </div>
-          {ready && <p className="muted small">{enough(t.leftFor, server.aiCreditUsd, level.brains)}</p>}
           {low && (
             <p className="notice">
               {t.limitLow} <a href="#doladuj">{t.limitLowLink}</a>
@@ -150,6 +148,7 @@ export default async function AssistantPage({
           task={ready && server.aiTask ? server.aiTask : undefined}
           brains={level.brains}
           names={t.brains}
+          left={Object.fromEntries(level.brains.map((b) => [b, enough(t.leftFor, server.aiCreditUsd, b)]))}
           t={t.chat}
         />
       )}

@@ -5,6 +5,9 @@ import { getMessages } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { CREATOR_DISCOUNT, CREATOR_GOAL, FREE_STARTER_DAYS } from "@/lib/creator";
 import ReferralProgram, { type ProgramSearch } from "../../../invite/ReferralProgram";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.creator.nav);
 
 // The owner's creator code and invites, in the server panel's menu too. They
 // belong to the account, so this is the same as /dashboard/invite.

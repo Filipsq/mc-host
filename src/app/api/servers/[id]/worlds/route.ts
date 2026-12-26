@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { openWorldDownload } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { fileError } from "@/lib/files";
@@ -6,7 +6,7 @@ import { isKnownWorldName } from "@/lib/worlds";
 
 // Downloads a world as a zip (Java) or .mcworld (Bedrock), streamed from the agent.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return new Response("Not found", { status: 404 });
   const { id } = await params;
   const name = new URL(req.url).searchParams.get("name") ?? "";

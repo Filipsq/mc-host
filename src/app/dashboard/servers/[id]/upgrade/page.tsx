@@ -8,8 +8,11 @@ import { formatPrice, plans } from "@/lib/plans";
 import { canUpgrade, upgradeCost } from "@/lib/upgrade";
 import UpgradeForm from "./UpgradeForm";
 import { paysafecardEnabled } from "@/lib/cashbill";
+import { panelTitle } from "@/lib/panelTitle";
 
 const DAY = 24 * 60 * 60 * 1000;
+
+export const generateMetadata = panelTitle((t) => t.panel.upgrade);
 
 // A bigger plan for the rest of the paid period: pick a plan, see what changes
 // and pay only the difference (src/lib/upgrade.ts).
@@ -27,7 +30,7 @@ export default async function UpgradePage({ params }: { params: Promise<{ id: st
   const now = new Date();
   const money = (n: number) => formatPrice(n, currency, locale);
   const current = plans.findIndex((p) => p.id === server.plan);
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(server.paidUntil!);
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(server.paidUntil!);
 
   return (
     <div className="wide-form stack">

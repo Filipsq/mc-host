@@ -13,16 +13,23 @@ import { canUpgrade } from "@/lib/upgrade";
 import { START_OFFER_DISCOUNT, startOfferEnds } from "@/lib/startOffer";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn } from "@/lib/blackFriday";
 import { CHRISTMAS_DISCOUNT, isChristmasCode } from "@/lib/christmas";
+import { CREATOR_DISCOUNT } from "@/lib/creator";
+import { HALLOWEEN_DISCOUNT, isHalloweenCode } from "@/lib/halloween";
 import { RENEW_CODE_DISCOUNT, activeRenewCode } from "@/lib/renewCode";
 import { RENEW_BEFORE_MS } from "@/lib/renewal";
 import { renewalPriceFor } from "@/lib/priceChange";
 import { PERIOD_DAYS, type PeriodDays } from "@/lib/periods";
 import type { Currency } from "@/i18n/config";
+import { canChipIn, chipInsOn } from "@/lib/chipIn";
+import ChipInCard from "./ChipInCard";
 import CheckoutForm from "./CheckoutForm";
 import AutoRenewButton from "./AutoRenewButton";
 import { paysafecardEnabled } from "@/lib/cashbill";
+import { panelTitle } from "@/lib/panelTitle";
 
 const HOUR = 60 * 60 * 1000;
+
+export const generateMetadata = panelTitle((t) => t.billing.title);
 
 export default async function BillingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ plan?: string; kod?: string; dni?: string }> }) {
   const session = await getSession();
@@ -36,12 +43,26 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
   const christmas = server.status === "AWAITING_PAYMENT" && isChristmasCode(server.promoCode ?? "");
   const now = new Date();
   const activePaid = server.plan !== "FREE" && server.paidUntil && server.paidUntil > now;
-  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
+  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Warsaw" });
   // The start offer (startOffer.ts) takes a first payment's discount off at checkout.
   const offerEnds = activePaid ? null : await startOfferEnds(session.user.id, now);
   // The renewal code from the reminder (renewCode.ts): paid servers get a code field, filled in from ?kod= or with their own code.
   const code = server.plan !== "FREE" && server.status !== "AWAITING_PAYMENT" ? activeRenewCode(server, now) : null;
   const codeField = server.plan === "FREE" || server.status === "AWAITING_PAYMENT" ? null : (query.kod?.slice(0, 40) ?? code?.code ?? "");
+
+  // The same order as in startCheckout (billing.ts), so the total here is what checkout takes.
+  const firstPayment = server.status === "AWAITING_PAYMENT";
+  const sale = blackFridayOn()
+    ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }), first: true }
+    : firstPayment && server.creatorId
+      ? { percent: CREATOR_DISCOUNT }
+      : christmas
+        ? { percent: CHRISTMAS_DISCOUNT, note: format(t.christmas.applied, { percent: CHRISTMAS_DISCOUNT }) }
+        : firstPayment && isHalloweenCode(server.promoCode ?? "")
+          ? { percent: HALLOWEEN_DISCOUNT }
+          : offerEnds
+            ? { percent: START_OFFER_DISCOUNT }
+            : undefined;
 
   const status =
     server.plan === "FREE"
@@ -52,7 +73,8 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
           ? { label: b.statuses.active, tone: " ok" }
           : { label: b.statuses.suspended, tone: " bad" };
   const msLeft = activePaid ? server.paidUntil!.getTime() - now.getTime() : 0;
-  const left = msLeft >= 24 * HOUR ? format(b.left, { n: Math.floor(msLeft / (24 * HOUR)) }) : format(b.leftHours, { n: Math.max(1, Math.floor(msLeft / HOUR)) });
+  const daysLeft = Math.floor(msLeft / (24 * HOUR));
+  const left = msLeft >= 24 * HOUR ? format(b.left[new Intl.PluralRules(locale).select(daysLeft) as keyof typeof b.left] ?? b.left.other, { n: daysLeft }) : format(b.leftHours, { n: Math.max(1, Math.floor(msLeft / HOUR)) });
 
   // What the next automatic charge will be, in the currency the card paid in.
   const renewCurrency = (server.renewCurrency ?? currency) as Currency;
@@ -95,6 +117,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
             </>
           )}
         </dl>
+        <Link className="small" href={`/dashboard/servers/${server.id}/historia?co=platnosci`}>{t.ownHistory.payments}</Link>
       </section>
 
       {canUpgrade(server, now) && (
@@ -120,6 +143,8 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
           {renewal && <AutoRenewButton serverId={server.id} on={!renewal.on} label={renewal.on ? b.turnOff : b.turnOn} />}
         </section>
       )}
+
+      {chipInsOn() && canChipIn(server) && <ChipInCard server={server} locale={locale} all={t} />}
 
       {code && (
         <p className="notice success">
@@ -158,9 +183,9 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
         money={{ locale, currency }}
         adminTest={server.adminTest && (await isAdmin(session.user.id))}
         renewCode={codeField}
-        sale={christmas
-          ? { percent: CHRISTMAS_DISCOUNT, note: format(t.christmas.applied, { percent: CHRISTMAS_DISCOUNT }) }
-          : blackFridayOn() ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }) } : undefined}
+        sale={sale}
+        code={code ? { value: code.code, percent: RENEW_CODE_DISCOUNT } : undefined}
+        paid={{ plan: server.plan, until: server.paidUntil?.getTime() ?? null, now: now.getTime() }}
         addons={{
           // The own domain is for Java addresses only.
           options: addonOptions(t, currency).filter((o) => addonFits(o.id, server.edition)),

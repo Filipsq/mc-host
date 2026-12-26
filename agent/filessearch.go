@@ -99,6 +99,9 @@ func (a *agent) filesSearch(w http.ResponseWriter, r *http.Request) {
 		if p == dir {
 			return nil
 		}
+		if p == trashDir {
+			return fs.SkipDir
+		}
 		seen++
 		if seen > searchMaxSeen || (seen%1000 == 0 && (time.Now().After(deadline) || ctx.Err() != nil)) {
 			partial = true

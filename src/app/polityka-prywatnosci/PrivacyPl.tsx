@@ -62,7 +62,7 @@ export default function PrivacyPl({ site }: { site: string }) {
               <td>art. 6 ust. 1 lit. b – wykonanie umowy</td>
             </tr>
             <tr>
-              <td>Płatności: Plan, kwota, waluta, status, identyfikator płatności Stripe</td>
+              <td>Płatności: Plan, kwota, waluta, status, identyfikator płatności Stripe lub CashBill</td>
               <td>Rozliczenie płatności i obowiązki podatkowe</td>
               <td>art. 6 ust. 1 lit. b i c – umowa i obowiązek prawny</td>
             </tr>
@@ -105,6 +105,13 @@ export default function PrivacyPl({ site }: { site: string }) {
         <li>
           <strong>Hetzner Online GmbH</strong> (Niemcy) – dostawca serwerów, na których działają Serwis i Serwery
           gry; dane są przechowywane w Niemczech.
+        </li>
+        <li>
+          <strong>netcup GmbH</strong> (Niemcy) – dostawca serwerów, na których działa część Serwerów gier.
+        </li>
+        <li>
+          <strong>CashBill S.A.</strong> (Polska) – obsługa płatności BLIK-iem, przelewem i paysafecard. Przekazujemy jej kwotę, tytuł
+          płatności i adres e-mail płacącego.
         </li>
         <li>
           <strong>Stripe Payments Europe, Ltd.</strong> (Irlandia) – obsługa płatności. Stripe może przekazywać dane

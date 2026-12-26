@@ -18,7 +18,7 @@ export function cleanFilePath(input: string): string | null {
 }
 
 /** Keys and logins the platform keeps on the server; not for the assistant at all. */
-export const isPrivateFile = (path: string) => /^plugins\/MchostingLink(\/|$)/i.test(path) || /^\.mchost/i.test(path) || /^\.rcon-cli/i.test(path);
+export const isPrivateFile = (path: string) => /^plugins\/MchostingLink(\/|$)/i.test(path) || /^\.mchost/i.test(path) || /^\.rcon-cli/i.test(path) || /(^|\/)\.env[^/]*$|\.(pem|key|p12|jks)$/i.test(path);
 
 const TEXT_FILE = /\.(ya?ml|json5?|toml|conf|cfg|ini|properties|txt|sk|lang|mcfunction|mcmeta|hocon|js|zs|snbt|csv|md)$/i;
 
@@ -32,14 +32,34 @@ export function whyNotWritable(path: string): string | null {
   return null;
 }
 
-const SECRET = /^(\s*(?:[-"'\w.]*(?:password|passwd|secret|token|api[-_]?key|private[-_]?key|webhook)[-\w.]*["']?)\s*[:=]\s*)(?!\s*(?:["']{2}|true|false|null|\d{1,3})\s*,?\s*$)\S.*$/i;
+const SECRET = /^(\s*(?:[-"'\w.]*(?:password|passwd|secret|token|api[-_]?key|private[-_]?key|webhook|has[lł]o|licen[sc]e[-_]?key)[-\w.]*["']?)\s*[:=]\s*)(?!\s*(?:["']{2}|true|false|null|\d{1,3})\s*,?\s*$)\S.*$/i;
+
+// Short names that are also parts of ordinary words ("passive-mobs", "keyboard"), so only whole ones.
+const SECRET_WORD = /^(\s*(?:-\s+)?["']?(?:[-\w.]*[-_.])?(?:pass|pwd|pin|license|licence)["']?\s*[:=]\s*)(?!\s*(?:["']{2}|true|false|null)\s*,?\s*$)\S.*$/i;
+// "key: diamond" is a crate's key; only a long mix of letters and digits is a real one.
+const LONG_KEY = /^(\s*(?:-\s+)?["']?(?:[-\w.]*[-_.])?key["']?\s*[:=]\s*)["']?(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+/=-]{20,}["']?,?\s*$/i;
+// "tokens:" with its values listed below.
+const SECRET_LIST = /^(\s*)["']?[-\w.]*(?:password|passwd|secret|token|api[-_]?key)s["']?\s*:\s*$/i;
+const LOGIN_URL = /(\w:\/\/[^\s:@/]*:)[^\s@/]+(?=@)/g;
+
+/** A line of console output or a config with logins inside addresses, and "password=..." anywhere, taken out. */
+export const hideInline = (text: string) =>
+  text.replace(LOGIN_URL, `$1${HIDDEN}`).replace(/\b((?:password|passwd|token|secret|api[-_]?key|has[lł]o)["']?\s*[=:]\s*)(?!\[hidden\])["']?[^\s"',;]+/gi, `$1${HIDDEN}`);
 
 /** The text with the values of passwords, tokens and keys taken out. */
-export const hideSecrets = (text: string) =>
-  text
+export function hideSecrets(text: string) {
+  let list = -1; // how far in the "tokens:" list we're under stands
+  return text
     .split("\n")
-    .map((line) => line.replace(SECRET, (_, key: string) => `${key}${HIDDEN}`))
+    .map((line) => {
+      const item = list >= 0 && line.match(/^(\s*)(-\s+)\S/);
+      if (item && item[1].length >= list) return `${item[1]}${item[2]}${HIDDEN}`;
+      if (line.trim()) list = line.match(SECRET_LIST)?.[1].length ?? -1;
+      const key = (_: string, k: string) => `${k}${HIDDEN}`;
+      return line.replace(SECRET, key).replace(SECRET_WORD, key).replace(LONG_KEY, key).replace(LOGIN_URL, `$1${HIDDEN}`);
+    })
     .join("\n");
+}
 
 const SHOWN_CHARS = 20_000; // from a line on: a long script in a few reads
 const FOUND_CHARS = 10_000; // around the matches of find

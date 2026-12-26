@@ -24,7 +24,7 @@ type LevelSpec = {
   // USD a purchase lets Claude cost us: 35-47% of the price at 4.15 zł, so VAT,
   // the payment fee (paysafecard's 14% too) and a profit fit in the rest.
   creditUsd: number;
-  brains: readonly Brain[]; // the last one is the default
+  brains: readonly Brain[]; // cheapest first; the first one is the default
 };
 
 export const ASSISTANT_LEVELS: LevelSpec[] = [

@@ -69,7 +69,7 @@ export function basicGuides({ free, starter, standard, pro, max }: GuidePlans): 
       faq: [
         {
           q: "Czy da się założyć serwer Minecraft za darmo?",
-          a: `Tak. Darmowy plan ma ${free.ramGb} GB RAM i miejsce dla ${free.maxPlayers} graczy, nie wymaga karty i nie wygasa po kilku dniach. Serwer usypia, gdy nikt nie gra.`,
+          a: `Tak. Darmowy plan ma ${free.ramGb} GB RAM i miejsce dla ${free.maxPlayers} graczy, nie wymaga karty i zostaje, dopóki ktoś zagra na nim choć raz na 30 dni. Serwer usypia, gdy nikt nie gra.`,
         },
         {
           q: "Czy na serwer Java wejdą gracze z telefonu?",
@@ -119,9 +119,9 @@ export function basicGuides({ free, starter, standard, pro, max }: GuidePlans): 
           heading: "Serwer z modami",
           body: [
             "Mody zużywają najwięcej, bo dodają nowe bloki, moby i całe wymiary. Najprościej spojrzeć na zalecenia twórców paczki: na stronie paczki na Modrinth lub CurseForge zwykle jest podane, ile RAM-u potrzebuje serwer.",
-            "- Kilka do kilkudziesięciu modów na Fabricu: 4 do 6 GB.",
-            "- Średnie paczki (50 do 150 modów): 6 do 10 GB.",
-            "- Duże paczki (200 i więcej modów): 10 do 16 GB.",
+            "- Kilka do kilkudziesięciu modów na Fabricu: 3 do 4 GB.",
+            "- Średnie paczki (50 do 150 modów): około 6 GB.",
+            "- Duże paczki (200 i więcej modów): 8 GB i więcej.",
             "Nie wiesz, ile wybrać? Na [stronie głównej](/#cennik) jest kalkulator RAM-u, który podpowie plan.",
           ],
         },

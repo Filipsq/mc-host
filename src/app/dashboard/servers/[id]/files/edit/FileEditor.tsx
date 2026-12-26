@@ -1,17 +1,20 @@
 "use client";
 
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { Download, Save } from "lucide-react";
+import { useUnsaved } from "@/components/useUnsaved";
 import type { FileError } from "@/lib/files";
 import type { Messages } from "@/i18n/messages";
 
 // nbt: the file is binary NBT shown as text; the site packs it back on save.
-type Props = { id: string; path: string; initial: string; nbt?: { packing: string; root: string; version?: number }; readOnly: boolean; t: Messages["files"] };
+// version: the file as it was opened (fileVersion), so a save over someone else's change is noticed.
+type Props = { id: string; path: string; initial: string; version: string; nbt?: { packing: string; root: string; version?: number }; readOnly: boolean; t: Messages["files"] };
 
-export default function FileEditor({ id, path, initial, nbt, readOnly, t }: Props) {
+export default function FileEditor({ id, path, initial, version, nbt, readOnly, t }: Props) {
   const [text, setText] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | FileError>("idle");
+  const opened = useRef(version);
   const [detail, setDetail] = useState<string | null>(null);
   const dirty = text !== saved;
   const gutter = useRef<HTMLDivElement>(null);
@@ -23,22 +26,19 @@ export default function FileEditor({ id, path, initial, nbt, readOnly, t }: Prop
   }, [text]);
   const url = `/api/servers/${id}/files?path=${encodeURIComponent(path)}`;
 
-  // Warn before leaving with unsaved changes.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const letGo = useUnsaved(dirty, t.unsaved);
 
-  async function save() {
+  async function save(overwrite = false) {
     if (readOnly || status === "saving") return;
     setStatus("saving");
     const body = text;
-    const target = nbt ? `${url}&nbt=${nbt.packing}&root=${encodeURIComponent(nbt.root)}${nbt.version !== undefined ? `&v=${nbt.version}` : ""}` : url;
+    const base = overwrite ? url : `${url}&base=${opened.current}`;
+    const target = nbt ? `${base}&nbt=${nbt.packing}&root=${encodeURIComponent(nbt.root)}${nbt.version !== undefined ? `&v=${nbt.version}` : ""}` : base;
     const res = await fetch(target, { method: "PUT", body }).catch(() => null);
     setDetail(null);
     if (res?.ok) {
+      const done = await res.json().catch(() => null);
+      if (typeof done?.version === "string") opened.current = done.version;
       setSaved(body);
       setStatus("saved");
     } else {
@@ -80,7 +80,7 @@ export default function FileEditor({ id, path, initial, nbt, readOnly, t }: Prop
       </div>
       <div className="row">
         {!readOnly && (
-          <button onClick={save} disabled={status === "saving" || !dirty}>
+          <button onClick={() => save()} disabled={status === "saving" || !dirty}>
             <Save size={16} aria-hidden /> {status === "saving" ? t.saving : t.save}
           </button>
         )}
@@ -90,6 +90,23 @@ export default function FileEditor({ id, path, initial, nbt, readOnly, t }: Prop
       </div>
       {status === "saved" && !dirty && <p className="notice success">{t.saved}</p>}
       {status !== "idle" && status !== "saving" && status !== "saved" && <p className="error">{t.errors[status]}{detail && ` ${detail}`}</p>}
+      {status === "changed" && (
+        <div className="row-inline">
+          <button
+            type="button"
+            className="secondary small"
+            onClick={() => {
+              letGo();
+              window.location.reload();
+            }}
+          >
+            {t.loadNew}
+          </button>
+          <button type="button" className="danger small" onClick={() => save(true)}>
+            {t.overwrite}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

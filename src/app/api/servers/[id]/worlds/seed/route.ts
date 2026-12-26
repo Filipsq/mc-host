@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { getServerFor } from "@/lib/access";
 import { openFile } from "@/lib/agent";
 import { unpackNbt } from "@/lib/nbt";
@@ -7,7 +7,7 @@ import { seedFromLevelDat, seedMapUrl } from "@/lib/tools/seed";
 
 // "Mapa ziarna" in Światy: reads the world's seed from level.dat and opens Chunkbase's map for it.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return new Response("Not found", { status: 404 });
   const { id } = await params;
   const url = new URL(req.url);

@@ -48,7 +48,7 @@ export function faqGroups(): FaqGroup[] {
       items: [
         {
           q: "Co jest w darmowym planie?",
-          a: `${free.ramGb} GB RAM, ${free.diskGb} GB miejsca, do ${free.maxPlayers} graczy, pluginy, własne mody, crossplay i gotowe tryby gry. Bez karty i bez limitu czasu. Szczegóły w poradniku [jak działa darmowy serwer](/poradniki/darmowy-serwer-minecraft-jak-dziala).`,
+          a: `${free.ramGb} GB RAM, ${free.diskGb} GB miejsca, do ${free.maxPlayers} graczy, pluginy, własne mody, crossplay i gotowe tryby gry. Bez karty, a serwer zostaje, dopóki ktoś zagra choć raz na 30 dni. Gdy brakuje wolnych miejsc, start chwilę czeka w kolejce. Szczegóły w poradniku [jak działa darmowy serwer](/poradniki/darmowy-serwer-minecraft-jak-dziala).`,
         },
         {
           q: "Dlaczego darmowy serwer się wyłącza?",
@@ -82,7 +82,7 @@ export function faqGroups(): FaqGroup[] {
         },
         {
           q: "Co się stanie, gdy skończy się opłacony okres?",
-          a: "Serwer zostanie zawieszony, ale świat zostanie zachowany. Wystarczy opłacić kolejny okres. Zawieszony płatny serwer jest usuwany po 14 dniach.",
+          a: "Serwer zostanie zawieszony, ale świat zostanie zachowany. Wystarczy opłacić kolejny okres. Zawieszony płatny serwer jest usuwany po 21 dniach.",
         },
         {
           q: "Czy mogę zmienić plan na większy?",
@@ -139,6 +139,10 @@ export function faqGroups(): FaqGroup[] {
         {
           q: "Czy mogę wgrać swój świat?",
           a: "Tak, w zakładce Światy jako ZIP (Java) albo .mcworld (Bedrock). Instrukcja: [jak wgrać świat na serwer](/poradniki/jak-wgrac-swiat-na-serwer-minecraft).",
+        },
+        {
+          q: "Mam już serwer na innym hostingu. Jak go przenieść?",
+          a: "Zabierzesz świat, ekwipunek graczy i ustawienia pluginów. Krok po kroku: [jak przenieść serwer z innego hostingu](/poradniki/przeniesienie-serwera-minecraft-na-inny-hosting).",
         },
         {
           q: "Czy mam dostęp do plików serwera?",

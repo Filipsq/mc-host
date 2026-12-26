@@ -15,8 +15,11 @@ import { LOADER_VERSIONS } from "@/lib/settings";
 import TypeForm from "../type/TypeForm";
 import UploadPack from "../type/UploadPack";
 import UpdatePack from "./UpdatePack";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }> };
+
+export const generateMetadata = panelTitle((t) => t.modpackPage.nav);
 
 // A shortcut in the server menu: the same switch as Settings > Server type,
 // already set to a modpack, so nobody has to know it's hidden there.

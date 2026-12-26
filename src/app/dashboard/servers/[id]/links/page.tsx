@@ -8,8 +8,11 @@ import { javaHost } from "@/lib/servers";
 import { LINKS_MAX, canLink, linkName } from "@/lib/links";
 import { canHubLink, parsePeers } from "@/lib/hubLink";
 import LinksForm from "./LinksForm";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.links.title);
 
 // Linking the owner's Java servers so players move between them in the game (src/lib/links.ts).
 export default async function LinksPage({ params, searchParams }: Props) {

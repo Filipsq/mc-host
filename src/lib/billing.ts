@@ -8,6 +8,7 @@ import { stripe, stripeTestMode } from "./stripe";
 import { cashbillEnabled, createCashbillPayment } from "./cashbill";
 import * as agent from "./agent";
 import { agentSpec, applyToHost, changePort, destroyServer, getLiveState, moveIfFull, syncHostAliases, syncPeerRoutes } from "./servers";
+import { creditStart } from "./creditStart";
 import { planById } from "./plans";
 import { nodes } from "./nodes";
 import { periodPrice, type PeriodDays } from "./periods";
@@ -36,7 +37,10 @@ import { CHRISTMAS_CODE, CHRISTMAS_DISCOUNT, isChristmasCode } from "./christmas
 import { BLACK_FRIDAY_CODE, blackFridayOn, withBlackFridayDiscount } from "./blackFriday";
 import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffer";
 import { RENEW_CODE_DISCOUNT, isRenewCodeFor, issueRenewCode, normalizeRenewCode, renewCodeDiscount } from "./renewCode";
-import { checkMachines } from "./adminAlerts";
+import { checkMachines, tellLostPayment } from "./adminAlerts";
+import { chipInMs, tellChipIn } from "./chipIn";
+import { tellCrashes } from "./crashAlerts";
+import { claimPayment } from "./claimPayment";
 import { startQueued } from "./startQueue";
 import { xboxAllowed, xboxPaid, xboxUntilAfter } from "./xbox";
 import { autoPaymentHelp } from "./paymentHelp";
@@ -75,9 +79,9 @@ export async function startCheckout(opts: {
   startConsent: boolean; // asked for the server to start before the withdrawal period ends
   autoRenew?: boolean; // save the card and renew automatically (renewal.ts); Stripe cards only, ignored where CashBill takes the payment
   method?: "card" | "cashbill"; // the pay button: "card" is Visa/Mastercard through Stripe, anything else BLIK/transfers through CashBill
-  upgrade?: { from: Plan; amount: number }; // the price difference for the time left (upgrade.ts); days is 0
+  upgrade?: { from: Plan; amount: number; until: Date }; // the price difference for the time left until then (upgrade.ts); days is 0
   addons?: readonly AddonId[]; // every add-on the server has once paid (addons.ts)
-  addonsOnly?: { amount: number }; // add-ons bought for the time left (addonCost); days is 0
+  addonsOnly?: { amount: number; until: Date }; // add-ons bought for the time left until then (addonCost); days is 0
   xbox?: { days: number; amount: number }; // console joining for a free server (xbox.ts); days is 0 and nothing else changes
   domain?: { days: number; amount: number }; // an own domain for a free server (DOMAIN_DAYS in addons.ts); the same
   ai?: AssistantOrder; // the AI assistant for any server, or a top-up of its budget (assistant.ts); the same
@@ -144,6 +148,7 @@ export async function startCheckout(opts: {
       upgradeFrom: upgrade?.from,
       addons,
       addonsOnly: !!addonsOnly,
+      baseUntil: (upgrade ?? addonsOnly)?.until,
       xboxDays: xbox?.days ?? 0,
       domainDays: domain?.days ?? 0,
       aiDays: (ai ?? withAi)?.days ?? 0,
@@ -219,6 +224,8 @@ export async function fulfillPayment(paymentId: string) {
   if (await fulfillGiftPurchase(paymentId)) return;
   // Mcoins for the network (mcoins.ts): no server either.
   if (await fulfillMcoinPurchase(paymentId)) return;
+  // A friend chipping in (chipIn.ts): more time on the plan the server has.
+  if (await fulfillChipIn(paymentId)) return;
   // Console joining for a free server (xbox.ts): only its own days change.
   if (await fulfillXboxPayment(paymentId)) return;
   // An own domain for a free server: the same.
@@ -230,16 +237,14 @@ export async function fulfillPayment(paymentId: string) {
   let inviter: Inviter | null = null;
   let creator: CreatorReward | null = null;
   let addonsChanged = false;
+  let lost = false;
   const server = await db.$transaction(async (tx) => {
     // Claim the payment first so a retried webhook can't apply it twice.
-    const claimed = await tx.payment.updateMany({
-      where: { id: paymentId, status: "PENDING" },
-      data: { status: "PAID", paidAt: now },
-    });
-    if (claimed.count === 0) return null;
+    if (!(await claimPayment(paymentId, now, tx))) return null;
     const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { server: true } });
     const server = payment.server;
-    if (!server) return null; // deleted before the payment went through
+    lost = !server; // deleted before the payment went through
+    if (!server) return null;
 
     // A friend's invite: the first long enough payment gets extra days, and so does whoever invited them.
     inviter = await claimReferral(tx, payment.userId, payment.days);
@@ -265,6 +270,7 @@ export async function fulfillPayment(paymentId: string) {
         memoryMb: planById(payment.plan).ramGb * 1024,
         paidUntil,
         deletionWarnedAt: null,
+        deleteAt: null, // paid for after deleting it: they want it back
         // Paid with its renewal code: used up.
         ...(payment.promoCode && payment.promoCode === server.renewCode && { renewCodeUsedAt: now }),
         ...(needsHost && { status: "PROVISIONING" }),
@@ -272,6 +278,7 @@ export async function fulfillPayment(paymentId: string) {
       include: OWNER,
     });
   });
+  if (lost) await tellLostPayment(paymentId);
   if (!server) return;
 
   // The card paid with, kept for automatic renewal if the buyer asked for it.
@@ -292,6 +299,36 @@ export async function fulfillPayment(paymentId: string) {
   if (server.status === "PROVISIONING") await provision(server);
 }
 
+/** Money chipped in for a paid server: its worth in time on the plan it has now. Safe to call more than once. */
+async function fulfillChipIn(paymentId: string): Promise<boolean> {
+  const chipIn = await db.chipIn.findUnique({ where: { paymentId } });
+  // Without its row (the server was deleted and took it along) the payment is told to the admins as lost, like any other.
+  if (!chipIn) return false;
+  const now = new Date();
+  const server = await db.$transaction(async (tx) => {
+    if (!(await claimPayment(paymentId, now, tx))) return null;
+    // Two friends may pay at the same moment: each adds to what the other left.
+    await tx.$queryRaw`SELECT "id" FROM "Server" WHERE "id" = ${chipIn.serverId} FOR UPDATE`;
+    const s = await tx.server.findUniqueOrThrow({ where: { id: chipIn.serverId } });
+    await tx.chipIn.update({ where: { id: chipIn.id }, data: { paidAt: now } });
+    // Counted on the plan it has at this moment, so money sent before an upgrade doesn't buy the bigger plan at the old price.
+    const from = s.paidUntil && s.paidUntil > now ? s.paidUntil : now;
+    return tx.server.update({
+      where: { id: s.id },
+      data: {
+        paidUntil: new Date(from.getTime() + chipInMs(s, chipIn.amount)),
+        deletionWarnedAt: null,
+        ...(s.status === "SUSPENDED" && { status: "PROVISIONING" as const }),
+      },
+      include: OWNER,
+    });
+  });
+  if (!server) return true;
+  await tellChipIn(chipIn, server);
+  if (server.status === "PROVISIONING") await provision(server);
+  return true;
+}
+
 /**
  * A payment for a free server's console joining: adds its days, turns the
  * feature on and starts the broadcaster. Safe to call more than once.
@@ -300,10 +337,12 @@ async function fulfillXboxPayment(paymentId: string): Promise<boolean> {
   const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { xboxDays: true, serverId: true } });
   if (payment.xboxDays <= 0) return false;
   const now = new Date();
-  const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
-  if (claimed.count === 0) return true;
+  if (!(await claimPayment(paymentId, now))) return true;
   const server = payment.serverId ? await db.server.findUnique({ where: { id: payment.serverId } }) : null;
-  if (!server) return true; // deleted before the payment went through
+  if (!server) {
+    await tellLostPayment(paymentId); // deleted before the payment went through
+    return true;
+  }
   const updated = await db.server.update({
     where: { id: server.id },
     data: { xbox: true, xboxUntil: xboxUntilAfter(server, payment.xboxDays, now) },
@@ -324,10 +363,12 @@ async function fulfillDomainPayment(paymentId: string): Promise<boolean> {
   const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { domainDays: true, serverId: true } });
   if (payment.domainDays <= 0) return false;
   const now = new Date();
-  const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
-  if (claimed.count === 0) return true;
+  if (!(await claimPayment(paymentId, now))) return true;
   const server = payment.serverId ? await db.server.findUnique({ where: { id: payment.serverId } }) : null;
-  if (!server) return true; // deleted before the payment went through
+  if (!server) {
+    await tellLostPayment(paymentId); // deleted before the payment went through
+    return true;
+  }
   const updated = await db.server.update({ where: { id: server.id }, data: { domainUntil: domainUntilAfter(server, payment.domainDays, now) } });
   console.info("own domain paid", server.id, payment.domainDays, "days, until", updated.domainUntil?.toISOString());
   // A domain already set (bought more days in time) keeps working.
@@ -352,12 +393,15 @@ async function fulfillAssistantPayment(paymentId: string): Promise<boolean> {
   if ((payment.aiDays <= 0 && payment.aiCreditUsd <= 0) || payment.days > 0) return false;
   const now = new Date();
   // Together, so a failure halfway leaves the payment to be applied on the next try.
+  let lost = false;
   const updated = await db.$transaction(async (tx) => {
-    const claimed = await tx.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
-    const server = claimed.count && payment.serverId ? await tx.server.findUnique({ where: { id: payment.serverId } }) : null;
+    if (!(await claimPayment(paymentId, now, tx))) return null;
+    const server = payment.serverId ? await tx.server.findUnique({ where: { id: payment.serverId } }) : null;
+    lost = !server; // deleted before the payment went through
     return server && addAssistant(tx, server, payment, now);
   });
-  if (!updated) return true; // applied already, or the server was deleted before the payment went through
+  if (lost) await tellLostPayment(paymentId);
+  if (!updated) return true;
   console.info("assistant paid", updated.id, updated.aiLevel, payment.aiDays, "days, until", updated.aiUntil?.toISOString(), "budget", updated.aiCreditUsd.toFixed(3));
   return true;
 }
@@ -428,16 +472,21 @@ export async function syncDiskLimits() {
 
 /**
  * Where an upgrade leaves the paid period: where it was, since only the
- * difference was paid. If the period changed since the checkout began (it ran
- * out, or the plan changed), what was paid becomes days of the new plan instead.
+ * difference was paid. If the period changed since the checkout began (it was
+ * extended, ran out, or the plan changed), that difference was counted for other
+ * days: the time left and what was paid become days of the new plan instead, by
+ * price, add-ons included. Otherwise a checkout opened a day before the end and
+ * paid after extending would give months of the bigger plan for a few grosze.
  */
 function upgradedUntil(server: Server, payment: Payment, now: Date): Date | null {
   if (!payment.upgradeFrom && !payment.addonsOnly) return null;
   const from = payment.upgradeFrom ?? payment.plan;
-  if (server.plan === from && server.paidUntil && server.paidUntil > now) return server.paidUntil;
-  const perDay = monthlyWithAddons(payment.plan, addonList(payment.addons), payment.currency as Currency) / 30;
-  const days = perDay > 0 ? payment.amount / 100 / perDay : 0;
-  return new Date(creditStart(server, payment.plan, now).getTime() + days * DAY);
+  const left = server.paidUntil && server.plan !== "FREE" ? Math.max(0, server.paidUntil.getTime() - now.getTime()) : 0;
+  if (left > 0 && server.plan === from && payment.baseUntil?.getTime() === server.paidUntil!.getTime()) return server.paidUntil;
+  const currency = payment.currency as Currency;
+  const monthly = monthlyWithAddons(payment.plan, addonList(payment.addons), currency);
+  const kept = (left * monthlyWithAddons(server.plan, addonList(server.addons), currency)) / monthly;
+  return new Date(now.getTime() + kept + (payment.amount / 100 / (monthly / 30)) * DAY);
 }
 
 /**
@@ -583,6 +632,8 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
     console.error("comeback reminders failed", err);
     return 0;
   });
+  // Servers that crashed: their owners hear about it (crashAlerts.ts).
+  await tellCrashes(now, stats.servers).catch((err) => console.error("crash notices failed", err));
   // Someone keeps playing on a free server: offer them a cheaper first payment.
   result.startOffers += await startOffers(now, playing).catch((err) => {
     console.error("start offers failed", err);
@@ -601,6 +652,11 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
     include: OWNER,
   });
   for (const s of idle) {
+    const played = await playedSince(s, now);
+    if (played) {
+      await db.server.updateMany({ where: { id: s.id }, data: { lastPlayedAt: played, deletionWarnedAt: null } });
+      continue;
+    }
     if (!s.deletionWarnedAt) {
       const claim = await db.server.updateMany({ where: { id: s.id, deletionWarnedAt: null }, data: { deletionWarnedAt: now } });
       if (claim.count === 0) continue;
@@ -623,6 +679,25 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
 }
 
 /**
+ * When someone played on the server after `lastPlayedAt`, or null. This job looks
+ * every few minutes, so it misses short visits; the machine counts players every
+ * 30 seconds (getMonthSummary), and is asked before a server is called idle.
+ */
+async function playedSince(server: Pick<Server, "id" | "lastPlayedAt">, now: Date): Promise<Date | null> {
+  const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  for (const month of [thisMonth, lastMonth]) {
+    const m = await agent.getMonthSummary(server.id, month.toISOString().slice(0, 7)).catch(() => null);
+    if (!m?.activeMinutes) continue;
+    // The month's record and its busiest day are the times it tells; any play at all came after its start.
+    const known = [month.getTime(), (m.peakAt ?? 0) * 1000, m.busiestDay ? Date.parse(m.busiestDay) : 0].filter((t) => t <= now.getTime());
+    const last = Math.max(...known);
+    if (last > server.lastPlayedAt.getTime()) return new Date(last);
+  }
+  return null;
+}
+
+/**
  * When a suspended server is deleted: KEEP_DAYS after its paid period ended,
  * and never sooner than WARN_BEFORE_DELETE_DAYS after its owner was told
  * (or, not told yet, after now).
@@ -631,18 +706,6 @@ export function deletionDate(server: Pick<Server, "paidUntil" | "deletionWarnedA
   const kept = (server.paidUntil?.getTime() ?? now.getTime()) + KEEP_DAYS * DAY;
   const toldAt = server.deletionWarnedAt?.getTime() ?? now.getTime();
   return new Date(Math.max(kept, toldAt + WARN_BEFORE_DELETE_DAYS * DAY));
-}
-
-/**
- * Where the new paid period starts. Extending the same plan adds to the end;
- * switching plans converts the days left into days of the new plan by price.
- */
-function creditStart(server: Server, newPlan: Plan, now: Date) {
-  const remaining = server.paidUntil && server.plan !== "FREE" ? server.paidUntil.getTime() - now.getTime() : 0;
-  if (remaining <= 0) return now;
-  if (server.plan === newPlan) return server.paidUntil!;
-  const ratio = planById(server.plan).price.PLN / planById(newPlan).price.PLN;
-  return new Date(now.getTime() + remaining * ratio);
 }
 
 /** Creates or rebuilds the container for the server's current plan. */
@@ -829,6 +892,7 @@ export async function runBillingJob(now = new Date()) {
     where: {
       plan: { not: "FREE" },
       autoRenew: false,
+      deleteAt: null,
       status: { in: onHost },
       paidUntil: { gt: now, lte: new Date(now.getTime() + REMIND_BEFORE_DAYS * DAY) },
     },
@@ -851,6 +915,20 @@ export async function runBillingJob(now = new Date()) {
       : {};
     if (await sendPlanMail("reminder", s, undefined, extra)) result.reminded++;
     else await db.server.updateMany({ where: { id: s.id, reminderSentFor: s.paidUntil }, data: { reminderSentFor: s.reminderSentFor } });
+  }
+
+  // Deleted by their owner, who had a few days to take it back.
+  const unwanted = await db.server.findMany({ where: { deleteAt: { lte: now } } });
+  for (const s of unwanted) {
+    // Not if they took it back, or are paying for it, meanwhile.
+    if (!(await db.server.count({ where: { id: s.id, deleteAt: { lte: now }, payments: { none: { status: "PENDING" } } } }))) continue;
+    try {
+      await destroyServer(s);
+      console.info("deleted server its owner deleted", s.id);
+      result.deleted++;
+    } catch (err) {
+      console.error("deleting a server its owner deleted failed", s.id, err);
+    }
   }
 
   // Suspended for long: the owner is warned, and a few days later the server is
@@ -890,13 +968,11 @@ export async function runBillingJob(now = new Date()) {
   await deleteIdleFreeServers(now, result);
 
   // Servers created for a payment that never happened free their port and address.
-  const abandoned = await db.server.findMany({
-    where: { status: "AWAITING_PAYMENT", createdAt: { lt: new Date(now.getTime() - DAY) } },
+  // Someone may be paying right now: one with an open checkout waits until that one ends.
+  const abandoned = await db.server.deleteMany({
+    where: { status: "AWAITING_PAYMENT", createdAt: { lt: new Date(now.getTime() - DAY) }, payments: { none: { status: "PENDING" } } },
   });
-  for (const s of abandoned) {
-    await db.server.delete({ where: { id: s.id } });
-    result.abandoned++;
-  }
+  result.abandoned = abandoned.count;
 
   // Paid (or free) servers whose container couldn't be created yet.
   const stuck = await db.server.findMany({

@@ -13,13 +13,13 @@ const planLines = plans
 
 export const SUPPORT_KNOWLEDGE = `MCHosting (mchosting.pl): polski hosting serwerów Minecraft (Java i Bedrock) oraz Terraria. Panel klienta: mchosting.pl/dashboard.
 
-PLANY (płatność z góry za 7, 30, 60 lub 90 dni; 60 dni -5%, 90 dni -10%; BLIK, Przelewy24, karta):
+PLANY (płatność z góry za 7, 30, 60 lub 90 dni; 60 dni -5%, 90 dni -10%; BLIK, szybki przelew, karta):
 ${planLines}
 - Jeden darmowy serwer na konto. Darmowy serwer usypia po kilku minutach bez graczy i budzi się sam, gdy ktoś dołącza (Java). Na Bedrocku pierwsza próba pokaże błąd, po około minucie można wejść.
 - Darmowy serwer, na którym nikt nie grał 30 dni, jest usuwany (wcześniej mail z ostrzeżeniem).
 - Dodatki po 5 zł / 30 dni: większy dysk, więcej kopii zapasowych, własna domena, wejście z konsol Xbox.
 - Asystent AI (zakładka Asystent AI w panelu serwera Minecraft, płatny, działa też na darmowym planie): robi za właściciela rzeczy na serwerze, np. pluginy, ustawienia, skrypty Skript, configi. Ma 3 poziomy na 30 dni: Standard, Pro (mądrzejsza AI, większy limit) i Max (najmądrzejsza AI, największy limit). Praca zużywa limit, widać go na pasku; gdy się skończy, można go doładować. Aktualne ceny są w tej zakładce.
-- Plan nie odnawia się sam, chyba że przy płatności kartą klient włączy automatyczne odnawianie. Po końcu okresu serwer jest zawieszony, świat zostaje; po 14 dniach zawieszenia płatny serwer jest usuwany.
+- Plan nie odnawia się sam, chyba że przy płatności kartą klient włączy automatyczne odnawianie. Po końcu okresu serwer jest zawieszony, świat zostaje; po 21 dniach zawieszenia płatny serwer jest usuwany.
 - "Ulepsz plan" w panelu: płaci się tylko różnicę za pozostałe dni.
 
 JAK DOŁĄCZYĆ: Java: Tryb wieloosobowy > Dodaj serwer > adres np. nazwa.mchosting.pl. Bedrock: Serwery > Dodaj serwer, adres i port osobno (są na stronie serwera w panelu, karta "Jak dołączyć"). Java bez modów ma crossplay: gracze z telefonu/konsoli wchodzą na ten sam adres i port Bedrock pokazany w panelu.
@@ -27,10 +27,11 @@ JAK DOŁĄCZYĆ: Java: Tryb wieloosobowy > Dodaj serwer > adres np. nazwa.mchost
 MENU SERWERA W PANELU (po lewej, na telefonie na dole "Więcej"; Ctrl+K = wyszukiwarka):
 - Przegląd: stan, Uruchom / Zatrzymaj / Restart, adres, gracze online, RAM i CPU.
 - Konsola: logi i komendy (bez "/"), np. op Nick, gamemode creative Nick. Przycisk "Skopiuj i wyślij do admina".
-- Pliki: przeglądanie, wgrywanie, edycja plików. Własny plik .jar (płatny plugin, mod spoza Modrinth/CurseForge): Pliki > wejdź do folderu > Wgraj pliki, potem Restart. Na Paper (zwykły serwer) pluginy idą do folderu plugins; na Fabric/Forge/NeoForge mody do folderu mods. Na gotowej paczce modów własny mod dodaje się tak samo do mods (strona Mody, ramka "Własny mod do paczki"). Mod/plugin musi pasować do silnika i wersji Minecrafta serwera, a mody, które nie są tylko na serwer, gracze też muszą mieć u siebie.
+- Pliki: przeglądanie, wgrywanie, edycja plików. Usunięte pliki leżą 3 dni w Pliki > Kosz i można je przywrócić. Własny plik .jar (płatny plugin, mod spoza Modrinth/CurseForge): Pliki > wejdź do folderu > Wgraj pliki, potem Restart. Na Paper (zwykły serwer) pluginy idą do folderu plugins; na Fabric/Forge/NeoForge mody do folderu mods. Na gotowej paczce modów własny mod dodaje się tak samo do mods (strona Mody, ramka "Własny mod do paczki"). Mod/plugin musi pasować do silnika i wersji Minecrafta serwera, a mody, które nie są tylko na serwer, gracze też muszą mieć u siebie.
 - Ustawienia: nazwa, adres, wersja Minecrafta ("Najnowsza" albo konkretna), typ serwera, tryb gry, trudność, PvP, sloty, MOTD, whitelist, non-premium, crossplay, latanie, Nether, potwory, zasięg widzenia. Zmiana typu/wersji: przez 7 dni można cofnąć ("Cofnij zmianę").
-- Światy: wgranie ZIP-a ze światem (Bedrock: .mcworld), nowy świat z ziarnem i wersją, pobranie świata.
-- Kopie zapasowe: tworzenie i przywracanie (płatne plany).
+- Światy: wgranie ZIP-a ze światem (Bedrock: .mcworld; z innego hostingu foldery world, world_nether i world_the_end w jednym ZIP-ie, poradnik /poradniki/przeniesienie-serwera-minecraft-na-inny-hosting), nowy świat z ziarnem i wersją, pobranie świata.
+- Dostęp znajomych: zaproszenia do panelu oraz link do uruchamiania (znajomy włącza serwer bez konta).
+- Kopie zapasowe: tworzenie i przywracanie (płatne plany). Kłódka przy kopii chroni ją przed zastąpieniem przez nowsze (jedna kopia na serwer).
 - Pluginy (Java bez modów; zwykły serwer to już Paper, więc pluginy działają od razu, nie trzeba zmieniać typu): wyszukiwarka Modrinth, instalacja jednym kliknięciem, pluginy dopasowują się do wersji serwera.
 - Mody (Fabric/Forge/NeoForge i paczki modów): dodawanie modów z Modrinth i CurseForge. Na serwerze z modami nie ma pluginów.
 - Addony (Bedrock): wgrywanie .mcaddon / .mcpack.

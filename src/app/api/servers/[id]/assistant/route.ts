@@ -1,11 +1,11 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { getServerFor } from "@/lib/access";
 import { assistantProgress } from "@/app/dashboard/servers/[id]/asystent/run";
 
 // How the AI assistant's work on the server goes; its chat asks every other
 // second while it works. A route, since server actions run one at a time.
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
 
   const { id } = await params;

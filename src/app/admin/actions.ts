@@ -319,7 +319,7 @@ export async function restartCrashedAction(ids: string[]): Promise<Record<string
   for (const id of ids.slice(0, 100)) {
     try {
       const r = await startServerAction(id);
-      out[id] = r.queued ? "queued" : r.error === "full" ? "full" : r.error ? "failed" : "started";
+      out[id] = r.queued ? "queued" : r.error === "full" || r.error === "fullPaid" ? "full" : r.error ? "failed" : "started";
     } catch (err) {
       console.error("admin: restart after crash failed", id, err);
       out[id] = "failed";
@@ -352,4 +352,14 @@ export async function removeDeployKeyAction(id: string): Promise<DeployKeyState>
   await logServerEvent(server, "settings", "usunięty klucz do wgrywania");
   revalidatePath(`/admin/servers/${id}`);
   return { removed: true };
+}
+
+/** For a customer who lost their phone and backup codes. */
+export async function turnOffTwoFactorAdminAction(userId: string) {
+  await requireAdmin();
+  await db.user.updateMany({
+    where: { id: userId, admin: false },
+    data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, totpBackupCodes: [] },
+  });
+  revalidatePath(`/admin/users/${userId}`);
 }

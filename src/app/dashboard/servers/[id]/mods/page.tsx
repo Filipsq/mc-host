@@ -13,8 +13,11 @@ import ModPicker, { type PickerHit } from "./ModPicker";
 import { SourceToggles, interleave, offSource, sameName } from "@/components/ModSources";
 import PackMods from "./PackMods";
 import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; src?: string; off?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.mods.title);
 
 /**
  * Mods on a plain server, which can't run them: the owner picks them here,

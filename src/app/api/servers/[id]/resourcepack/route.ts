@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { writeFile } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { canChangeFiles, fileError } from "@/lib/files";
@@ -12,7 +12,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // Only the panel's own pages may upload (browsers send Origin with XHR).
   const origin = req.headers.get("origin");
   if (origin && new URL(origin).host !== req.headers.get("host")) return Response.json({ error: "uploadFailed" }, { status: 403 });
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return Response.json({ error: "uploadFailed" }, { status: 401 });
   const { id } = await params;
   const server = await getServerFor(id, session.user.id, "settings");

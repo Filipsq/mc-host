@@ -5,6 +5,9 @@ import { allows, getServerAccess } from "@/lib/access";
 import { getLiveDetailsOnce } from "@/lib/servers";
 import { PACK_MAX_BYTES, isUploadedPack } from "@/lib/resourcePack";
 import PackForm from "./PackForm";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.resourcePack.title);
 
 // The resource pack (texture pack) players' games download on joining a Java
 // server: a .zip uploaded here or a link to one, whether players must take it, and the line the

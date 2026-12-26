@@ -17,6 +17,7 @@ import {
   Gift,
   Joystick,
   Globe,
+  History,
   LayoutDashboard,
   Link2,
   Menu,
@@ -55,6 +56,7 @@ export const ICONS = {
   access: Users,
   creator: Gift,
   summary: Trophy,
+  history: History,
 };
 
 export type NavItem = { key: keyof typeof ICONS; label: string; path: string; also?: string[] };
@@ -126,13 +128,14 @@ export default function ServerNav({ id, name, groups, others, search, t }: Props
         <ChevronDown size={18} aria-hidden className="server-nav-chevron" />
       </button>
       {open && <div className="server-nav-shade" ref={shade} onClick={closeMenu} aria-hidden />}
-      <nav className="server-nav-body" aria-label={t.menu} ref={body}>
+      <nav className="server-nav-body" aria-label={t.menu} ref={body} style={{ "--rows": all.length } as CSSProperties}>
         <div className="sheet-grip" ref={grip}>
           <span aria-hidden />
           <button type="button" className="sheet-close secondary" onClick={closeMenu} aria-label={t.close}>
             <X size={20} aria-hidden />
           </button>
         </div>
+        <div className="server-nav-top">
         {others.length > 0 ? (
           <details className="server-switch">
             <summary title={t.switchServer}>
@@ -156,6 +159,7 @@ export default function ServerNav({ id, name, groups, others, search, t }: Props
           </Link>
         )}
         {search && <div className="server-nav-search">{search}</div>}
+        </div>
         {groups.map((group, i) => (
           <div key={i} className="server-nav-group">
             {group.title && <p className="server-nav-title">{group.title}</p>}

@@ -412,6 +412,11 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("DELETE /servers/{id}/backups/{file}", a.backupDelete)
 	mux.HandleFunc("GET /servers/{id}/export", a.exportFiles)
 	mux.HandleFunc("PUT /servers/{id}/import", a.importFiles)
+	mux.HandleFunc("PUT /servers/{id}/backups/{file}/keep", a.backupKeep)
+	mux.HandleFunc("DELETE /servers/{id}/backups/{file}/keep", a.backupKeep)
+	mux.HandleFunc("GET /servers/{id}/trash", a.trashList)
+	mux.HandleFunc("DELETE /servers/{id}/trash", a.trashEmpty)
+	mux.HandleFunc("POST /servers/{id}/trash/{item}/restore", a.trashRestore)
 	mux.HandleFunc("GET /servers/{id}/files", a.filesList)
 	mux.HandleFunc("DELETE /servers/{id}/files", a.filesDelete)
 	mux.HandleFunc("GET /servers/{id}/files/content", a.filesRead)
@@ -878,7 +883,7 @@ func (a *agent) rebuild(ctx context.Context, req createRequest, start bool) erro
 	if err := a.run(ctx, req, start); err != nil {
 		return err
 	}
-	a.pruneBackups(req.ID, req.Backups) // a smaller plan keeps fewer
+	a.pruneBackups(req.ID, req.Backups, req.Backups >= 2) // a smaller plan keeps fewer
 	log.Printf("recreated %s (%d MB, autostop %v, %d backups)", name, req.MemoryMb, req.Autostop, req.Backups)
 	return nil
 }

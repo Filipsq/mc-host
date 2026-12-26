@@ -7,6 +7,8 @@ import { MAIN_NODE, nodeById, nodes, type GameNode } from "./nodes";
 // Client for the node agents (see /agent), one per game machine (./nodes).
 // Calls about a server go to the machine it's on (Server.node).
 
+const UNREACHABLE = "agent unreachable";
+
 export class AgentError extends Error {
   constructor(
     message: string,
@@ -15,6 +17,9 @@ export class AgentError extends Error {
     super(message);
   }
 }
+
+/** The machine didn't answer at all, as opposed to answering with an error. */
+export const isUnreachable = (err: unknown) => err instanceof AgentError && err.message.startsWith(UNREACHABLE);
 
 /** The agent refused to start a free server because the machine is full. */
 export function isFull(err: unknown) {
@@ -67,7 +72,7 @@ async function agentFetch(path: string, init: RequestInit & { timeoutMs?: number
       cache: "no-store",
     });
   } catch (err) {
-    throw new AgentError(`agent unreachable: ${(err as Error).message}`, 503);
+    throw new AgentError(`${UNREACHABLE}: ${(err as Error).message}`, 503);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -378,6 +383,7 @@ export async function copyServer(id: string, from: GameNode, to: GameNode) {
   for (const b of backups) {
     const path = `/servers/${id}/backups/${b.name}`;
     await send(path, await agentFetch(path, { node: from, timeoutMs: MOVE_TIMEOUT_MS }));
+    if (b.kept) await keepBackup(id, b.name, true, to);
   }
 }
 
@@ -463,7 +469,7 @@ export async function openLogStream(id: string, signal: AbortSignal) {
   return agentFetch(`/servers/${id}/logs`, { signal });
 }
 
-export type Backup = { name: string; size: number; createdAt: string };
+export type Backup = { name: string; size: number; createdAt: string; kept?: boolean }; // kept: protected by the owner
 
 /** The server's backups, newest first, how many its plan keeps, whether new ones are skipped because the machine's disk is nearly full, and how many bytes the one being made has so far. */
 export async function listBackups(id: string): Promise<{ keep: number; backups: Backup[]; noSpace?: boolean; making?: number }> {
@@ -485,6 +491,26 @@ export async function restoreBackup(id: string, name: string) {
 /** Deletes one backup to free the machine's disk. "busy" (409) while a backup or restore of the server runs. */
 export async function deleteBackup(id: string, name: string) {
   await agentFetch(`/servers/${id}/backups/${name}`, { method: "DELETE", timeoutMs: 60_000 });
+}
+
+/** Protects a backup from being pushed out by new ones (one per server), or stops protecting it. */
+export async function keepBackup(id: string, name: string, on: boolean, node?: GameNode) {
+  await agentFetch(`/servers/${id}/backups/${name}/keep`, { method: on ? "PUT" : "DELETE", timeoutMs: 30_000, node });
+}
+
+export type TrashEntry = { id: string; path: string; type: "dir" | "file"; size: number; deleted: string };
+
+/** What the owner deleted in the last days, newest first (agent/trash.go). */
+export async function listTrash(id: string): Promise<{ entries: TrashEntry[]; keepDays: number }> {
+  return (await agentFetch(`/servers/${id}/trash`, { timeoutMs: 15_000 })).json();
+}
+
+export async function restoreFromTrash(id: string, item: string) {
+  await agentFetch(`/servers/${id}/trash/${encodeURIComponent(item)}/restore`, { method: "POST", timeoutMs: 60_000 });
+}
+
+export async function emptyTrash(id: string) {
+  await agentFetch(`/servers/${id}/trash`, { method: "DELETE", timeoutMs: 10 * 60_000 });
 }
 
 /** Opens a backup file for download. */
@@ -549,10 +575,10 @@ export async function writeFilePart(
   });
 }
 
-/** Makes a folder, renames or moves, deletes, or unzips in the server's files. */
+/** Makes a folder, renames or moves, deletes (with `trash`, into the trash), or unzips in the server's files. */
 export async function changeFiles(
   id: string,
-  op: { mkdir: string } | { rename: string; to: string } | { remove: string } | { unzip: string },
+  op: { mkdir: string } | { rename: string; to: string } | { remove: string; trash?: boolean } | { unzip: string },
 ) {
   const q = (p: string) => encodeURIComponent(p);
   const [method, path] =
@@ -561,7 +587,7 @@ export async function changeFiles(
       : "rename" in op
         ? ["POST", `rename?path=${q(op.rename)}&to=${q(op.to)}`]
         : "remove" in op
-          ? ["DELETE", `?path=${q(op.remove)}`]
+          ? ["DELETE", `?path=${q(op.remove)}${op.trash ? "&trash=1" : ""}`]
           : ["POST", `unzip?path=${q(op.unzip)}`];
   const res = await agentFetch(`/servers/${id}/files${path.startsWith("?") ? "" : "/"}${path}`, { method, timeoutMs: 10 * 60_000 });
   return res.json();

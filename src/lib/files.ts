@@ -8,6 +8,9 @@ export type FileError = keyof Messages["files"]["errors"];
 /** The biggest file the editor opens. */
 export const EDIT_MAX_BYTES = 1024 * 1024;
 
+/** The biggest text the editor saves. */
+export const EDIT_SAVE_MAX_BYTES = 32 * 1024 * 1024;
+
 /** Unpaid servers' files can only be downloaded (and before the first payment there are none). */
 export const canChangeFiles = (server: Pick<Server, "status">) =>
   server.status !== "SUSPENDED" && server.status !== "AWAITING_PAYMENT";

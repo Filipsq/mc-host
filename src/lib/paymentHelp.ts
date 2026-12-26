@@ -38,6 +38,7 @@ export async function autoPaymentHelp(now = new Date()): Promise<number> {
       renewal: false,
       amount: { gt: 0 },
       mcoinOrder: { is: null },
+      chipIn: { is: null }, // not the owner paying
       user: { admin: false },
       createdAt: { lt: new Date(now.getTime() - AUTO_AFTER_MINUTES * 60_000), gt: new Date(now.getTime() - AUTO_MAX_AGE_MS) },
     },

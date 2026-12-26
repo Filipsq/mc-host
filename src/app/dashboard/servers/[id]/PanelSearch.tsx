@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AtSign, CornerDownLeft, Image as ImageIcon, KeyRound, Pencil, Search, Shapes, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { mayLeave } from "@/components/useUnsaved";
 import { ICONS } from "./ServerNav";
 import { format, type Messages } from "@/i18n/messages";
 
@@ -177,8 +178,9 @@ export default function PanelSearch({ id, items, t, className }: Props) {
   }, [picked]);
 
   const go = (item: SearchItem) => {
-    setOpen(false);
     const target = base + item.path;
+    if (pathname !== target && !mayLeave()) return;
+    setOpen(false);
     if (pathname !== target) router.push(target);
     if (!item.field && !item.anchor) return;
     // The page may still be on its way: wait for the field, then bring it to the middle and light it up.

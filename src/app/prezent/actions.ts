@@ -6,9 +6,10 @@ import { z } from "zod";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { BRAND_NAME } from "@/lib/brand";
-import { normalizeGiftCode, redeemGift, startGiftCheckout } from "@/lib/gifts";
+import { normalizeGiftCode, redeemGift, startGiftCheckout, usableGift } from "@/lib/gifts";
 import { payMethod } from "@/lib/payMethod";
 import { GIFT_COOKIE } from "@/lib/giftCookie";
+import { planById } from "@/lib/plans";
 import { PERIOD_DAYS, type PeriodDays } from "@/lib/periods";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format, type Messages } from "@/i18n/messages";
@@ -75,6 +76,9 @@ export async function redeemGiftAction(form: FormData) {
   const server = await db.server.findFirst({ where: { id: String(form.get("server") ?? ""), ownerId: session.user.id } });
   const back = `/prezent/odbierz?kod=${encodeURIComponent(code)}`;
   if (!server) redirect(`${back}&blad=notFound`);
+  // A gift of a smaller plan takes memory away, so the owner has to have agreed to it.
+  const gift = await usableGift(code);
+  if ("gift" in gift && planById(gift.gift.plan).ramGb < planById(server.plan).ramGb && form.get("smaller") !== "on") redirect(`${back}&blad=smallerPlan`);
   let error: string | undefined;
   try {
     error = (await redeemGift(code, session.user.id, server)).error;

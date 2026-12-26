@@ -5,6 +5,8 @@ import (
 	"compress/zlib"
 	"encoding/binary"
 	"image/color"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -126,5 +128,27 @@ func TestWorldMap(t *testing.T) {
 func TestBlockColor(t *testing.T) {
 	if blockColor("light_gray_wool") != woolColors["light_gray"] || blockColor("red_sand") != exactColors["red_sand"] || blockColor("oak_leaves") != (color.RGBA{59, 102, 30, 255}) {
 		t.Fatal("colours")
+	}
+}
+
+// 26.1+ keeps the overworld in dimensions/, older versions right in the world.
+func TestRegionFolder(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"old/region", "new/dimensions/minecraft/overworld/region"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	s := &serverFiles{root: root}
+	if got := s.regionFolder("old"); got != "old/region" {
+		t.Errorf("old world: %s", got)
+	}
+	if got := s.regionFolder("new"); got != "new/dimensions/minecraft/overworld/region" {
+		t.Errorf("26.1+ world: %s", got)
 	}
 }

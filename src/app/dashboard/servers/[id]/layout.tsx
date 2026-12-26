@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import CopyForClaude from "@/components/CopyForClaude";
 import { Users } from "lucide-react";
@@ -24,14 +25,19 @@ import { aiEnabled } from "@/lib/ai";
 import { takesBedrockPlayers } from "@/lib/xbox";
 import { takesBedrockAddons } from "@/lib/bedrockAddons";
 import EditionIcon from "@/components/EditionIcon";
+import { backupsFor } from "@/lib/addons";
 import AutoRefresh from "@/components/AutoRefresh";
+import LiveWatch from "./LiveWatch";
+import CrashNotice from "./CrashNotice";
 import LeaveButton from "./LeaveButton";
 import ServerControls from "./ServerControls";
+import DeletingNotice from "./DeletingNotice";
 import QueueNotice from "./QueueNotice";
 import AlphaModsPrompt from "./AlphaModsPrompt";
 import MissingLibsPrompt from "./MissingLibsPrompt";
 import { isModLoader } from "@/lib/modpacks";
 import { queuePlace } from "@/lib/startQueue";
+import PanelFrame from "./PanelFrame";
 import LiveBadge from "./LiveBadge";
 import ServerNav, { type NavGroup } from "./ServerNav";
 import PanelSearch, { PanelSearchButton, type SearchItem } from "./PanelSearch";
@@ -45,6 +51,13 @@ import { adminWorking } from "@/lib/adminWork";
 import { questsFor } from "@/lib/quests";
 import JobProvider from "./JobProvider";
 import { runningJob } from "@/lib/serverJob";
+
+/** "Konsola · Ekipa SMP" in the browser tab; the name only for those let in. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const [session, { id }] = await Promise.all([getSession(), params]);
+  const access = session?.user?.id ? await getServerAccess(id, session.user.id) : null;
+  return access ? { title: { default: access.server.name, template: `%s · ${access.server.name}` } } : {};
+}
 
 // Every page of a server's panel sits in one frame: the server's name, state
 // and Start/Stop buttons on top, and its menu down the left. Someone opening
@@ -131,6 +144,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
         can("owner") && canUpgrade(server) && { key: "upgrade" as const, label: p.upgrade, path: "/upgrade" },
         can("owner") && (server.plan !== "FREE" || server.edition === "JAVA") && { key: "addons" as const, label: all.paidAddons.title, path: "/addons" },
         can("owner") && { key: "access" as const, label: all.access.title, path: "/access" },
+        can("owner") && { key: "history" as const, label: all.ownHistory.title, path: "/historia" },
         can("owner") && { key: "creator" as const, label: all.creator.nav, path: "/creator" },
       ].filter(present),
     },
@@ -198,6 +212,14 @@ export default async function ServerLayout({ children, params }: { children: Rea
   const queue = queued ? await queuePlace(server.queuedAt!, server.node).catch(() => null) : null;
   const banners = (
     <>
+      {server.deleteAt && (
+        <DeletingNotice
+          id={server.id}
+          text={format(t.deleting.waiting, { date: server.deleteAt.toLocaleString(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Warsaw" }) })}
+          owner={can("owner")}
+          t={t.deleting}
+        />
+      )}
       {live === "crashed" && !!agentState?.alphaOnly?.length && can("settings") && isModLoader(server.kind) && (
         <AlphaModsPrompt id={server.id} crash={agentState.startedAt} mods={agentState.alphaOnly} t={t.alphaMods} />
       )}
@@ -210,6 +232,10 @@ export default async function ServerLayout({ children, params }: { children: Rea
           t={t.missingLibs}
         />
       )}
+      {live === "crashed" && !agentState?.alphaOnly?.length && !agentState?.missingLibs?.length && (
+        <CrashNotice id={server.id} console={can("console")} backups={can("backups") && backupsFor(server) > 0} t={t.crash} />
+      )}
+      {live === "unknown" && <p className="notice warn">{t.machineDown}</p>}
       {queued && queue && (
         <QueueNotice
           id={server.id}
@@ -239,6 +265,17 @@ export default async function ServerLayout({ children, params }: { children: Rea
         </div>
       )}
     </>
+  );
+
+  // Unpaid, Start can't work: the owner gets the way to pay in its place.
+  const controls = unpaid && can("owner") ? (
+    <div className="server-controls">
+      <div className="row controls">
+        <Link className="button" href={`/dashboard/servers/${id}/billing`}>{all.billing.payAndStart}</Link>
+      </div>
+    </div>
+  ) : (
+    <ServerControls id={server.id} live={live} t={t} />
   );
 
   const job = runningJob(id);
@@ -284,11 +321,11 @@ export default async function ServerLayout({ children, params }: { children: Rea
           </div>
           <div className="classic-state">
             <LiveBadge id={server.id} live={live} labels={t.live} stopping={t.doing.stopState} />
-            <ServerControls id={server.id} live={live} t={t} />
+            {controls}
           </div>
         </header>
         <div className="classic-content">{children}</div>
-        {(live === "starting" || live === "restarting") && <AutoRefresh />}
+        {live === "starting" || live === "restarting" ? <AutoRefresh /> : <LiveWatch id={server.id} live={live} />}
       </main>
       </JobProvider>
     );
@@ -296,12 +333,15 @@ export default async function ServerLayout({ children, params }: { children: Rea
 
   // The Księga questów: the owner's own first steps only (not a friend's, not an admin helping).
   const q = all.quests;
-  const quests = access.role === "owner" ? questsFor(groups, addons, q.items) : [];
+  const quests = access.role === "owner" && !unpaid ? questsFor(groups, addons, q.items) : [];
   const side = quests.length > 0;
 
   return (
     <JobProvider id={id} initial={jobShown} t={all.serverJob}>
-    <main className={["server-panel", side && "with-side", quests.length > 0 && "has-quests"].filter(Boolean).join(" ")}>
+    <PanelFrame id={server.id} className={["server-panel", side && "with-side", quests.length > 0 && "has-quests"].filter(Boolean).join(" ")}>
+      <div className="server-body">
+      {/* First in the page for phones; on a computer it sits right of the menu, which then starts at the very top and never moves. */}
+      <div className="server-top">
       {banners}
       {/* The view switch sits in the same spot as in the classic look, so switching back and forth stays under the cursor.
           The search lives in the menu above "Przegląd" on a computer; this one is for phones, where the menu is folded away. */}
@@ -337,9 +377,9 @@ export default async function ServerLayout({ children, params }: { children: Rea
             </div>
           </div>
         </div>
-        <ServerControls id={server.id} live={live} t={t} />
+        {controls}
       </header>
-      <div className="server-body">
+      </div>
         <ServerNav
           id={server.id}
           name={server.name}
@@ -364,8 +404,8 @@ export default async function ServerLayout({ children, params }: { children: Rea
         )}
         <div className="server-content">{children}</div>
       </div>
-      {(live === "starting" || live === "restarting") && <AutoRefresh />}
-    </main>
+      {live === "starting" || live === "restarting" ? <AutoRefresh /> : <LiveWatch id={server.id} live={live} />}
+    </PanelFrame>
     </JobProvider>
   );
 }

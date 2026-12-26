@@ -9,12 +9,15 @@ import { diskLimitMb, formatMb } from "@/lib/disk";
 import { format } from "@/i18n/messages";
 import { listFiles, searchFiles, type FileEntry, type FileHit } from "@/lib/agent";
 import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
-import { HardDrive } from "lucide-react";
+import { HardDrive, Trash2 } from "lucide-react";
 import { canChangeFiles, EDIT_MAX_BYTES, type FileError } from "@/lib/files";
 import { supportsPlugins } from "@/lib/plugins";
 import FileBrowser, { type FileRow } from "./FileBrowser";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ path?: string; zip?: string; q?: string; show?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.files.title);
 
 export default async function FilesPage({ params, searchParams }: Props) {
   const session = await getSession();
@@ -116,6 +119,9 @@ export default async function FilesPage({ params, searchParams }: Props) {
           <p className="row wrap">
             <Link className="button secondary small" href={`/dashboard/servers/${server.id}/files/disk${dir === "." ? "" : `?path=${encodeURIComponent(dir)}`}`}>
               <HardDrive size={15} aria-hidden /> {dir === "." ? t.disk.button : t.disk.folderButton}
+            </Link>
+            <Link className="button secondary small" href={`/dashboard/servers/${server.id}/files/kosz`}>
+              <Trash2 size={15} aria-hidden /> {t.trash.title}
             </Link>
           </p>
           <FileBrowser

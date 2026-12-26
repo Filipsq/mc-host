@@ -114,6 +114,12 @@ export function liveStateFrom(server: Pick<Server, "status">, s: KnownState | "m
  */
 export const getOwnedServer = (id: string, userId: string) => getServerFor(id, userId, "owner");
 
+/** How long the owner of a paid server can take its deletion back. */
+export const DELETE_UNDO_DAYS = 3;
+
+/** Whether deleting this server can be taken back for a few days. A free one goes at once, so its owner can make another. */
+export const deletesLater = (server: Pick<Server, "plan" | "status">) => server.plan !== "FREE" && server.status !== "AWAITING_PAYMENT";
+
 /** Removes the server from the game host (world and backups too) and from our records. */
 export async function destroyServer(server: Pick<Server, "id">) {
   await deleteServer(server.id).catch((err) => {

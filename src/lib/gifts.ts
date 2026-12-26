@@ -6,6 +6,7 @@ import { defaultLocale, isLocale, type Currency, type Locale } from "@/i18n/conf
 import { db } from "./db";
 import { stripe, stripeTestMode } from "./stripe";
 import { cashbillEnabled, createCashbillPayment } from "./cashbill";
+import { claimPayment } from "./claimPayment";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
 import { sendPush } from "./push";
@@ -119,8 +120,7 @@ export async function fulfillGiftPurchase(paymentId: string): Promise<boolean> {
   const gift = await db.giftCode.findUnique({ where: { paymentId } });
   if (!gift) return false;
   const now = new Date();
-  const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
-  if (claimed.count === 0) return true;
+  if (!(await claimPayment(paymentId, now))) return true;
   const paid = await db.giftCode.update({
     where: { id: gift.id },
     data: { paidAt: now, expiresAt: new Date(now.getTime() + GIFT_VALID_DAYS * DAY) },

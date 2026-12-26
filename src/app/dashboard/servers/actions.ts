@@ -4,6 +4,7 @@ import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
 import { change, logServerEvent } from "@/lib/serverEvents";
 import { isRenewCodeFor } from "@/lib/renewCode";
 import { cookies } from "next/headers";
+import { hit, isLimited } from "@/lib/rateLimit";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -11,12 +12,16 @@ import { Prisma, type AiLevel, type Plan, type Server, type ServerStatus } from 
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
+import { nextBackupBytes, survivesNewBackup } from "@/lib/backupRules";
 import {
+  getLiveState,
   agentSpec,
   applyToHost,
   changePort,
   setNode,
   createServerRecord,
+  DELETE_UNDO_DAYS,
+  deletesLater,
   destroyServer,
   getOwnedServer,
   isValidSubdomain,
@@ -31,6 +36,7 @@ import {
 } from "@/lib/servers";
 import { MAIN_NODE } from "@/lib/nodes";
 import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
+import { canStartByLink, serverByStartToken } from "@/lib/startLink";
 import { adminWorking } from "@/lib/adminWork";
 import { JobFailed, jobBlocks, startJob, wantsBackup } from "@/lib/serverJob";
 import { planById } from "@/lib/plans";
@@ -38,7 +44,7 @@ import { startCheckout, syncDiskLimits } from "@/lib/billing";
 import { payMethod } from "@/lib/payMethod";
 import { sendPlanMail } from "@/lib/planMail";
 import { biggerPlans, canUpgrade, upgradeCost } from "@/lib/upgrade";
-import { ADDON_SPECS, DOMAIN_DAYS, addonCost, addonFits, addonList, canBuyAddons, domainPaidFor, serverAddons, type AddonId } from "@/lib/addons";
+import { ADDON_SPECS, DOMAIN_DAYS, addonCost, addonFits, addonList, backupsFor, canBuyAddons, diskGbFor, domainPaidFor, serverAddons, type AddonId } from "@/lib/addons";
 import { PERIOD_DAYS, type PeriodDays } from "@/lib/periods";
 import { canSellMemory, heldMemoryMb, rankNodes } from "@/lib/capacity";
 import { logRefusal } from "@/lib/refusals";
@@ -331,6 +337,11 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
     pack = resolved;
   }
 
+  // Each unpaid order holds an address and a port for a day.
+  if (paying && !adminTest && (await db.server.count({ where: { ownerId: user.id, status: "AWAITING_PAYMENT" } })) >= UNPAID_MAX) {
+    return { error: "tooManyUnpaid", values };
+  }
+
   let server = await createServerRecord({
     ownerId: user.id,
     node,
@@ -470,6 +481,9 @@ function startingPlugins(base: readonly KnownPlugin[], kind: string, extra: stri
 
 export type CheckoutState = { error?: ServerErrorCode };
 
+/** Servers one person may have waiting for their first payment. */
+const UNPAID_MAX = 3;
+
 const checkoutSchema = z.object({ plan: planField.exclude(["FREE"]), days: daysField });
 
 /** Pays for a server: first payment, renewal, or plan change. */
@@ -553,7 +567,7 @@ export async function upgradeAction(id: string, _: CheckoutState, form: FormData
       locale,
       productName: format(t.upgrade.productName, { from: t.plans[server.plan], to: t.plans[parsed.data.plan], server: server.name }),
       startConsent: true,
-      upgrade: { from: server.plan, amount },
+      upgrade: { from: server.plan, amount, until: server.paidUntil! },
       adminTest,
       // The add-ons stay; only the plan's difference is paid.
       addons: serverAddons(server),
@@ -593,7 +607,7 @@ export async function buyAddonsAction(id: string, _: CheckoutState, form: FormDa
       productName: format(t.paidAddons.productName, { list: added.map((a) => t.paidAddons.names[a]).join(", "), server: server.name }),
       startConsent: true,
       addons: [...have, ...added],
-      addonsOnly: { amount },
+      addonsOnly: { amount, until: server.paidUntil! },
       adminTest,
       method: payMethod(form),
     });
@@ -765,11 +779,29 @@ export async function startServerAction(id: string): Promise<{ error?: ServerErr
   return startAndLog(id, "start");
 }
 
+/** The start link's button (src/lib/startLink.ts): no account needed, the token is the permission. */
+export async function startByLinkAction(token: string): Promise<{ error?: "closed" | "tooMany" | "failed" }> {
+  const server = typeof token === "string" ? await serverByStartToken(token) : null;
+  if (!server || !canStartByLink(server)) return { error: "closed" };
+  // Per server, not per address: the Discord bot (src/lib/discord.ts) starts everyone's from Discord's own.
+  const key = `startlink:${server.id}`;
+  if (isLimited(key, 12, 60 * 60_000)) return { error: "tooMany" };
+  // Already up or on its way: a second friend's click changes nothing.
+  if (["online", "starting", "restarting"].includes(await getLiveState(server))) return {};
+  hit(key);
+  const { error } = await runStart(server, "linkStart");
+  return error ? { error: "failed" } : {};
+}
+
+async function startAndLog(id: string, kind: "start" | "restart") {
+  return runStart(await serverOrThrow(id, "view"), kind);
+}
+
 /** Starts the server and puts how it went on its history. */
-async function startAndLog(id: string, kind: "start" | "restart"): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
-  const server = await serverOrThrow(id, "view");
+async function runStart(server: Server, kind: "start" | "restart" | "linkStart"): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
+  const { id } = server;
   try {
-    const result = await startServer(id);
+    const result = await startServer(server);
     // Once, when it joins the line: the panel asks again every minute while its owner waits.
     if (result.queued) {
       if (!server.queuedAt) await logServerEvent(server, "queued");
@@ -779,14 +811,18 @@ async function startAndLog(id: string, kind: "start" | "restart"): Promise<{ err
     return result;
   } catch (err) {
     await logServerEvent(server, "startFailed", err instanceof Error ? err.message.slice(0, 120) : "");
-    throw err;
+    if (!(err instanceof agent.AgentError)) throw err;
+    console.error("start failed", id, err);
+    // A restart has already stopped it, so say it's off now.
+    return { error: agent.isUnreachable(err) ? "machineDown" : kind === "restart" ? "restartFailed" : "agentUnavailable" };
   }
 }
 
-async function startServer(id: string): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
-  const server = await serverOrThrow(id, "view");
+async function startServer(server: Server): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
+  const { id } = server;
   // Unpaid servers stay off until someone pays.
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
+  if (server.deleteAt) return { error: "beingDeleted" };
   // A plugin or mod taken off Modrinth, or needing one that was, would keep the server
   // down ("404 Not Found" in the console): it leaves the list and the server is rebuilt without it.
   const type = addonType(server);
@@ -834,7 +870,7 @@ async function startServer(id: string): Promise<{ error?: ServerErrorCode; queue
         return { queued: true };
       }
       await logRefusal("startFull", { plan: server.plan, userId: server.ownerId, serverId: server.id, node: server.node });
-      return { error: "full" };
+      return { error: "fullPaid" };
     }
     if (agent.isDiskFull(err)) {
       revalidatePath(`/dashboard/servers/${id}`, "layout");
@@ -940,25 +976,86 @@ export async function leaveQueueAction(id: string) {
   revalidatePath(`/dashboard/servers/${id}`, "layout");
 }
 
-export async function stopServerAction(id: string) {
+/** Stops it on its machine; the error to show when that didn't work. */
+async function stopOnHost(id: string): Promise<ServerErrorCode | undefined> {
+  try {
+    await agent.stopServer(id);
+  } catch (err) {
+    if (!(err instanceof agent.AgentError)) throw err;
+    if (err.status === 404) return; // not built there: off already
+    console.error("stop failed", id, err);
+    return agent.isUnreachable(err) ? "machineDown" : "stopFailed";
+  }
+}
+
+export async function stopServerAction(id: string): Promise<{ error?: ServerErrorCode }> {
   const server = await serverOrThrow(id, "view");
-  await agent.stopServer(server.id);
-  await db.server.update({ where: { id: server.id }, data: { status: "STOPPED", queuedAt: null } });
+  // Unpaid, so it's off already.
+  if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
+  const error = await stopOnHost(server.id);
+  if (error) return { error };
+  // Not if it was suspended meanwhile: "stopped" could be started again without paying.
+  await db.server.updateMany({ where: { id: server.id, status: { notIn: ["SUSPENDED", "AWAITING_PAYMENT"] } }, data: { status: "STOPPED", queuedAt: null } });
   await logServerEvent(server, "stop");
   revalidatePath(`/dashboard/servers/${id}`, "layout");
+  return {};
 }
 
 /** Stops the server and starts it again, e.g. after adding a plugin or when it lags. */
 export async function restartServerAction(id: string): Promise<{ error?: ServerErrorCode }> {
   const server = await serverOrThrow(id, "view");
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
-  await agent.stopServer(server.id);
+  if (server.deleteAt) return { error: "beingDeleted" };
+  const error = await stopOnHost(server.id);
+  if (error) return { error };
   return startAndLog(id, "restart");
 }
 
-export async function deleteServerAction(id: string) {
-  await destroyServer(await serverOrThrow(id, "owner"));
-  redirect("/dashboard");
+/**
+ * Deletes the server once its owner typed its name. A paid one is only stopped
+ * and stays for DELETE_UNDO_DAYS, so a wrong click can be taken back; the
+ * billing job then removes it (`gone` says it went at once).
+ */
+export async function deleteServerAction(id: string, typedName: string): Promise<{ error?: "failed"; gone?: boolean }> {
+  const server = await serverOrThrow(id, "owner");
+  if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== server.name.trim().toLowerCase()) return { error: "failed" };
+  try {
+    if (!deletesLater(server)) await destroyServer(server);
+    else if (!server.deleteAt) {
+      await agent.stopServer(server.id).catch((err) => {
+        // Not built on its machine: nothing to stop.
+        if (!(err instanceof agent.AgentError && err.status === 404)) throw err;
+      });
+      await db.server.update({ where: { id: server.id }, data: { deleteAt: new Date(Date.now() + DELETE_UNDO_DAYS * 24 * 60 * 60_000), queuedAt: null } });
+      await db.server.updateMany({ where: { id: server.id, status: { notIn: ["SUSPENDED", "AWAITING_PAYMENT"] } }, data: { status: "STOPPED" } });
+      await logServerEvent(server, "deleteAsked");
+    }
+  } catch (err) {
+    console.error("deleting server failed", server.id, err);
+    return { error: "failed" };
+  }
+  return { gone: !deletesLater(server) };
+}
+
+/** Takes a deletion back while the server is still there; it stays off until started. */
+export async function undoDeleteAction(id: string): Promise<{ error?: "failed" }> {
+  const server = await serverOrThrow(id, "owner");
+  const { count } = await db.server.updateMany({ where: { id: server.id, deleteAt: { not: null } }, data: { deleteAt: null } });
+  if (count) await logServerEvent(server, "deleteUndone");
+  return {};
+}
+
+/** "Usuń od razu" on a server already waiting to be deleted, e.g. to free its address. */
+export async function deleteNowAction(id: string): Promise<{ error?: "failed" }> {
+  const server = await serverOrThrow(id, "owner");
+  if (!server.deleteAt) return { error: "failed" };
+  try {
+    await destroyServer(server);
+  } catch (err) {
+    console.error("deleting server failed", server.id, err);
+    return { error: "failed" };
+  }
+  return {};
 }
 
 export type BackupResult = { error?: ServerErrorCode };
@@ -1006,10 +1103,16 @@ export async function startBackupAction(id: string): Promise<BackupResult> {
 }
 
 /** Puts a backup back over the server's files; the work goes on after the answer (src/lib/serverJob.ts). */
-export async function restoreBackupAction(id: string, name: string): Promise<BackupResult> {
+export async function restoreBackupAction(id: string, name: string, copyFirst = false): Promise<BackupResult> {
   const server = await serverOrThrow(id, "backups");
   if (!backupsAllowed(server) || !BACKUP_NAME.test(name)) return { error: "restoreFailed" };
-  await startJob(server.id, "restore", { steps: ["restore"] }, async () => {
+  if (copyFirst) {
+    // The copy of how things are now mustn't push out the backup being restored.
+    const [list, state] = await Promise.all([agent.listBackups(server.id).catch(() => null), agent.getServerState(server.id).catch(() => null)]);
+    if (!list) return { error: "restoreFailed" };
+    if (!survivesNewBackup(list.backups, name, backupsFor(server), diskGbFor(server), nextBackupBytes(list.backups, state?.diskMb))) return { error: "noRoomForCopy" };
+  }
+  await startJob(server.id, "restore", { backup: copyFirst === true, steps: ["restore"] }, async () => {
     await agent.restoreBackup(server.id, name).catch((err) => {
       console.error("restore failed", server.id, name, err);
       throw new JobFailed("restore");
@@ -1017,6 +1120,20 @@ export async function restoreBackupAction(id: string, name: string): Promise<Bac
     await logServerEvent(server, "restore", name);
     revalidatePath(`/dashboard/servers/${id}`, "layout");
   });
+  return {};
+}
+
+/** "Zachowaj": new backups don't push this one out; one per server, so protecting another frees the last. */
+export async function keepBackupAction(id: string, name: string, on: boolean): Promise<BackupResult> {
+  const server = await serverOrThrow(id, "backups");
+  if (!backupsAllowed(server) || !BACKUP_NAME.test(name) || backupsFor(server) < 2) return { error: "backupKeepFailed" };
+  try {
+    await agent.keepBackup(server.id, name, on === true);
+  } catch (err) {
+    console.error("protecting a backup failed", server.id, name, err);
+    return { error: "backupKeepFailed" };
+  }
+  revalidatePath(`/dashboard/servers/${id}`, "layout");
   return {};
 }
 

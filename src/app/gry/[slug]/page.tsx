@@ -84,7 +84,7 @@ export default async function GamePage({ params }: Props) {
       <div className="cta-band guide-cta">
         <div>
           <h2>Załóż serwer: {page.name}</h2>
-          <p>Darmowy plan bez karty i bez limitu czasu, płatne plany od razu po wyborze.</p>
+          <p>Darmowy plan bez karty, płatne plany od razu po wyborze.</p>
         </div>
         <Link className="button large light" href="/signup">Załóż serwer</Link>
       </div>

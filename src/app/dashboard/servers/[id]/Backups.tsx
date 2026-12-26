@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Archive, Download, RotateCcw, Trash2 } from "lucide-react";
-import { deleteBackupsAction, restoreBackupAction, startBackupAction } from "../actions";
+import { Archive, Download, Lock, LockOpen, RotateCcw, Trash2 } from "lucide-react";
+import { deleteBackupsAction, keepBackupAction, restoreBackupAction, startBackupAction } from "../actions";
+import RestoreDialog from "./RestoreDialog";
 import { useServerJob } from "./JobProvider";
 import { format, type Messages } from "@/i18n/messages";
 
@@ -12,7 +13,10 @@ export type BackupRow = {
   date: string;
   size: string;
   bytes: number;
-  confirm: string;
+  kept: boolean; // protected: new backups don't push it out
+  restoreText: string;
+  copyFirst: boolean; // there is room for a copy of now without losing this one
+  replaceConfirm: string;
   deleteConfirm: string;
   deleted: string;
 };
@@ -20,6 +24,7 @@ export type BackupRow = {
 type Props = {
   id: string;
   rows: BackupRow[]; // newest first
+  onlyOne: boolean; // the plan keeps a single backup: a new one replaces it
   canChange: boolean; // false while suspended: downloads only
   locale: string;
   t: Messages["server"];
@@ -28,15 +33,17 @@ type Props = {
 // "Usuń starsze" keeps this many of the newest backups.
 const KEEP_NEWEST = 3;
 
-export default function Backups({ id, rows, canChange, locale, t }: Props) {
+export default function Backups({ id, rows, onlyOne, canChange, locale, t }: Props) {
   const [pending, startTransition] = useTransition();
-  const [busy, setBusy] = useState<"backingUp" | "restoring" | "deleting" | null>(null);
+  const [busy, setBusy] = useState<"backingUp" | "restoring" | "deleting" | "keeping" | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+
+  const [restoring, setRestoring] = useState<BackupRow | null>(null);
 
   const { job, watch } = useServerJob();
 
   function run(
-    kind: "backingUp" | "restoring" | "deleting",
+    kind: "backingUp" | "restoring" | "deleting" | "keeping",
     action: () => Promise<{ error?: keyof Messages["server"]["errors"] }>,
     done?: string,
   ) {
@@ -46,13 +53,13 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
       const result = await action();
       setBusy(null);
       if (result.error) setMessage({ text: t.errors[result.error], error: true });
-      // A backup or a restore goes on in its window; deleting is done.
-      else if (kind !== "deleting") watch();
+      // A backup or a restore goes on in its window; the rest is done.
+      else if (kind === "backingUp" || kind === "restoring") watch();
       else if (done) setMessage({ text: done, error: false });
     });
   }
 
-  const older = rows.slice(KEEP_NEWEST);
+  const older = rows.slice(KEEP_NEWEST).filter((r) => !r.kept);
   const olderSize = (() => {
     const bytes = older.reduce((sum, r) => sum + r.bytes, 0);
     const gb = bytes >= 1024 ** 3;
@@ -65,7 +72,10 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
     <div className="stack">
       {canChange && (
         <div className="row wrap">
-          <button className="secondary" disabled={pending || !!job} onClick={() => run("backingUp", () => startBackupAction(id))}>
+          <button className="secondary" disabled={pending || !!job} onClick={() => {
+              if (onlyOne && rows[0] && !confirm(rows[0].replaceConfirm)) return;
+              run("backingUp", () => startBackupAction(id));
+            }}>
             <Archive size={16} aria-hidden /> {t.backups.backUpNow}
           </button>
           {older.length > 0 && (
@@ -88,7 +98,7 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
               <Trash2 size={16} aria-hidden /> {format(t.backups.deleteOld, { n: KEEP_NEWEST })}
             </button>
           )}
-          {busy && busy !== "restoring" && <span className="muted small">{t.backups[busy]}</span>}
+          {(busy === "backingUp" || busy === "deleting") && <span className="muted small">{t.backups[busy]}</span>}
           {!busy && job?.kind === "backup" && (
             <span className="muted small">
               {t.backups.backingUp} {job.percent}%
@@ -103,8 +113,9 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
         <ul className="backup-list">
           {rows.map((b) => (
             <li key={b.name}>
-              <span>
+              <span className="backup-name">
                 <strong>{b.date}</strong> <span className="muted small">· {b.size}</span>
+                {b.kept && !onlyOne && <span className="chip ok">{t.backups.kept}</span>}
               </span>
               <span className="backup-actions">
                 <a className="button secondary small" href={`/api/servers/${id}/backups/${b.name}`} download>
@@ -114,12 +125,24 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
                   <button
                     className="secondary small"
                     disabled={pending || !!job}
-                    onClick={() => {
-                      if (!confirm(b.confirm)) return;
-                      run("restoring", () => restoreBackupAction(id, b.name));
-                    }}
+                    onClick={() => setRestoring(b)}
                   >
                     <RotateCcw size={15} aria-hidden /> {t.backups.restore}
+                  </button>
+                )}
+                {canChange && !onlyOne && (
+                  <button
+                    className="secondary small"
+                    disabled={pending || !!job}
+                    title={b.kept ? t.backups.unkeep : t.backups.keep}
+                    aria-label={`${b.kept ? t.backups.unkeep : t.backups.keep}: ${b.date}`}
+                    onClick={() => {
+                      const other = rows.find((r) => r.kept && r !== b);
+                      if (!b.kept && other && !confirm(format(t.backups.keepInstead, { date: other.date }))) return;
+                      run("keeping", () => keepBackupAction(id, b.name, !b.kept), b.kept ? t.backups.unkeepDone : t.backups.keepDone);
+                    }}
+                  >
+                    {b.kept ? <LockOpen size={15} aria-hidden /> : <Lock size={15} aria-hidden />}
                   </button>
                 )}
                 {canChange && (
@@ -140,6 +163,17 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {restoring && (
+        <RestoreDialog
+          row={restoring}
+          onClose={() => setRestoring(null)}
+          onRestore={(copyFirst) => {
+            setRestoring(null);
+            run("restoring", () => restoreBackupAction(id, restoring.name, copyFirst));
+          }}
+          t={t.backups}
+        />
       )}
     </div>
   );

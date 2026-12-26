@@ -48,7 +48,7 @@ export default async function ReferralProgram({ userId, search, back }: { userId
   const error = blad && blad in t.errors ? t.errors[blad as RedeemError] : null;
   const rewardError = nagroda && nagroda in c.errors ? c.errors[nagroda as FreeStarterError] : null;
   const toNext = user.creatorCount % CREATOR_GOAL;
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "Europe/Warsaw" });
 
   return (
     <>

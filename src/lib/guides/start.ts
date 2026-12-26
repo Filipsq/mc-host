@@ -137,7 +137,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
       faq: [
         {
           q: "Czy crossplay kosztuje coś dodatkowo?",
-          a: `Nie. Crossplay działa w każdym planie, także w darmowym planie z ${free.ramGb} GB RAM.`,
+          a: `Nie. Crossplay z telefonami i Windows 10/11 działa w każdym planie, także w darmowym planie z ${free.ramGb} GB RAM. Tylko wejście z konsol (Xbox, PlayStation, Switch) to płatny dodatek.`,
         },
         {
           q: "Czy na serwer z modami wejdę z telefonu?",
@@ -168,7 +168,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
             "- Javę albo Bedrock, crossplay, pluginy, własne mody na Fabricu, Forge i NeoForge oraz gotowe tryby: Skyblock, OneBlock i minigry.",
             "- Panel w przeglądarce i w telefonie: konsola, pliki, światy, ustawienia.",
             "- Ochronę przed atakami DDoS.",
-            "Nie podajesz karty, a serwer nie wygasa po kilku dniach. Na jednym koncie możesz mieć jeden darmowy serwer.",
+            "Nie podajesz karty, a serwer zostaje, dopóki ktoś zagra na nim choć raz na 30 dni. Na jednym koncie możesz mieć jeden darmowy serwer.",
           ],
         },
         {
@@ -190,7 +190,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
         {
           heading: "Kiedy darmowy serwer jest usuwany",
           body: [
-            "Darmowy serwer, na który nikt nie wszedł przez 30 dni, jest usuwany, żeby zwolnić miejsce dla aktywnych graczy. Kilka dni wcześniej wysyłamy maila z ostrzeżeniem. Wystarczy wtedy wejść na serwer albo go uruchomić, a licznik zaczyna się od nowa.",
+            "Darmowy serwer, na który nikt nie wszedł przez 30 dni, jest usuwany, żeby zwolnić miejsce dla aktywnych graczy. Kilka dni wcześniej wysyłamy maila z ostrzeżeniem. Wystarczy wtedy wejść na serwer i chwilę pograć, a licznik zaczyna się od nowa.",
             "Jeśli chcesz zachować świat na później, pobierz go w zakładce Światy. Darmowy plan nie ma kopii zapasowych, więc to Twoja jedyna kopia.",
           ],
         },

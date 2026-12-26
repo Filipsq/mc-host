@@ -1,10 +1,10 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { AgentError, openBackupDownload } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 
 // Streams a backup from the agent to the browser, after checking the user may use backups.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; name: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
 
   const { id, name } = await params;

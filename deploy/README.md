@@ -80,6 +80,15 @@ Also turn on **Successful payments** under Settings → Customer emails, so ever
 email. Polish consumer law expects a confirmation of the purchase on a "durable medium", and the receipt
 covers that until the site sends its own emails.
 
+### Discord bot
+
+Players can see and start a server from Discord. Make an application on discord.com/developers/applications
+and put its Application ID, Public Key and bot token (Bot > Reset Token) into `deploy/.env` as `DISCORD_APP_ID`,
+`DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN`. Run `docker compose up -d --force-recreate web` in `deploy/`, and only
+then set the application's Interactions Endpoint URL to `https://mchosting.pl/api/discord`: Discord checks it on
+saving. Within five minutes the site tells Discord the commands (`/serwer`, `/polacz`, `/odlacz`), and the panel's
+"Dostęp znajomych" page shows how to add the bot, under the start link.
+
 ### BLIK, transfers and paysafecard (CashBill)
 
 Stripe doesn't take paysafecard, and CashBill charges far less for BLIK and bank transfers on small
@@ -212,7 +221,7 @@ offered. Until a key is set, all of this is hidden.
 
 Paid plans don't renew by themselves. Three days before the end, the owner gets a reminder by email.
 When the period ends, the server is stopped and suspended (its memory is free for others) and the
-owner is told. The world is kept for 14 days; three days before it goes the owner gets one last
+owner is told. The world is kept for 21 days; three days before it goes the owner gets one last
 email, and then the billing job deletes the server with its world and backups. Its payments stay in
 the admin panel. A server isn't deleted while its owner is in the middle of paying, and paying (or
 adding free days in the admin panel) before then brings it back as it was.

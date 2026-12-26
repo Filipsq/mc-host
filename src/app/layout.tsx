@@ -11,7 +11,9 @@ import Logo from "@/components/Logo";
 import PreferencesPicker from "@/components/PreferencesPicker";
 import ServiceWorker from "@/components/ServiceWorker";
 import HelpBubble from "@/components/HelpBubble";
+import PhoneMenu from "@/components/PhoneMenu";
 import RouteProgress from "@/components/RouteProgress";
+import ActionNudge from "@/components/ActionNudge";
 import UiFeel from "@/components/UiFeel";
 import HalloweenDecor from "@/components/HalloweenDecor";
 import { christmasOn } from "@/lib/christmas";
@@ -101,6 +103,7 @@ export default async function RootLayout({
         <Suspense fallback={null}>
           <RouteProgress />
         </Suspense>
+        <ActionNudge />
         <UiFeel />
         {halloween && <HalloweenDecor />}
         {winter && <div className="winter-edges" aria-hidden />}
@@ -135,6 +138,26 @@ export default async function RootLayout({
                 currency={currency}
                 labels={{ language: t.nav.language, currency: t.nav.currency }}
               />
+              <PhoneMenu
+                t={{ open: t.nav.menu, close: t.nav.closeMenu }}
+                links={[
+                  { href: "/#cennik", label: t.nav.pricing },
+                  { href: "/gry", label: t.nav.games },
+                  { href: "/poradniki", label: t.footer.guides },
+                  { href: "/narzedzia", label: t.nav.tools },
+                  { href: "/#faq", label: t.nav.faq },
+                  { href: "/porownanie", label: t.compare.nav },
+                  ...(signedIn ? [] : [{ href: "/signup", label: t.nav.signUp }]),
+                ]}
+              >
+                {signedIn && (
+                  <form action={logOut}>
+                    <button type="submit" className="secondary">
+                      <LogOut size={16} aria-hidden /> {t.dashboard.logOut}
+                    </button>
+                  </form>
+                )}
+              </PhoneMenu>
               {signedIn && (
                 <form action={logOut} className="logout">
                   <button type="submit" className="small secondary" aria-label={t.dashboard.logOut} title={t.dashboard.logOut}>

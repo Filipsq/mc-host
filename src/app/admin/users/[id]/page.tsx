@@ -8,6 +8,7 @@ import { liveStates, machineStats } from "../../data";
 import { formats } from "../../format";
 import PaymentTable from "../../PaymentTable";
 import ServerTable from "../../ServerTable";
+import TwoFactorOff from "./TwoFactorOff";
 import ResetLink from "./ResetLink";
 import { format } from "@/i18n/messages";
 import { ADMIN_LINK_HOURS } from "@/lib/passwordReset";
@@ -96,6 +97,13 @@ export default async function AdminUser({ params }: Props) {
             <p className="muted small">{format(t.resetLink.hint, { hours: ADMIN_LINK_HOURS })}</p>
             <ResetLink userId={user.id} t={t.resetLink} />
           </section>
+          {user.totpEnabledAt && !user.admin && (
+            <section className="card stack">
+              <h3>{all.twoFactor.title}</h3>
+              <p className="muted small">{all.twoFactor.adminHint}</p>
+              <TwoFactorOff userId={user.id} t={all.twoFactor} />
+            </section>
+          )}
         </div>
       )}
       <section className="stack">

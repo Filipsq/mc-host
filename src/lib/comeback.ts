@@ -51,6 +51,7 @@ export async function sendComebackReminders(now: Date, unreachable: string[]): P
       comebackSentAt: null,
       // A free server already warned it will be deleted needs no second email.
       deletionWarnedAt: null,
+      deleteAt: null,
       adminTest: false,
       // The agent can't yet tell who plays Hytale, so its servers always look idle.
       edition: { not: "HYTALE" },

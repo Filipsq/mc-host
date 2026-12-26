@@ -9,8 +9,8 @@ import { BRAND_NAME } from "./brand";
 import { format, messages, type Messages } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
 
-// Tells the admins, by phone notification and email, that a game machine needs
-// them: it stopped answering, its disk is filling up, or backups no longer fit.
+// Tells the admins, by phone notification and email, that something needs them.
+// A payment for a deleted server (tellLostPayment), or a game machine: it stopped answering, its disk is filling up, or backups no longer fit.
 // Runs with the billing job, every five minutes; AdminAlert remembers what was
 // said, so each problem is told once and again after a day if it goes on.
 
@@ -22,7 +22,7 @@ const REMIND_MS = 24 * 60 * MINUTE;
 const DISK_LOW = 0.15;
 const DISK_OK = 0.18; // over only from here, so a disk right at the limit doesn't warn again and again
 
-type Kind = "down" | "up" | "disk" | "backup";
+type Kind = "down" | "up" | "disk" | "backup" | "payment";
 
 export async function checkMachines(now = new Date()): Promise<void> {
   const all = nodes();
@@ -55,7 +55,7 @@ export async function checkMachines(now = new Date()): Promise<void> {
   const gone = [...known.keys()].filter((key) => !all.some((n) => key.endsWith(`:${n.id}`)));
   if (gone.length > 0) await db.adminAlert.deleteMany({ where: { key: { in: gone } } });
 
-  async function raise(kind: Exclude<Kind, "up">, node: string, vars: Record<string, string | number>, after = 0) {
+  async function raise(kind: Exclude<Kind, "up" | "payment">, node: string, vars: Record<string, string | number>, after = 0) {
     const key = `${kind}:${node}`;
     const before = known.get(key);
     if (!before) await db.adminAlert.create({ data: { key, since: now } });
@@ -74,15 +74,29 @@ export async function checkMachines(now = new Date()): Promise<void> {
 const minutesSince = (since: Date, now: Date) => Math.round((now.getTime() - since.getTime()) / MINUTE);
 const gb = (mb: number) => Math.round(mb / 1024);
 
-async function tellAdmins(kind: Kind, vars: Record<string, string | number>) {
+/**
+ * Money came in for a server that no longer exists (its owner deleted it while
+ * paying): nothing can be given for it, so an admin has to settle it. Never throws.
+ */
+export async function tellLostPayment(paymentId: string): Promise<void> {
+  try {
+    const p = await db.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { user: { select: { email: true } } } });
+    console.error("paid for a deleted server", p.id, p.amount, p.currency);
+    await tellAdmins("payment", { amount: `${(p.amount / 100).toFixed(2)} ${p.currency}`, email: p.user.email, id: p.id }, "/admin/payments");
+  } catch (err) {
+    console.error("lost payment not told", paymentId, err);
+  }
+}
+
+async function tellAdmins(kind: Kind, vars: Record<string, string | number>, path = "/admin") {
   const admins = await db.user.findMany({ where: { admin: true }, select: { id: true, email: true, locale: true } });
   for (const to of admins) {
     const t: Messages["admin"]["alerts"] = messages[isLocale(to.locale) ? to.locale : defaultLocale].admin.alerts;
     const title = format(t[kind].title, vars);
     const body = format(t[kind].text, vars);
-    const url = `${siteUrl()}/admin`;
+    const url = `${siteUrl()}${path}`;
     await sendPush([to.id], { title, body, url });
-    const mail = buttonMail({ to: to.email, subject: title, paragraphs: [body], button: t.button, url, footer: format(t.footer, { brand: BRAND_NAME }) });
-    await sendMail(mail).catch((err) => console.error(`[mail] machine alert "${title}" failed:`, err));
+    const mail = buttonMail({ to: to.email, subject: title, paragraphs: [body], button: t.button, url, footer: format(kind === "payment" ? t.footerOnce : t.footer, { brand: BRAND_NAME }) });
+    await sendMail(mail).catch((err) => console.error(`[mail] admin alert "${title}" failed:`, err));
   }
 }

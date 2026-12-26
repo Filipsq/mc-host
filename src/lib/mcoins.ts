@@ -4,6 +4,7 @@ import type { Locale } from "@/i18n/config";
 import { db } from "./db";
 import { stripe, stripeTestMode } from "./stripe";
 import { cashbillEnabled, createCashbillPayment } from "./cashbill";
+import { claimPayment } from "./claimPayment";
 import { sendPush } from "./push";
 import type { McoinPack } from "./mcoinPacks";
 
@@ -79,8 +80,7 @@ export async function fulfillMcoinPurchase(paymentId: string): Promise<boolean> 
   const order = await db.mcoinOrder.findUnique({ where: { paymentId } });
   if (!order) return false;
   const now = new Date();
-  const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
-  if (claimed.count === 0) return true;
+  if (!(await claimPayment(paymentId, now))) return true;
   await db.mcoinOrder.update({ where: { id: order.id }, data: { paidAt: now } });
   console.info("mcoins paid", order.id, order.nick, order.mcoins);
   await sendPush([order.userId], {

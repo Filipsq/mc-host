@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { PUSH_COOKIE, isPushEndpoint } from "@/lib/pushEndpoint";
 
@@ -17,7 +17,7 @@ const Subscription = z.object({
  * follows whoever is signed in on it.
  */
 export async function POST(req: NextRequest) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return NextResponse.json({ error: "signedOut" }, { status: 401 });
   const parsed = Subscription.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
 
 /** Turns notifications off for this browser. */
 export async function DELETE(req: NextRequest) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return NextResponse.json({ error: "signedOut" }, { status: 401 });
   const body = (await req.json().catch(() => null)) as { endpoint?: unknown } | null;
   const endpoint = typeof body?.endpoint === "string" ? body.endpoint : req.cookies.get(PUSH_COOKIE)?.value;

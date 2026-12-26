@@ -150,9 +150,14 @@ export async function jobView(id: string): Promise<JobView | null> {
   };
 }
 
-/** What the question before a change says: whether a backup can be made, and about how long it takes. */
-export async function backupOffer(server: Server): Promise<{ backup: boolean; minutes?: number }> {
+/** What the question before a change says: whether a backup can be made, about how long it takes, and whether it takes the only one's place. */
+export async function backupOffer(server: Server): Promise<{ backup: boolean; minutes?: number; replaces?: boolean }> {
   if (backupsFor(server) <= 0) return { backup: false };
-  const diskMb = (await agent.getServerState(server.id).catch(() => null))?.diskMb;
-  return { backup: true, ...(diskMb !== undefined && { minutes: backupMinutes(diskMb) }) };
+  const keep = backupsFor(server);
+  const [state, list] = await Promise.all([
+    agent.getServerState(server.id).catch(() => null),
+    keep === 1 ? agent.listBackups(server.id).catch(() => null) : null,
+  ]);
+  const diskMb = state?.diskMb;
+  return { backup: true, replaces: !!list?.backups.length, ...(diskMb !== undefined && { minutes: backupMinutes(diskMb) }) };
 }
