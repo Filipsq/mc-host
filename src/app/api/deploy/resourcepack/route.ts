@@ -1,9 +1,10 @@
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { writeFile } from "@/lib/agent";
 import { serverForDeployKey } from "@/lib/deployKey";
 import { fileError } from "@/lib/files";
 import { logServerEvent } from "@/lib/serverEvents";
-import { PACK_MAX_BYTES, PACK_NEW_FILE, takeNewPack, uploadedPackUrl } from "@/lib/resourcePack";
+import { PACK_MAX_BYTES, PACK_NEW_FILE, dropUnusedPacks, takeNewPack, uploadedPackUrl } from "@/lib/resourcePack";
 import { applyToHost } from "@/lib/servers";
 
 // For scripts with a deploy key (src/lib/deployKey.ts): PUT the server's resource pack (.zip).
@@ -34,8 +35,9 @@ export async function PUT(req: Request) {
   }
   const updated = await db.server.update({
     where: { id: server.id },
-    data: { resourcePack: url, resourcePackSha1: checked.sha1, resourcePackRequired: true, resourcePackPrompt: PROMPT },
+    data: { resourcePack: url, resourcePackSha1: checked.sha1, resourcePackRequired: true, resourcePackPrompt: PROMPT, resourcePacks: Prisma.DbNull },
   });
+  await dropUnusedPacks(server.id, updated);
   try {
     await applyToHost(updated);
   } catch (err) {

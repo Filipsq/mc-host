@@ -426,6 +426,7 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("POST /servers/{id}/files/rename", a.filesRename)
 	mux.HandleFunc("POST /servers/{id}/files/unzip", a.filesUnzip)
 	mux.HandleFunc("POST /servers/{id}/files/zip", a.filesZip)
+	mux.HandleFunc("POST /servers/{id}/resourcepack/merge", a.packMerge)
 	mux.HandleFunc("GET /servers/{id}/files/search", a.filesSearch)
 	mux.HandleFunc("GET /servers/{id}/bedrock-packs", a.bedrockPacksList)
 	mux.HandleFunc("POST /servers/{id}/bedrock-packs/import", a.bedrockPacksImport)

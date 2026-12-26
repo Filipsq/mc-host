@@ -1,9 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
-import { getMessages } from "@/i18n/server";
+import { getMessages, getPreferences } from "@/i18n/server";
 import { allows, getServerAccess } from "@/lib/access";
 import { getLiveDetailsOnce } from "@/lib/servers";
-import { PACK_MAX_BYTES, isUploadedPack } from "@/lib/resourcePack";
+import { PACKS_MAX, PACK_MAX_BYTES, uploadedPacks } from "@/lib/resourcePack";
 import PanelTitle from "../PanelTitle";
 import PackForm from "./PackForm";
 import { panelTitle } from "@/lib/panelTitle";
@@ -11,7 +11,7 @@ import { panelTitle } from "@/lib/panelTitle";
 export const generateMetadata = panelTitle((t) => t.resourcePack.title);
 
 // The resource pack (texture pack) players' games download on joining a Java
-// server: a .zip uploaded here or a link to one, whether players must take it, and the line the
+// server: one or more .zip files uploaded here or a link to one, whether players must take it, and the line the
 // game shows with the question (src/lib/resourcePack.ts).
 export default async function ResourcePackPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -20,7 +20,7 @@ export default async function ResourcePackPage({ params }: { params: Promise<{ i
   const access = await getServerAccess(id, session.user.id);
   if (!access || !allows(access, "settings") || access.server.edition !== "JAVA") notFound();
   const { server } = access;
-  const [all, { live }] = await Promise.all([getMessages(), getLiveDetailsOnce(server.id, server.status)]);
+  const [all, { locale }, { live }] = await Promise.all([getMessages(), getPreferences(), getLiveDetailsOnce(server.id, server.status)]);
   const t = all.resourcePack;
 
   return (
@@ -31,11 +31,13 @@ export default async function ResourcePackPage({ params }: { params: Promise<{ i
         serverId={server.id}
         initial={{
           url: server.resourcePack ?? "",
-          uploaded: isUploadedPack(server.resourcePack),
+          packs: uploadedPacks(server).map(({ id, name, size }) => ({ id, name, size })),
           required: server.resourcePackRequired,
           prompt: server.resourcePackPrompt,
         }}
         maxBytes={PACK_MAX_BYTES}
+        maxPacks={PACKS_MAX}
+        locale={locale}
         running={live === "online" || live === "starting"}
         t={t}
       />
