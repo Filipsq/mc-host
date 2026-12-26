@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { Check, Mic, MicOff, SendHorizontal, Square, Trash2 } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import type { Brain } from "@/lib/assistant";
-import { askAssistantAction, clearAssistantAction, startAiTaskAction, stopAssistantAction } from "./actions";
+import { answerConsentAction, askAssistantAction, clearAssistantAction, startAiTaskAction, stopAssistantAction } from "./actions";
 
+type Consent = { id: string; text: string; detail?: string };
 type Line = { id: string; role: "user" | "assistant"; text: string; steps: string[]; usedPercent?: number | null };
 
 type Props = {
@@ -67,6 +68,8 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
   const [busy, setBusy] = useState(working);
   const [steps, setSteps] = useState<string[]>([]);
   const [stopping, setStopping] = useState(false);
+  const [consent, setConsent] = useState<Consent>();
+  const answered = useRef<string>(undefined); // sent, but the next look may still bring it
   const pending = starting || busy;
   const [listening, setListening] = useState(false);
   const [canSpeak, setCanSpeak] = useState(false);
@@ -88,7 +91,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
   }, [task, ready]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [lines.length, pending, steps.length]);
+  }, [lines.length, pending, steps.length, consent]);
 
   // The work goes on by itself on the server; this follows it, also after a reload.
   useEffect(() => {
@@ -99,7 +102,7 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
       try {
         const res = await fetch(`/api/servers/${serverId}/assistant`, { cache: "no-store" });
         if (res.ok) {
-          const p = (await res.json()) as { working: boolean; steps?: string[]; reply?: { id: string; text: string; steps: string[]; usedPercent: number | null } };
+          const p = (await res.json()) as { working: boolean; steps?: string[]; consent?: Consent; reply?: { id: string; text: string; steps: string[]; usedPercent: number | null } };
           if (gone) return;
           if (!p.working) {
             const reply = p.reply;
@@ -107,11 +110,13 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
             else setError(t.errors.interrupted); // the site restarted meanwhile
             setBusy(false);
             setSteps([]);
+            setConsent(undefined);
             setStopping(false);
             router.refresh(); // the budget bar and the server's state
             return;
           }
           setSteps(p.steps ?? []);
+          setConsent((c) => (p.consent?.id === answered.current ? undefined : c?.id === p.consent?.id ? c : p.consent));
         }
       } catch {
         // Offline for a moment: ask again.
@@ -170,6 +175,13 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
     });
   };
 
+  const answer = (yes: boolean) => {
+    if (!consent) return;
+    answered.current = consent.id;
+    setConsent(undefined);
+    void answerConsentAction(serverId, consent.id, yes);
+  };
+
   const clear = () => {
     if (!confirm(t.clearConfirm)) return;
     startTransition(async () => {
@@ -203,7 +215,24 @@ export default function AssistantChat({ serverId, ready, locale, initial, workin
         {pending && (
           <div className="assistant-line assistant">
             {steps.length > 0 && <Steps steps={steps} />}
-            <p className="muted">{stopping ? t.stopping : t.working}</p>
+            {consent && !stopping ? (
+              <div className="assistant-consent" role="alert">
+                <strong>{t.consent.title}</strong>
+                <p>{consent.text}</p>
+                {consent.detail && <code>{consent.detail}</code>}
+                <div className="row-inline">
+                  <button type="button" className="small" onClick={() => answer(true)}>
+                    {t.consent.allow}
+                  </button>
+                  <button type="button" className="secondary small" onClick={() => answer(false)}>
+                    {t.consent.deny}
+                  </button>
+                </div>
+                <p className="muted small">{t.consent.wait}</p>
+              </div>
+            ) : (
+              <p className="muted">{stopping ? t.stopping : t.working}</p>
+            )}
             {busy && !stopping && (
               <button
                 type="button"

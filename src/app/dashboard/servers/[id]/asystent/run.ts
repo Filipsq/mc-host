@@ -8,17 +8,19 @@ import { estimateCostUsd, outputTokensFor } from "@/lib/ai";
 import { assistantLevel, assistantReady, limitShare, type Brain } from "@/lib/assistant";
 import { ANSI, consoleBlock, describeServer } from "@/lib/claudeContext";
 import { addonType } from "@/lib/plugins";
-import { searchAddonMisses, searchAddons, versionSpan } from "@/lib/modrinth";
+import { getPluginInfos, searchAddonMisses, searchAddons, versionSpan } from "@/lib/modrinth";
 import { searchSitePlugins, type SitePluginHit } from "@/lib/sitePlugins";
 import { curseforgeEnabled, searchCurseforgeMods } from "@/lib/curseforge";
-import { beginWork, currentWork, type AssistantError } from "@/lib/assistantWork";
+import { askConsent, beginWork, currentWork, type AssistantError } from "@/lib/assistantWork";
 import { readLogTail, sendCommand } from "@/lib/agent";
-import { startProblems } from "@/lib/assistantFiles";
+import { cleanFilePath, hideInline, startProblems } from "@/lib/assistantFiles";
+import { riskyCommand, riskyWrite, stopsServer } from "@/lib/assistantRisk";
+import { sendPush } from "@/lib/push";
 import { getLiveDetails } from "@/lib/servers";
 import { downloadVersion, versionsToCheck } from "@/lib/addonVersions";
 import { planById } from "@/lib/plans";
 import { serverPlayerLimit } from "@/lib/settings";
-import { messages as allMessages } from "@/i18n/messages";
+import { format, messages as allMessages } from "@/i18n/messages";
 import {
   createBackupAction,
   restartServerAction,
@@ -70,7 +72,10 @@ export const ASK_MAX = 1000; // characters in one request
 
 const pl = allMessages.pl;
 
-type Ctx = { server: Server; steps: string[]; t: (typeof pl)["assistant"]; stamp: string; stopped: () => boolean; advise: (question: string) => Promise<string> };
+type Ctx = { server: Server; steps: string[]; t: (typeof pl)["assistant"]; stamp: string; stopped: () => boolean; advise: (question: string) => Promise<string>;
+  /** Asks the owner before a risky step, once per `key` in a request: null when they allow it, else what to tell the model. */
+  consent: (key: string, text: string, detail?: string) => Promise<string | null>;
+};
 type ToolDef = { name: string; description: string; input_schema: Record<string, unknown>; run: (input: Record<string, unknown>, ctx: Ctx) => Promise<string> };
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
@@ -164,6 +169,13 @@ const siteLines = (hits: SitePluginHit[] | "siteUnavailable", site: string) =>
     ? [`(${site} isn't answering)`]
     : hits.slice(0, 5).map((h) => (h.blocked ? `- ${h.title}: only from its author's own page (${h.page}), can't be added by you. ${h.description}` : hitLine(h.entry, h, `, ${site}${h.newestVersion ? `, newest Minecraft ${h.newestVersion}` : ""}`)));
 
+/** Asks before a file that gives someone power on the server, or a script with such a line, is written. */
+async function writeConsent(ctx: Ctx, input: string, added: string) {
+  const path = cleanFilePath(input);
+  const line = path && riskyWrite(path, added);
+  return path && typeof line === "string" ? ctx.consent(`file ${path} ${line}`, format(ctx.t.consent.file, { path }), line || undefined) : null;
+}
+
 const TOOLS: ToolDef[] = [
   {
     name: "server_info",
@@ -181,7 +193,7 @@ const TOOLS: ToolDef[] = [
     input_schema: obj({}),
     run: async (_, ctx) => {
       ctx.steps.push(ctx.t.steps.console);
-      return consoleBlock(ctx.server);
+      return hideInline(await consoleBlock(ctx.server));
     },
   },
   {
@@ -190,12 +202,15 @@ const TOOLS: ToolDef[] = [
     input_schema: obj({ command: { type: "string", description: "The command, at most 500 characters" } }, ["command"]),
     run: async (input, ctx) => {
       const command = str(input.command).trim().replace(/^\//, "");
+      if (/[\r\n]/.test(command)) return "One command at a time: no line breaks.";
       // Stopping goes through the power tool, so the panel knows it was on purpose.
-      if (/^(stop|restart|end)\b/i.test(command)) return "Use the power tool to stop or restart the server.";
+      if (stopsServer(command)) return "Use the power tool to stop or restart the server.";
+      const no = riskyCommand(command) && (await ctx.consent(`command ${command}`, ctx.t.consent.command, `/${command.slice(0, 500)}`));
+      if (no) return no;
       ctx.steps.push(`${ctx.t.steps.command} /${command.slice(0, 160)}`);
       const r = await sendCommandAction(ctx.server.id, command);
       if (r.error === "notRunning") return "The server isn't running. Start it first (power tool), then try again.";
-      return r.error ? `Failed: ${r.error}` : `Output:\n${(r.output ?? "").slice(0, 3000) || "(nothing)"}`;
+      return r.error ? `Failed: ${r.error}` : `Output:\n${hideInline(r.output ?? "").slice(0, 3000) || "(nothing)"}`;
     },
   },
   {
@@ -204,6 +219,8 @@ const TOOLS: ToolDef[] = [
     input_schema: obj({ action: { type: "string", enum: ["start", "stop", "restart"] } }, ["action"]),
     run: async (input, ctx) => {
       const action = str(input.action);
+      const no = action === "stop" && (await ctx.consent("stop", ctx.t.consent.stop));
+      if (no) return no;
       ctx.steps.push(ctx.t.steps[action === "start" ? "start" : action === "stop" ? "stop" : "restart"]);
       if (action === "start") {
         const r = await startServerAction(ctx.server.id);
@@ -246,8 +263,16 @@ const TOOLS: ToolDef[] = [
       viewDistance: { type: "integer" },
     }),
     run: async (input, ctx) => {
-      ctx.steps.push(ctx.t.steps.settings);
       await reload(ctx);
+      const c = ctx.t.consent;
+      const no =
+        (input.hardcore === true && !ctx.server.hardcore && (await ctx.consent("hardcore", c.hardcore))) ||
+        (typeof input.whitelist === "boolean" && input.whitelist !== ctx.server.whitelist && (await ctx.consent(`whitelist ${input.whitelist}`, input.whitelist ? c.whitelistOn : c.whitelistOff))) ||
+        (Array.isArray(input.whitelistPlayers) &&
+          ctx.server.whitelistPlayers.some((p) => !(input.whitelistPlayers as unknown[]).includes(p)) &&
+          (await ctx.consent(`players ${input.whitelistPlayers.join()}`, c.whitelistPlayers, input.whitelistPlayers.join(", ") || "–")));
+      if (no) return no;
+      ctx.steps.push(ctx.t.steps.settings);
       const r = await saveSettingsAction(ctx.server.id, {}, settingsForm(ctx.server, input));
       if (r.error) return `Not saved: ${pl.settings.errors[r.error] ?? r.error}${r.player ? ` (${r.player})` : ""}`;
       await reload(ctx);
@@ -306,11 +331,15 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: "remove_addon",
-    description: "Removes a plugin or mod by the ID server_info lists. Fine without asking when it can't work anyway (missing what it needs) or the owner asked to replace it; ask before removing anything else.",
+    description: "Removes a plugin or mod by the ID server_info lists. The panel asks the owner to allow it.",
     input_schema: obj({ project_id: { type: "string" } }, ["project_id"]),
     run: async (input, ctx) => {
+      const project = str(input.project_id);
+      const name = (await getPluginInfos([project]).catch(() => null))?.get(project)?.title ?? project;
+      const no = await ctx.consent(`remove ${project}`, ctx.t.consent.removeAddon, name);
+      if (no) return no;
       ctx.steps.push(ctx.t.steps.remove);
-      const r = await removePluginAction(ctx.server.id, str(input.project_id));
+      const r = await removePluginAction(ctx.server.id, project);
       await reload(ctx);
       if (r.error) return `Not removed: ${pl.plugins.errors[r.error] ?? r.error}`;
       return r.pending ? "Removed from the list. The running server drops it after apply_addons (a restart)." : "Removed.";
@@ -369,8 +398,10 @@ const TOOLS: ToolDef[] = [
       "Changes a text file: in each edit old_text (copied exactly from read_file, in the file only once) becomes new_text. Put all the changes to a file in one call. Keep YAML indentation; a change that would break a YAML or JSON file isn't saved. The earlier version is kept by itself.",
     input_schema: obj({ path: { type: "string" }, edits: { type: "array", items: obj({ old_text: { type: "string" }, new_text: { type: "string" } }, ["old_text", "new_text"]) } }, ["path", "edits"]),
     run: async (input, ctx) => {
-      ctx.steps.push(`${ctx.t.steps.editFile} ${str(input.path).slice(0, 100)}`);
       const edits = (Array.isArray(input.edits) ? input.edits : []).map((e: Record<string, unknown> | null) => ({ old: str(e?.old_text), next: str(e?.new_text) }));
+      const no = await writeConsent(ctx, str(input.path), edits.map((e) => e.next).join("\n"));
+      if (no) return no;
+      ctx.steps.push(`${ctx.t.steps.editFile} ${str(input.path).slice(0, 100)}`);
       return editFileText(ctx.server, str(input.path), edits, ctx.stamp);
     },
   },
@@ -379,6 +410,8 @@ const TOOLS: ToolDef[] = [
     description: "Makes a text file (a config, script or data pack file; folders are made too) or replaces a small one as a whole. To change an existing file use edit_file. Write a file longer than about 300 lines in parts: the first with this tool, each next one with append: true, which adds the content at the file's end.",
     input_schema: obj({ path: { type: "string" }, content: { type: "string" }, append: { type: "boolean" } }, ["path", "content"]),
     run: async (input, ctx) => {
+      const no = await writeConsent(ctx, str(input.path), str(input.content));
+      if (no) return no;
       ctx.steps.push(`${ctx.t.steps.writeFile} ${str(input.path).slice(0, 100)}`);
       return writeFileText(ctx.server, str(input.path), str(input.content), input.append === true, ctx.stamp);
     },
@@ -418,7 +451,8 @@ How to work:
 - Start by calling server_info unless you already know what you need from this conversation.
 - Finish the job. Work through the whole request, step after step, until it's all done; you have time and many steps. Don't stop halfway to report, don't tell the owner to write again later, and don't hand back work a tool can do.
 - What the owner asks for is their permission for everything it needs: adding plugins, config changes, swapping a plugin that can't work for one that can, and restarts. "Zrób wszystko", "pozwalam", "to zrób", "zmień" cover the whole task, also in earlier messages. Never ask twice about the same thing. Pick sensible details yourself (blocks, size, which plugin, where the portal stands; the survival world is the main one, "world", unless they say otherwise) and say what you picked.
-- Ask first only about what the owner didn't ask for and can't easily undo: hardcore, turning on the whitelist, stopping the server for good, removing working plugins, building over something players built.
+- Ask first only about what the owner didn't ask for and can't easily undo, like building over something players built.
+- The panel itself asks the owner to allow the risky steps when you take them: op, bans, turning the whitelist on or off, deleting a world, removing an addon, stopping the server, hardcore, files and scripts that give power. So just take the step when the task needs it, without asking in the chat first. When the owner refuses one, don't reach the same thing another way; do the rest and say what was left out.
 - Before a restart check the players with \`list\`; if anyone is online, warn them (\`say Restart serwera za 15 sekund\`), then restart. Add all plugins first, so there's one restart, not three.
 - The owner pays for every step from a limit, so take few: call tools that don't depend on each other together in one answer, read only the part of a file you need, change everything in a file with one edit_file call, and don't read again what you already know.
 - When the server is starting, call wait_until_ready and go on. Never end your answer because it's starting.
@@ -529,12 +563,25 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
     return res;
   };
   let asked = 0;
+  const consents = new Map<string, string | null>(); // the owner's answers in this request
   const ctx: Ctx = {
     server,
     steps: work.steps, // the chat shows them as they come
     t,
     stamp: new Date(work.startedAt).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-"),
     stopped: () => work.stop,
+    consent: async (key, text, detail) => {
+      const before = consents.get(key);
+      if (before !== undefined) return before;
+      const waiting = askConsent(work, text, detail);
+      // They may have closed the page while it works.
+      const told = setTimeout(() => void sendPush([server.ownerId], { title: t.consent.pushTitle, body: `${server.name}: ${text}`, url: `/dashboard/servers/${server.id}/asystent` }), 15_000);
+      const yes = await waiting;
+      clearTimeout(told);
+      const result = yes ? null : yes === false ? "The owner refused this step. Don't do it another way either; go on with the rest." : "The owner didn't answer, so this step wasn't done. Go on with the rest and tell them it's waiting for their yes.";
+      consents.set(key, result);
+      return result;
+    },
     advise: async (question) => {
       if (!advisor || !question.trim()) return "No question given.";
       if (++asked > ADVISOR_MAX) return "No more questions in this request. Decide yourself.";
@@ -569,7 +616,7 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
     for (let call = 0; call < MAX_CALLS && !work.stop; call++) {
       // Out of steps or time: this call only tells the owner where things stand.
       const costly = spent > most;
-      const last = costly || call === MAX_CALLS - 1 || Date.now() - work.startedAt > MAX_MINUTES * 60_000;
+      const last = costly || call === MAX_CALLS - 1 || Date.now() - work.startedAt - work.waitedMs > MAX_MINUTES * 60_000;
       if (last)
         msgs.push({
           role: "user",
@@ -684,7 +731,10 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
 export async function assistantProgress(serverId: string) {
   const work = currentWork(serverId);
   if (!work) return { working: false as const };
-  if (!work.ended) return { working: true as const, steps: work.steps };
+  if (!work.ended) {
+    const { id, text, detail } = work.consent ?? {};
+    return { working: true as const, steps: work.steps, consent: id ? { id, text, detail } : undefined };
+  }
   const reply = work.replyId ? await db.aiMessage.findUnique({ where: { id: work.replyId }, select: { id: true, text: true, steps: true, usedPercent: true } }) : null;
   return { working: false as const, reply: reply ?? undefined };
 }

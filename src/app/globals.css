@@ -3386,6 +3386,9 @@ button.tool-preset:disabled { opacity: 0.35; cursor: not-allowed; }
 .assistant-steps li svg { flex: none; margin-top: 3px; }
 .assistant-steps li span { min-width: 0; overflow-wrap: anywhere; }
 .assistant-stop { margin-top: 8px; }
+.assistant-consent { display: grid; gap: 8px; margin-top: 6px; padding: 12px; border: 1px solid var(--amber); border-radius: 10px; }
+.assistant-consent code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.assistant-consent button { min-height: 44px; }
 .assistant-form { display: flex; gap: 8px; align-items: flex-end; }
 .assistant-form textarea { flex: 1; min-height: 48px; resize: none; }
 .assistant-form button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; }
