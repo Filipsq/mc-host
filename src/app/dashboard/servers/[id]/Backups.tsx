@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Archive, Download, RotateCcw, Trash2 } from "lucide-react";
 import { deleteBackupsAction, restoreBackupAction, startBackupAction } from "../actions";
+import RestoreDialog from "./RestoreDialog";
 import { useServerJob } from "./JobProvider";
 import { format, type Messages } from "@/i18n/messages";
 
@@ -12,7 +13,9 @@ export type BackupRow = {
   date: string;
   size: string;
   bytes: number;
-  confirm: string;
+  restoreText: string;
+  copyFirst: boolean; // there is room for a copy of now without losing this one
+  replaceConfirm: string;
   deleteConfirm: string;
   deleted: string;
 };
@@ -20,6 +23,7 @@ export type BackupRow = {
 type Props = {
   id: string;
   rows: BackupRow[]; // newest first
+  onlyOne: boolean; // the plan keeps a single backup: a new one replaces it
   canChange: boolean; // false while suspended: downloads only
   locale: string;
   t: Messages["server"];
@@ -28,10 +32,12 @@ type Props = {
 // "Usuń starsze" keeps this many of the newest backups.
 const KEEP_NEWEST = 3;
 
-export default function Backups({ id, rows, canChange, locale, t }: Props) {
+export default function Backups({ id, rows, onlyOne, canChange, locale, t }: Props) {
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState<"backingUp" | "restoring" | "deleting" | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+
+  const [restoring, setRestoring] = useState<BackupRow | null>(null);
 
   const { job, watch } = useServerJob();
 
@@ -65,7 +71,10 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
     <div className="stack">
       {canChange && (
         <div className="row wrap">
-          <button className="secondary" disabled={pending || !!job} onClick={() => run("backingUp", () => startBackupAction(id))}>
+          <button className="secondary" disabled={pending || !!job} onClick={() => {
+              if (onlyOne && rows[0] && !confirm(rows[0].replaceConfirm)) return;
+              run("backingUp", () => startBackupAction(id));
+            }}>
             <Archive size={16} aria-hidden /> {t.backups.backUpNow}
           </button>
           {older.length > 0 && (
@@ -114,10 +123,7 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
                   <button
                     className="secondary small"
                     disabled={pending || !!job}
-                    onClick={() => {
-                      if (!confirm(b.confirm)) return;
-                      run("restoring", () => restoreBackupAction(id, b.name));
-                    }}
+                    onClick={() => setRestoring(b)}
                   >
                     <RotateCcw size={15} aria-hidden /> {t.backups.restore}
                   </button>
@@ -140,6 +146,17 @@ export default function Backups({ id, rows, canChange, locale, t }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {restoring && (
+        <RestoreDialog
+          row={restoring}
+          onClose={() => setRestoring(null)}
+          onRestore={(copyFirst) => {
+            setRestoring(null);
+            run("restoring", () => restoreBackupAction(id, restoring.name, copyFirst));
+          }}
+          t={t.backups}
+        />
       )}
     </div>
   );

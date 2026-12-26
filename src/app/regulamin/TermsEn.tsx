@@ -183,15 +183,15 @@ export default function TermsEn({ site }: { site: string }) {
           bigger Plan.
         </li>
         <li>
-          On paid Plans the Provider backs up the world once a day and keeps the number of most recent backups
-          listed in the Plan. You can download a backup, restore it, or make one on demand in the Server’s panel.
-          Restoring a backup replaces the current world.
+          On paid Plans the Provider backs up the Server’s files once a day and keeps at most as many of the most
+          recent backups as the Plan lists, up to three times the Plan’s disk space in total. You can download a backup, restore it, or make one on demand in the Server’s panel.
+          Restoring a backup replaces the Server’s current files, including its worlds.
         </li>
         <li>
           Backups are stored on the same machine as the Server. We recommend downloading copies of important worlds
           regularly.
         </li>
-        <li>Deleting a Server permanently deletes its world and backups.</li>
+        <li>Deleting a Server permanently deletes its world and backups. A Server on a paid Plan is gone 3 days after it is deleted; until then the User can undo it in the panel.</li>
         <li>
           The Provider works to keep Servers running without interruption but does not guarantee constant
           availability. Interruptions may come from maintenance, failures or third parties (e.g. DDoS attacks).

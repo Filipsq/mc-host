@@ -29,7 +29,7 @@ export function useServerJob() {
 const POLL_MS = 2_000;
 
 type Phase = "idle" | "running" | "done" | "error";
-type Offer = { backup: boolean; minutes?: number };
+type Offer = { backup: boolean; minutes?: number; replaces?: boolean };
 
 /**
  * Around every page of a server's panel: the question before a long change
@@ -169,7 +169,7 @@ function AskDialog({ question, offer, onAnswer, t }: { question: Question; offer
               <span className="job-choice-head">
                 <Archive size={16} aria-hidden /> <strong>{t.ask.with}</strong> <span className="chip small-chip">{time}</span>
               </span>
-              <span className="muted small">{t.ask.withText}</span>
+              <span className="muted small">{offer.replaces ? `${t.ask.withText} ${t.ask.replaces}` : t.ask.withText}</span>
             </span>
           </label>
           <label className="choice plan-choice">

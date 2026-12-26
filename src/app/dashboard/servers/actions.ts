@@ -11,6 +11,7 @@ import { Prisma, type AiLevel, type Plan, type Server, type ServerStatus } from 
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
+import { nextBackupBytes, survivesNewBackup } from "@/lib/backupRules";
 import {
   agentSpec,
   applyToHost,
@@ -40,7 +41,7 @@ import { startCheckout, syncDiskLimits } from "@/lib/billing";
 import { payMethod } from "@/lib/payMethod";
 import { sendPlanMail } from "@/lib/planMail";
 import { biggerPlans, canUpgrade, upgradeCost } from "@/lib/upgrade";
-import { ADDON_SPECS, DOMAIN_DAYS, addonCost, addonFits, addonList, canBuyAddons, domainPaidFor, serverAddons, type AddonId } from "@/lib/addons";
+import { ADDON_SPECS, DOMAIN_DAYS, addonCost, addonFits, addonList, backupsFor, canBuyAddons, diskGbFor, domainPaidFor, serverAddons, type AddonId } from "@/lib/addons";
 import { PERIOD_DAYS, type PeriodDays } from "@/lib/periods";
 import { canSellMemory, heldMemoryMb, rankNodes } from "@/lib/capacity";
 import { logRefusal } from "@/lib/refusals";
@@ -966,9 +967,9 @@ export async function restartServerAction(id: string): Promise<{ error?: ServerE
 /**
  * Deletes the server once its owner typed its name. A paid one is only stopped
  * and stays for DELETE_UNDO_DAYS, so a wrong click can be taken back; the
- * billing job then removes it.
+ * billing job then removes it (`gone` says it went at once).
  */
-export async function deleteServerAction(id: string, typedName: string): Promise<{ error?: "failed" }> {
+export async function deleteServerAction(id: string, typedName: string): Promise<{ error?: "failed"; gone?: boolean }> {
   const server = await serverOrThrow(id, "owner");
   if (typeof typedName !== "string" || typedName.trim().toLowerCase() !== server.name.trim().toLowerCase()) return { error: "failed" };
   try {
@@ -986,19 +987,15 @@ export async function deleteServerAction(id: string, typedName: string): Promise
     console.error("deleting server failed", server.id, err);
     return { error: "failed" };
   }
-  if (deletesLater(server)) {
-    revalidatePath(`/dashboard/servers/${id}`, "layout");
-    return {};
-  }
-  redirect("/dashboard");
+  return { gone: !deletesLater(server) };
 }
 
 /** Takes a deletion back while the server is still there; it stays off until started. */
-export async function undoDeleteAction(id: string) {
+export async function undoDeleteAction(id: string): Promise<{ error?: "failed" }> {
   const server = await serverOrThrow(id, "owner");
   const { count } = await db.server.updateMany({ where: { id: server.id, deleteAt: { not: null } }, data: { deleteAt: null } });
   if (count) await logServerEvent(server, "deleteUndone");
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
+  return {};
 }
 
 /** "Usuń od razu" on a server already waiting to be deleted, e.g. to free its address. */
@@ -1011,7 +1008,7 @@ export async function deleteNowAction(id: string): Promise<{ error?: "failed" }>
     console.error("deleting server failed", server.id, err);
     return { error: "failed" };
   }
-  redirect("/dashboard");
+  return {};
 }
 
 export type BackupResult = { error?: ServerErrorCode };
@@ -1059,10 +1056,16 @@ export async function startBackupAction(id: string): Promise<BackupResult> {
 }
 
 /** Puts a backup back over the server's files; the work goes on after the answer (src/lib/serverJob.ts). */
-export async function restoreBackupAction(id: string, name: string): Promise<BackupResult> {
+export async function restoreBackupAction(id: string, name: string, copyFirst = false): Promise<BackupResult> {
   const server = await serverOrThrow(id, "backups");
   if (!backupsAllowed(server) || !BACKUP_NAME.test(name)) return { error: "restoreFailed" };
-  await startJob(server.id, "restore", { steps: ["restore"] }, async () => {
+  if (copyFirst) {
+    // The copy of how things are now mustn't push out the backup being restored.
+    const [list, state] = await Promise.all([agent.listBackups(server.id).catch(() => null), agent.getServerState(server.id).catch(() => null)]);
+    if (!list) return { error: "restoreFailed" };
+    if (!survivesNewBackup(list.backups, name, backupsFor(server), diskGbFor(server), nextBackupBytes(list.backups, state?.diskMb))) return { error: "noRoomForCopy" };
+  }
+  await startJob(server.id, "restore", { backup: copyFirst === true, steps: ["restore"] }, async () => {
     await agent.restoreBackup(server.id, name).catch((err) => {
       console.error("restore failed", server.id, name, err);
       throw new JobFailed("restore");

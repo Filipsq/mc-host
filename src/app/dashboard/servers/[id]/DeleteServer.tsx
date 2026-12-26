@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Trash2, TriangleAlert } from "lucide-react";
 import { deleteServerAction } from "../actions";
 import type { Messages } from "@/i18n/messages";
@@ -23,7 +23,7 @@ export default function DeleteServer({ id, name, text, paid, filesHref, t }: Pro
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [failed, setFailed] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
   const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
   const close = () => {
     if (pending) return;
@@ -61,15 +61,18 @@ export default function DeleteServer({ id, name, text, paid, filesHref, t }: Pro
         <form
           id="delete-server-form"
           className="stack reset-form"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (!matches) return;
             setFailed(false);
-            startTransition(async () => {
-              const r = await deleteServerAction(id, typed);
-              if (r?.error) setFailed(true);
-              else close();
-            });
+            setPending(true);
+            const result = await deleteServerAction(id, typed).catch(() => ({ error: "failed" as const, gone: false }));
+            if (!result.error) {
+              // A full load: the overview starts with the banner that has the way back.
+              return window.location.assign(result.gone ? "/dashboard" : `/dashboard/servers/${id}`);
+            }
+            setFailed(true);
+            setPending(false);
           }}
         >
           <p className="queue-text">{text}</p>
