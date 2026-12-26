@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -300,6 +301,9 @@ func (a *agent) filesList(w http.ResponseWriter, r *http.Request) {
 		writeFileError(w, err)
 		return
 	}
+	if dir == "." {
+		names = slices.DeleteFunc(names, func(n string) bool { return n == trashDir }) // has its own page
+	}
 	sort.Slice(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
 	truncated := len(names) > listLimit
 	if truncated {
@@ -434,6 +438,7 @@ func (a *agent) filesRename(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// filesDelete deletes a file or folder; with ?trash=1 it goes to the trash first (trash.go).
 func (a *agent) filesDelete(w http.ResponseWriter, r *http.Request) {
 	a.filesChange(w, r, func(s *serverFiles) (any, error) {
 		name, err := cleanPath(r.URL.Query().Get("path"))
@@ -446,11 +451,17 @@ func (a *agent) filesDelete(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.root.Lstat(name); err != nil {
 			return nil, err
 		}
-		if err := s.root.RemoveAll(name); err != nil {
+		trashed := r.URL.Query().Get("trash") == "1" && topDir(name) != trashDir
+		if trashed {
+			err = s.trash(name, time.Now())
+		} else {
+			err = s.root.RemoveAll(name)
+		}
+		if err != nil {
 			return nil, err
 		}
 		s.noteOwnerDelete(name) // ownerfiles.go
-		return nil, nil
+		return map[string]bool{"ok": true, "trashed": trashed}, nil
 	})
 }
 

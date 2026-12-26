@@ -240,7 +240,7 @@ func TestBackupsListAndPrune(t *testing.T) {
 		t.Fatalf("created at %v", list[0].CreatedAt)
 	}
 
-	a.pruneBackups(id, 2)
+	a.pruneBackups(id, 2, true)
 	left, _ := filepath.Glob(a.backupPath(id, "*"))
 	for i := range left {
 		left[i] = filepath.Base(left[i])
@@ -634,7 +634,7 @@ func TestDirectMemoryScalesWithPlan(t *testing.T) {
 	}
 }
 
-func TestBackupsToKeep(t *testing.T) {
+func TestBackupsToDrop(t *testing.T) {
 	gb := int64(1) << 30
 	list := []backupInfo{{Size: 24 * gb}, {Size: 24 * gb}, {Size: 24 * gb}, {Size: 8 * gb}, {Size: 2 * gb}}
 	for _, c := range []struct {
@@ -649,7 +649,7 @@ func TestBackupsToKeep(t *testing.T) {
 		{14, 10 * gb, 1}, // the newest stays even over the budget
 		{0, 10 * gb, 0},
 	} {
-		if got := backupsToKeep(list, c.keep, c.budget); got != c.want {
+		if got := len(list) - len(backupsToDrop(list, c.keep, c.budget, true)); got != c.want {
 			t.Errorf("keep %d budget %d GB: got %d, want %d", c.keep, c.budget/gb, got, c.want)
 		}
 	}

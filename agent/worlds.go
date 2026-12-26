@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -299,19 +300,8 @@ func (a *agent) worldImport(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		// The world is the folder with the level.dat nearest the top.
-		top := ""
-		depth := -1
-		for _, zf := range zr.File {
-			rel := archivePath(zf)
-			if path.Base(rel) != "level.dat" || !zf.Mode().IsRegular() {
-				continue
-			}
-			if d := strings.Count(rel, "/"); depth < 0 || d < depth {
-				top, depth = path.Dir(rel), d
-			}
-		}
-		if depth < 0 {
+		top, found := archiveWorld(zr.File)
+		if !found {
 			return nil, errNoWorld
 		}
 		if err := checkWorldKind(zr.File, top, bedrock); err != nil {
@@ -354,6 +344,36 @@ func (a *agent) worldImport(w http.ResponseWriter, r *http.Request) {
 		}
 		return map[string]any{"name": name, "files": files}, nil
 	})
+}
+
+// archiveWorld is the archive's world: the folder with the level.dat nearest
+// the top. Paper keeps one in "world_nether" and "world_the_end" too; those
+// count only when the world itself isn't beside them.
+func archiveWorld(files []*zip.File) (top string, found bool) {
+	depth := -1
+	var tops []string
+	for _, zf := range files {
+		rel := archivePath(zf)
+		if path.Base(rel) != "level.dat" || !zf.Mode().IsRegular() {
+			continue
+		}
+		switch d := strings.Count(rel, "/"); {
+		case depth < 0 || d < depth:
+			depth, tops = d, []string{path.Dir(rel)}
+		case d == depth:
+			tops = append(tops, path.Dir(rel))
+		}
+	}
+	for _, t := range tops {
+		base, nether := strings.CutSuffix(t, "_nether")
+		if !nether {
+			base, _ = strings.CutSuffix(t, "_the_end")
+		}
+		if base == t || !slices.Contains(tops, base) {
+			return t, true
+		}
+	}
+	return "", false
 }
 
 // splitDimensions tells whether the archive is of a Paper or Spigot server that

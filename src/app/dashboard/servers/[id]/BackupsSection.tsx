@@ -3,7 +3,7 @@ import type { Server } from "@prisma/client";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { getLiveDetailsOnce } from "@/lib/servers";
-import { getServerState, listBackups } from "@/lib/agent";
+import { getServerState, listBackups, type Backup } from "@/lib/agent";
 import { backupsFor, diskGbFor } from "@/lib/addons";
 import { BACKUP_BUDGET, nextBackupBytes, survivesNewBackup } from "@/lib/backupRules";
 import { diskLimitMb, formatMb } from "@/lib/disk";
@@ -67,7 +67,7 @@ export default async function BackupsSection({ server }: { server: Pick<Server, 
 }
 
 function backupRows(
-  backups: { name: string; size: number; createdAt: string }[],
+  backups: Backup[],
   locale: string,
   t: { restoreText: string; deleteConfirm: string; deleted: string; replaceConfirm: string },
   survives: (name: string) => boolean,
@@ -84,6 +84,7 @@ function backupRows(
       date,
       size,
       bytes: b.size,
+      kept: !!b.kept,
       restoreText: format(t.restoreText, { date }),
       copyFirst: survives(b.name),
       replaceConfirm: format(t.replaceConfirm, { date }),

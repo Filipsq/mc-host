@@ -566,7 +566,7 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, query
                       title={t.delete}
                       aria-label={`${t.delete}: ${r.name}`}
                       onClick={() => {
-                        if (confirm(format(r.dir ? t.deleteFolderConfirm : t.deleteConfirm, { name: r.name }))) run({ remove: r.path });
+                        if (confirm(format(r.dir ? t.deleteFolderConfirm : t.deleteConfirm, { name: r.name }))) run({ remove: r.path }, () => t.trash.moved);
                       }}
                     >
                       <Trash2 size={15} aria-hidden />

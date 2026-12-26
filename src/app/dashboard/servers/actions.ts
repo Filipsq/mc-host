@@ -1126,6 +1126,20 @@ export async function restoreBackupAction(id: string, name: string, copyFirst = 
   return {};
 }
 
+/** "Zachowaj": new backups don't push this one out; one per server, so protecting another frees the last. */
+export async function keepBackupAction(id: string, name: string, on: boolean): Promise<BackupResult> {
+  const server = await serverOrThrow(id, "backups");
+  if (!backupsAllowed(server) || !BACKUP_NAME.test(name) || backupsFor(server) < 2) return { error: "backupKeepFailed" };
+  try {
+    await agent.keepBackup(server.id, name, on === true);
+  } catch (err) {
+    console.error("protecting a backup failed", server.id, name, err);
+    return { error: "backupKeepFailed" };
+  }
+  revalidatePath(`/dashboard/servers/${id}`, "layout");
+  return {};
+}
+
 /**
  * Deletes backups the owner picked, e.g. old copies of a world that has grown a lot.
  * A missing one counts as deleted; the newest stays only if the owner keeps it.
