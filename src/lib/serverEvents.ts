@@ -18,6 +18,7 @@ export const EVENT_KINDS = [
   "settings",
   "rename",
   "start",
+  "linkStart",
   "stop",
   "restart",
   "startFailed",

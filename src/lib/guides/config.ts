@@ -1,7 +1,7 @@
 import type { Guide, GuidePlans } from "./types";
 
 // Plugins, worlds, commands, settings, versions and resource packs.
-export function configGuides({ free }: GuidePlans): Guide[] {
+export function configGuides({ free, starter }: GuidePlans): Guide[] {
   return [
     {
       slug: "pluginy-na-serwer-minecraft",
@@ -144,6 +144,89 @@ export function configGuides({ free }: GuidePlans): Guide[] {
         {
           q: "Ile może ważyć świat?",
           a: `Tyle, ile miejsca ma Twój plan. Darmowy plan ma ${free.diskGb} GB na świat i pliki serwera.`,
+        },
+      ],
+    },
+    {
+      slug: "przeniesienie-serwera-minecraft-na-inny-hosting",
+      category: "konfiguracja",
+      title: "Jak przenieść serwer Minecraft z innego hostingu (świat, pluginy, gracze)",
+      h1: "Jak przenieść serwer Minecraft z innego hostingu",
+      description:
+        "Przeprowadzka serwera Minecraft krok po kroku: co pobrać ze starego hostingu, jak wgrać świat z Netherem i Endem, pluginy, listę operatorów i co powiedzieć graczom.",
+      updated: "2026-12-26",
+      intro:
+        "Zmieniasz hosting i nie chcesz zaczynać od zera? Świat, ekwipunek graczy, ustawienia pluginów i uprawnienia da się zabrać ze sobą. Najwięcej czasu zajmuje pobranie i wgranie świata. Nie usuwaj starego serwera, dopóki nie sprawdzisz, że nowy działa.",
+      sections: [
+        {
+          heading: "Co zabrać ze starego serwera",
+          body: [
+            "Zanim zaczniesz, wyłącz stary serwer. Wtedy świat jest w pełni zapisany i nikt nie zbuduje niczego, co potem zniknie.",
+            "- Świat: folder world. Na Paperze i Spigocie są też foldery world_nether i world_the_end.",
+            "- Ustawienia pluginów: folder plugins. Z modami: foldery mods i config.",
+            "- Listy graczy: pliki ops.json i banned-players.json oraz spis nicków z whitelisty.",
+            "- Wersja gry i silnik (Paper, Fabric, Forge): zapisz je, bo nowy serwer powinien mieć takie same.",
+            "Pliki pobierzesz w panelu starego hostingu (menedżer plików albo gotowe pobieranie świata) lub programem do FTP, np. FileZilla, jeśli hosting go daje.",
+          ],
+        },
+        {
+          heading: "Krok 1: załóż nowy serwer w tej samej wersji",
+          body: [
+            "1. Załóż serwer i wybierz ten sam silnik oraz tę samą wersję Minecrafta. Świata z nowszej wersji nie da się otworzyć na starszej.",
+            "1. Poczekaj, aż pierwszy raz się uruchomi, a potem go wyłącz.",
+            "Jeśli chcesz przy okazji zmienić wersję na nowszą, zrób to dopiero po przeprowadzce, gdy wszystko działa. Opisujemy to w poradniku [jak zmienić wersję serwera](/poradniki/jak-zmienic-wersje-serwera-minecraft).",
+          ],
+        },
+        {
+          heading: "Krok 2: wgraj świat razem z Netherem i Endem",
+          body: [
+            "1. Na komputerze włóż foldery world, world_nether i world_the_end obok siebie, zaznacz wszystkie i spakuj do jednego ZIP-a.",
+            "1. W panelu nowego serwera otwórz zakładkę Światy i wgraj ten plik w sekcji Wgraj świat.",
+            "1. Wybierz wgrany świat jako aktywny.",
+            "![Wgrywanie świata w zakładce Światy](/pomoc/swiaty.png)",
+            "Panel sam rozpozna Nether i End. Jeśli masz tylko folder world (serwer z modami albo świat z gry jednoosobowej), spakuj sam ten folder. Ekwipunek i pozycje graczy są zapisane w środku świata, więc przeniosą się razem z nim.",
+            "ZIP może mieć do 1 GB. Gdy Twój jest większy, napisz do nas na czacie pomocy.",
+          ],
+        },
+        {
+          heading: "Krok 3: pluginy i mody",
+          body: [
+            "1. Zainstaluj te same pluginy w zakładce Pluginy (albo mody w zakładce Mody). Dostaniesz wersje pasujące do serwera.",
+            "1. Uruchom serwer raz, żeby pluginy utworzyły swoje foldery, i go wyłącz.",
+            "1. W zakładce Pliki otwórz folder plugins i wgraj foldery z ustawieniami ze starego serwera, np. Essentials albo LuckPerms.",
+            "Pluginu, którego nie ma na liście, wgrasz jako plik .jar. Jeśli stary serwer trzymał dane pluginów w bazie MySQL, poszukaj w pluginie opcji eksportu do pliku: same foldery ich wtedy nie zawierają.",
+          ],
+        },
+        {
+          heading: "Krok 4: operatorzy, whitelist i bany",
+          body: [
+            "Gdy serwer jest wyłączony, wgraj ops.json i banned-players.json w zakładce Pliki do głównego folderu serwera.",
+            "Whitelistę wpisz w Ustawieniach serwera. Panel sam pilnuje pliku whitelist.json, więc wgrany ręcznie zostałby nadpisany.",
+            "Zostaw ten sam tryb kont co wcześniej: premium albo non-premium. Od niego zależy numer gracza (UUID), pod którym zapisany jest ekwipunek. Po zmianie trybu gracze wejdą z pustym plecakiem, choć ich rzeczy dalej są w plikach świata.",
+          ],
+        },
+        {
+          heading: "Krok 5: sprawdź i daj znać graczom",
+          body: [
+            "1. Wejdź na nowy serwer i sprawdź spawn, kilka baz, Nether oraz najważniejsze komendy.",
+            "1. Wyślij ekipie nowy adres. W Przeglądzie serwera zrobi to przycisk Wyślij znajomym.",
+            "1. Masz własną domenę? Ustaw jej rekord na nowy serwer, a gracze dalej będą wchodzić pod starym adresem. Zmiana może dotrzeć do wszystkich dopiero po kilku godzinach.",
+            "1. Stary serwer usuń po kilku dniach, gdy nikt niczego nie zgłasza. Kopię świata zachowaj na komputerze.",
+          ],
+        },
+      ],
+      faq: [
+        {
+          q: "Czy gracze stracą ekwipunek?",
+          a: "Nie, jeśli przeniesiesz cały folder świata i zostawisz ten sam tryb kont (premium albo non-premium). Ekwipunek, poziomy i skrzynia Endera są zapisane w świecie.",
+        },
+        {
+          q: "Mój świat waży kilka gigabajtów. Zmieści się?",
+          a: `Darmowy plan ma ${free.diskGb} GB na wszystkie pliki serwera, a plan Starter ${starter.diskGb} GB. Duży świat możesz też odchudzić w panelu: Światy, potem Przytnij świat usuwa odległe tereny, na których nikt nie buduje.`,
+        },
+        {
+          q: "Nie dam rady sam. Pomożecie?",
+          a: "Tak. Załóż serwer i napisz na czacie pomocy, skąd się przenosisz. Nie wysyłaj nam hasła do starego hostingu, wystarczy pobrany świat.",
         },
       ],
     },

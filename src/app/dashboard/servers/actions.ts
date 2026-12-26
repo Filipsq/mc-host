@@ -3,7 +3,8 @@
 import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
 import { change, logServerEvent } from "@/lib/serverEvents";
 import { isRenewCodeFor } from "@/lib/renewCode";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { clientIp, hit, isLimited } from "@/lib/rateLimit";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -13,6 +14,7 @@ import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
 import { nextBackupBytes, survivesNewBackup } from "@/lib/backupRules";
 import {
+  getLiveState,
   agentSpec,
   applyToHost,
   changePort,
@@ -34,6 +36,7 @@ import {
 } from "@/lib/servers";
 import { MAIN_NODE } from "@/lib/nodes";
 import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
+import { canStartByLink, serverByStartToken } from "@/lib/startLink";
 import { adminWorking } from "@/lib/adminWork";
 import { JobFailed, jobBlocks, startJob, wantsBackup } from "@/lib/serverJob";
 import { planById } from "@/lib/plans";
@@ -776,11 +779,32 @@ export async function startServerAction(id: string): Promise<{ error?: ServerErr
   return startAndLog(id, "start");
 }
 
+/** The start link's button (src/lib/startLink.ts): no account needed, the token is the permission. */
+export async function startByLinkAction(token: string): Promise<{ error?: "closed" | "tooMany" | "failed" }> {
+  const server = typeof token === "string" ? await serverByStartToken(token) : null;
+  if (!server || !canStartByLink(server)) return { error: "closed" };
+  const limits = [
+    { key: `startlink:ip:${clientIp(await headers())}`, max: 20 },
+    { key: `startlink:server:${server.id}`, max: 12 },
+  ];
+  const hour = 60 * 60_000;
+  if (limits.some((l) => isLimited(l.key, l.max, hour))) return { error: "tooMany" };
+  // Already up or on its way: a second friend's click changes nothing.
+  if (["online", "starting", "restarting"].includes(await getLiveState(server))) return {};
+  for (const l of limits) hit(l.key);
+  const { error } = await runStart(server, "linkStart");
+  return error ? { error: "failed" } : {};
+}
+
+async function startAndLog(id: string, kind: "start" | "restart") {
+  return runStart(await serverOrThrow(id, "view"), kind);
+}
+
 /** Starts the server and puts how it went on its history. */
-async function startAndLog(id: string, kind: "start" | "restart"): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
-  const server = await serverOrThrow(id, "view");
+async function runStart(server: Server, kind: "start" | "restart" | "linkStart"): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
+  const { id } = server;
   try {
-    const result = await startServer(id);
+    const result = await startServer(server);
     // Once, when it joins the line: the panel asks again every minute while its owner waits.
     if (result.queued) {
       if (!server.queuedAt) await logServerEvent(server, "queued");
@@ -797,8 +821,8 @@ async function startAndLog(id: string, kind: "start" | "restart"): Promise<{ err
   }
 }
 
-async function startServer(id: string): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
-  const server = await serverOrThrow(id, "view");
+async function startServer(server: Server): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
+  const { id } = server;
   // Unpaid servers stay off until someone pays.
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
   if (server.deleteAt) return { error: "beingDeleted" };

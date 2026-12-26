@@ -22,11 +22,13 @@ model User {
   // When the user proved the email is theirs: a link from us, a password reset or Google.
   // Friends' servers shared with the address join their list only after that (src/lib/emailVerify.ts).
   emailVerifiedAt    DateTime?
-  // Admins' second step (src/lib/adminTwoFactor.ts): the authenticator app's secret (base32),
+  // The second step (src/lib/adminTwoFactor.ts), a must for admins and a choice for everyone else: the authenticator app's secret (base32),
   // when it was set up, and the last 30-second step a code was used for, so a code works once.
   totpSecret         String?
   totpEnabledAt      DateTime?
   totpLastStep       Int?
+  // SHA-256 of the one-time codes for a lost phone (customers only; admins use deploy/admin.sh).
+  totpBackupCodes    String[]           @default([])
   // The site's language the user last chose; emails are written in it.
   locale             String             @default("pl")
   // Can open the admin panel and every server's panel. Set on the server with deploy/admin.sh.
@@ -336,6 +338,8 @@ model Server {
   // The owner turned the "zrzutka" on: the link anyone can pay for some of the server's time with (src/lib/chipIn.ts).
   chipInToken          String?        @unique
   chipIns              ChipIn[]
+  // The owner turned the start link on: anyone with it can start the server, without an account (src/lib/startLink.ts).
+  startToken           String?        @unique
   // The AI assistant (src/lib/assistant.ts): paid until when, and how much of its
   // bought budget for Claude is left, in USD. Bought ASSISTANT_DAYS at a time.
   aiUntil              DateTime?

@@ -1,5 +1,5 @@
 import type { ServerStatus } from "@prisma/client";
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { allows, getServerAccess } from "@/lib/access";
 import { adminWorking } from "@/lib/adminWork";
 import { jobBlocks } from "@/lib/serverJob";
@@ -15,7 +15,7 @@ const UNPAID: ServerStatus[] = ["SUSPENDED", "AWAITING_PAYMENT"];
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const origin = req.headers.get("origin");
   if (origin && new URL(origin).host !== req.headers.get("host")) return Response.json({ error: "forbidden" }, { status: 403 });
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await params;
   const access = await getServerAccess(id, session.user.id);

@@ -128,7 +128,7 @@ export default async function DashboardPage({ searchParams }: Props) {
           <h1>{t.title}</h1>
           <p className="muted">
             {format(t.signedInAs, { email: session.user.email ?? "" })} ·{" "}
-            <Link href="/dashboard/haslo"><KeyRound size={14} aria-hidden /> {all.auth.changeTitle}</Link>
+            <Link href="/dashboard/haslo"><KeyRound size={14} aria-hidden /> {all.auth.securityTitle}</Link>
           </p>
         </div>
         <div className="row">

@@ -353,3 +353,13 @@ export async function removeDeployKeyAction(id: string): Promise<DeployKeyState>
   revalidatePath(`/admin/servers/${id}`);
   return { removed: true };
 }
+
+/** For a customer who lost their phone and backup codes. */
+export async function turnOffTwoFactorAdminAction(userId: string) {
+  await requireAdmin();
+  await db.user.updateMany({
+    where: { id: userId, admin: false },
+    data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, totpBackupCodes: [] },
+  });
+  revalidatePath(`/admin/users/${userId}`);
+}

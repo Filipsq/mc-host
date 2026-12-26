@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { getPreferences } from "@/i18n/server";
 import { latestMessageAt, readChat, unreadCount } from "@/lib/support";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  * admins can add `latest` to also get when the newest message came in.
  */
 export async function GET(req: NextRequest) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return NextResponse.json({ error: "signedOut" }, { status: 401 });
   const userId = session.user.id;
   const params = req.nextUrl.searchParams;

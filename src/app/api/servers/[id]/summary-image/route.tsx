@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { getServerFor } from "@/lib/access";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { getMonthSummary } from "@/lib/agent";
@@ -31,7 +31,7 @@ const MUTED = "#a3b1c4";
  * Instagram stories and Discord): GET ?month=2026-11, &download=1 to save it.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return new Response("unauthorized", { status: 401 });
   const { id } = await params;
   const server = await getServerFor(id, session.user.id, "view");

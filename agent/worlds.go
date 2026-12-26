@@ -327,13 +327,11 @@ func (a *agent) worldImport(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		files := 0
+		dims := !bedrock && splitDimensions(zr.File, top)
 		for _, zf := range zr.File {
-			rel := archivePath(zf)
-			if top != "." {
-				var ok bool
-				if rel, ok = strings.CutPrefix(rel, top+"/"); !ok {
-					continue
-				}
+			rel, ok := worldPath(archivePath(zf), top, dims)
+			if !ok {
+				continue
 			}
 			if rel == "" || rel == "." {
 				continue
@@ -356,6 +354,44 @@ func (a *agent) worldImport(w http.ResponseWriter, r *http.Request) {
 		}
 		return map[string]any{"name": name, "files": files}, nil
 	})
+}
+
+// splitDimensions tells whether the archive is of a Paper or Spigot server that
+// keeps the Nether and the End in folders of their own beside the world, with
+// none inside it.
+func splitDimensions(files []*zip.File, top string) bool {
+	if top == "." {
+		return false
+	}
+	for _, zf := range files {
+		rel := archivePath(zf)
+		if strings.HasPrefix(rel, top+"/DIM-1/") || strings.HasPrefix(rel, top+"/DIM1/") {
+			return false
+		}
+	}
+	return true
+}
+
+// worldPath is where an archive's file goes in the world being imported from the
+// folder top; ok is false for files outside it. With dims, "world_nether/DIM-1"
+// and "world_the_end/DIM1" go into the world like in single player: Fabric and
+// the rest read them there, and Paper moves them out by itself on its first start.
+func worldPath(rel, top string, dims bool) (string, bool) {
+	if top == "." {
+		return rel, true
+	}
+	if in, ok := strings.CutPrefix(rel, top+"/"); ok {
+		return in, true
+	}
+	if dims {
+		if in, ok := strings.CutPrefix(rel, top+"_nether/DIM-1/"); ok {
+			return "DIM-1/" + in, true
+		}
+		if in, ok := strings.CutPrefix(rel, top+"_the_end/DIM1/"); ok {
+			return "DIM1/" + in, true
+		}
+	}
+	return "", false
 }
 
 // checkWorldKind refuses a world the server can't open, so the owner is told

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { getPreferences } from "@/i18n/server";
 import { IMAGE_MAX_BYTES, postMessage } from "@/lib/support";
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   if (origin && URL.canParse(origin) && new URL(origin).host !== req.headers.get("host")) {
     return NextResponse.json({ ok: false, error: "signedOut" }, { status: 403 });
   }
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return NextResponse.json({ ok: false, error: "signedOut" }, { status: 401 });
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > IMAGE_MAX_BYTES + 64 * 1024) return NextResponse.json({ ok: false, error: "imageTooBig" }, { status: 413 });

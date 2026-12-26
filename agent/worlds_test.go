@@ -317,6 +317,25 @@ func TestWorldImport(t *testing.T) {
 		t.Error("macOS extras unpacked")
 	}
 
+	// From another host's Paper server: the Nether and the End lie beside the world.
+	upload(zipOf(t, map[string]string{
+		"world/level.dat":                       "map",
+		"world/region/r.0.0.mca":                "r",
+		"world_nether/level.dat":                "map",
+		"world_nether/DIM-1/region/r.0.0.mca":   "n",
+		"world_the_end/DIM1/region/r.0.0.mca":   "e",
+		"world_extra/DIM-1/region/r.0.0.mca":    "x",
+		"world_nether/DIM-1/../../../evil/file": "x",
+	}))
+	if rec := call(t, h, "POST", "/servers/abc12345/worlds/import?path=upload.zip&name=stary", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"files":4`) {
+		t.Fatalf("import with dimensions beside it: %d %s", rec.Code, rec.Body)
+	}
+	for file, want := range map[string]string{"DIM-1/region/r.0.0.mca": "n", "DIM1/region/r.0.0.mca": "e", "region/r.0.0.mca": "r"} {
+		if b, _ := os.ReadFile(filepath.Join(data, "stary", filepath.FromSlash(file))); string(b) != want {
+			t.Errorf("stary/%s = %q, want %q", file, b, want)
+		}
+	}
+
 	// Never over an existing world or its nether.
 	upload(zipOf(t, map[string]string{"level.dat": "x"}))
 	if rec := call(t, h, "POST", "/servers/abc12345/worlds/import?path=upload.zip&name=world", nil); rec.Code != 409 {

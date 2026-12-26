@@ -141,6 +141,10 @@ export function faqGroups(): FaqGroup[] {
           a: "Tak, w zakładce Światy jako ZIP (Java) albo .mcworld (Bedrock). Instrukcja: [jak wgrać świat na serwer](/poradniki/jak-wgrac-swiat-na-serwer-minecraft).",
         },
         {
+          q: "Mam już serwer na innym hostingu. Jak go przenieść?",
+          a: "Zabierzesz świat, ekwipunek graczy i ustawienia pluginów. Krok po kroku: [jak przenieść serwer z innego hostingu](/poradniki/przeniesienie-serwera-minecraft-na-inny-hosting).",
+        },
+        {
           q: "Czy mam dostęp do plików serwera?",
           a: "Tak. Menedżer plików w panelu pozwala przeglądać, edytować, wgrywać i pobierać pliki, także jako ZIP.",
         },

@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { logServerEvent } from "@/lib/serverEvents";
 import { AgentError, openFile, writeFile, writeFilePart } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
@@ -10,7 +10,7 @@ import { fromSnbt, NbtError, packNbt, type NbtPacking } from "@/lib/nbt";
 // and the agent after checking that the user may use the server's files.
 
 async function ownedServer(req: Request, params: Promise<{ id: string }>) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return null;
   const { id } = await params;
   const path = new URL(req.url).searchParams.get("path") ?? "";

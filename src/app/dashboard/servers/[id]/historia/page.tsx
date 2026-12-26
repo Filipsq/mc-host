@@ -11,7 +11,7 @@ export const generateMetadata = panelTitle((t) => t.ownHistory.title);
 const PAGE = 100;
 const MONEY = new Set<HistoryEntry["kind"]>(["payment", "upgrade", "paymentGift", "chipIn"]);
 // Their detail is the game machine's name, which only means something to admins.
-const MACHINE_DETAIL = new Set<HistoryEntry["kind"]>(["start", "restart", "queueStart", "move"]);
+const MACHINE_DETAIL = new Set<HistoryEntry["kind"]>(["start", "linkStart", "restart", "queueStart", "move"]);
 const FILTERS = { wszystko: () => true, platnosci: (e: HistoryEntry) => MONEY.has(e.kind), awarie: (e: HistoryEntry) => BAD_EVENTS.has(e.kind) || e.kind === "repair" };
 type Filter = keyof typeof FILTERS;
 
