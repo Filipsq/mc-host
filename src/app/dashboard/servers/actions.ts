@@ -942,8 +942,11 @@ export async function leaveQueueAction(id: string) {
 
 export async function stopServerAction(id: string) {
   const server = await serverOrThrow(id, "view");
+  // Unpaid, so it's off already.
+  if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return;
   await agent.stopServer(server.id);
-  await db.server.update({ where: { id: server.id }, data: { status: "STOPPED", queuedAt: null } });
+  // Not if it was suspended meanwhile: "stopped" could be started again without paying.
+  await db.server.updateMany({ where: { id: server.id, status: { notIn: ["SUSPENDED", "AWAITING_PAYMENT"] } }, data: { status: "STOPPED", queuedAt: null } });
   await logServerEvent(server, "stop");
   revalidatePath(`/dashboard/servers/${id}`, "layout");
 }
