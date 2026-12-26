@@ -3284,12 +3284,22 @@ const pl = {
       "Po zmianie paczki wgraj tutaj nowy plik (albo zapisz link jeszcze raz), żeby gracze ją pobrali.",
     ],
     bedrockNote: "Gracze z Bedrocka (crossplay) tej paczki nie dostaną, bo Bedrock używa innego formatu paczek.",
+    warnings: {
+      oldItems:
+        "Uwaga: własne przedmioty z tej paczki mogą się nie pokazać. Są zrobione starym sposobem (custom_model_data w „overrides”), którego Minecraft od wersji 1.21.4 już nie czyta. Poszukaj wersji paczki dla 1.21.4 lub nowszej. Zwykłe tekstury bloków i przedmiotów działają.",
+    },
     errors: {
       invalidUrl: "To nie wygląda na link. Wklej pełny adres zaczynający się od https://.",
       unreachable: "Nie udało się pobrać pliku z tego linku. Sprawdź, czy link jest publiczny i czy plik nadal istnieje.",
       notZip: "To nie jest plik .zip. Jeśli wklejasz link, musi to być bezpośredni link do pobrania pliku, a nie strona.",
       tooBig: "Paczka jest większa niż 250 MB. Minecraft nie przyjmie takiej paczki.",
       noFile: "Wybierz plik .zip z paczką.",
+      nested:
+        "Paczka jest w dodatkowym folderze w środku pliku .zip, więc gra jej nie pokaże. Rozpakuj plik, wejdź do folderu, w którym jest pack.mcmeta, zaznacz wszystko (Ctrl+A), spakuj do .zip i wgraj ten nowy plik.",
+      noMcmeta:
+        "W tym pliku .zip nie ma pack.mcmeta, więc Minecraft nie uzna go za paczkę tekstur. Sprawdź, czy to nie jest .zip z drugim .zip w środku i czy plik nie nazywa się pack.mcmeta.txt.",
+      bedrock:
+        "To paczka dla Bedrocka. Ten serwer potrzebuje paczki dla Javy (z plikiem pack.mcmeta).",
       uploadFailed: "Nie udało się wysłać pliku. Sprawdź internet i spróbuj ponownie.",
       noSpace: "Na dysku serwera brakuje miejsca na tę paczkę. Usuń niepotrzebne pliki albo dokup miejsce.",
       readOnly: "Serwer nie jest opłacony, więc nie można teraz wgrywać plików.",

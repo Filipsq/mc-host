@@ -3284,12 +3284,22 @@ const en: Messages = {
       "After changing the pack, upload the new file here (or save the link again) so players get it.",
     ],
     bedrockNote: "Bedrock players (crossplay) don't get this pack: Bedrock uses a different pack format.",
+    warnings: {
+      oldItems:
+        "Note: custom items from this pack may not show. They're made the old way (custom_model_data in \"overrides\"), which Minecraft stopped reading in 1.21.4. Look for a version of the pack for 1.21.4 or newer. Plain block and item textures work.",
+    },
     errors: {
       invalidUrl: "That doesn't look like a link. Paste the full address starting with https://.",
       unreachable: "We couldn't download a file from that link. Check that it's public and the file still exists.",
       notZip: "That isn't a .zip file. A pasted link must be a direct download link, not a web page.",
       tooBig: "The pack is bigger than 250 MB. Minecraft won't accept it.",
       noFile: "Choose the pack's .zip file.",
+      nested:
+        "The pack is in an extra folder inside the .zip, so the game won't show it. Unzip it, open the folder that has pack.mcmeta, select everything (Ctrl+A), zip that and upload the new file.",
+      noMcmeta:
+        "This .zip has no pack.mcmeta, so Minecraft won't take it as a resource pack. Check that it isn't a .zip with another .zip inside, and that the file isn't called pack.mcmeta.txt.",
+      bedrock:
+        "This is a Bedrock pack. This server needs a Java pack (with a pack.mcmeta file).",
       uploadFailed: "The file couldn't be uploaded. Check your connection and try again.",
       noSpace: "The server's disk doesn't have room for this pack. Delete files you don't need or buy more space.",
       readOnly: "The server isn't paid for, so files can't be uploaded right now.",
