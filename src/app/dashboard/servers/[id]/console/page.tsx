@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { getMessages } from "@/i18n/server";
 import { getServerFor } from "@/lib/access";
 import { isTerrariaKind } from "@/lib/terraria";
+import { getLiveDetailsOnce } from "@/lib/servers";
 import Console from "../Console";
 
 export default async function ConsolePage({ params }: { params: Promise<{ id: string }> }) {
@@ -14,7 +15,7 @@ export default async function ConsolePage({ params }: { params: Promise<{ id: st
   // Unpaid servers aren't on the game host, so there's nothing to show.
   if (server.status === "AWAITING_PAYMENT" || server.status === "SUSPENDED") redirect(`/dashboard/servers/${id}`);
 
-  const all = await getMessages();
+  const [all, { live }] = await Promise.all([getMessages(), getLiveDetailsOnce(server.id, server.status)]);
   const terraria = server.edition === "TERRARIA";
   const tshock = terraria && isTerrariaKind(server.kind) && server.kind === "tshock";
   if (server.edition === "VALHEIM" || server.edition === "HYTALE") {
@@ -26,6 +27,7 @@ export default async function ConsolePage({ params }: { params: Promise<{ id: st
           game={null}
           input={!valheim}
           note={valheim ? all.otherGames.valheim.consoleNote : all.otherGames.hytale.consoleNote}
+          live={live}
           t={all.server}
         />
       </div>
@@ -36,6 +38,7 @@ export default async function ConsolePage({ params }: { params: Promise<{ id: st
       <Console
         id={server.id}
         game={terraria ? (tshock ? "tshock" : "terraria") : server.edition === "BEDROCK" ? "bedrock" : "java"}
+        live={live}
         t={all.server}
         mcVersion={server.version}
       />

@@ -227,8 +227,8 @@ const TOOLS: ToolDef[] = [
         return r.error ? `Failed: ${r.error}` : r.queued ? "Queued: free servers wait in a short line before starting." : waitUntilReady(ctx);
       }
       if (action === "stop") {
-        await stopServerAction(ctx.server.id);
-        return "Stopped.";
+        const r = await stopServerAction(ctx.server.id);
+        return r.error ? `Failed: ${r.error}` : "Stopped.";
       }
       const r = await restartServerAction(ctx.server.id);
       return r.error ? `Failed: ${r.error}` : waitUntilReady(ctx);

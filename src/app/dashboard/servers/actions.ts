@@ -782,7 +782,10 @@ async function startAndLog(id: string, kind: "start" | "restart"): Promise<{ err
     return result;
   } catch (err) {
     await logServerEvent(server, "startFailed", err instanceof Error ? err.message.slice(0, 120) : "");
-    throw err;
+    if (!(err instanceof agent.AgentError)) throw err;
+    console.error("start failed", id, err);
+    // A restart has already stopped it, so say it's off now.
+    return { error: agent.isUnreachable(err) ? "machineDown" : kind === "restart" ? "restartFailed" : "agentUnavailable" };
   }
 }
 
@@ -838,7 +841,7 @@ async function startServer(id: string): Promise<{ error?: ServerErrorCode; queue
         return { queued: true };
       }
       await logRefusal("startFull", { plan: server.plan, userId: server.ownerId, serverId: server.id, node: server.node });
-      return { error: "full" };
+      return { error: "fullPaid" };
     }
     if (agent.isDiskFull(err)) {
       revalidatePath(`/dashboard/servers/${id}`, "layout");
@@ -944,15 +947,29 @@ export async function leaveQueueAction(id: string) {
   revalidatePath(`/dashboard/servers/${id}`, "layout");
 }
 
-export async function stopServerAction(id: string) {
+/** Stops it on its machine; the error to show when that didn't work. */
+async function stopOnHost(id: string): Promise<ServerErrorCode | undefined> {
+  try {
+    await agent.stopServer(id);
+  } catch (err) {
+    if (!(err instanceof agent.AgentError)) throw err;
+    if (err.status === 404) return; // not built there: off already
+    console.error("stop failed", id, err);
+    return agent.isUnreachable(err) ? "machineDown" : "stopFailed";
+  }
+}
+
+export async function stopServerAction(id: string): Promise<{ error?: ServerErrorCode }> {
   const server = await serverOrThrow(id, "view");
   // Unpaid, so it's off already.
-  if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return;
-  await agent.stopServer(server.id);
+  if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
+  const error = await stopOnHost(server.id);
+  if (error) return { error };
   // Not if it was suspended meanwhile: "stopped" could be started again without paying.
   await db.server.updateMany({ where: { id: server.id, status: { notIn: ["SUSPENDED", "AWAITING_PAYMENT"] } }, data: { status: "STOPPED", queuedAt: null } });
   await logServerEvent(server, "stop");
   revalidatePath(`/dashboard/servers/${id}`, "layout");
+  return {};
 }
 
 /** Stops the server and starts it again, e.g. after adding a plugin or when it lags. */
@@ -960,7 +977,8 @@ export async function restartServerAction(id: string): Promise<{ error?: ServerE
   const server = await serverOrThrow(id, "view");
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
   if (server.deleteAt) return { error: "beingDeleted" };
-  await agent.stopServer(server.id);
+  const error = await stopOnHost(server.id);
+  if (error) return { error };
   return startAndLog(id, "restart");
 }
 

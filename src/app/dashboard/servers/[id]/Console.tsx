@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ClipboardCopy, FileSearch, Send, Wand2 } from "lucide-react";
+import { ArrowDown, ClipboardCopy, FileSearch, Send, Wand2 } from "lucide-react";
 import CommandBuilder from "@/components/CommandBuilder";
 import { giveVersionFor } from "@/lib/tools/commands";
 import { sendCommandAction } from "../actions";
 import { sendConsoleToAdmin } from "@/app/dashboard/support/actions";
 import { copyText } from "@/lib/copyText";
+import type { LiveState } from "@/lib/servers";
 import type { Messages } from "@/i18n/messages";
 import { PLAYER_COMMANDS, WORLD_COMMANDS, cleanNick, type ConsoleGame } from "./quickCommands";
 import { hintFor, isErrorLine, missingMods, type HintId } from "./consoleHints";
@@ -24,6 +25,7 @@ const plain = (line: string) => line.replace(ANSI, "");
 export default function Console({
   id,
   game,
+  live,
   t,
   input = true,
   note,
@@ -31,13 +33,22 @@ export default function Console({
 }: {
   id: string;
   game: ConsoleGame | null;
+  live: LiveState;
   t: Messages["server"];
   input?: boolean;
   note?: string;
   /** The server's Minecraft version, for the command builder's /give format. */
   mcVersion?: string;
 }) {
-  const [lines, setLines] = useState<string[]>([]);
+  // `from` counts the lines already dropped at the top, so each line keeps its key.
+  const [log, setLog] = useState<{ from: number; lines: string[] }>({ from: 0, lines: [] });
+  const lines = log.lines;
+  const add = (...more: string[]) =>
+    setLog((prev) => {
+      const all = [...prev.lines, ...more];
+      const over = Math.max(0, all.length - MAX_LINES);
+      return { from: prev.from + over, lines: all.slice(over) };
+    });
   const [command, setCommand] = useState("");
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -53,29 +64,32 @@ export default function Console({
   useEffect(() => {
     const source = new EventSource(`/api/servers/${id}/console`);
     source.onmessage = (e) => {
-      setLines((prev) => [...prev, plain(JSON.parse(e.data) as string)].slice(-MAX_LINES));
+      add(plain(JSON.parse(e.data) as string));
     };
     // Each reconnect replays the last 200 lines, so start fresh instead of duplicating them.
-    source.onopen = () => setLines([]);
+    source.onopen = () => setLog({ from: 0, lines: [] });
     return () => source.close();
   }, [id]);
 
+  // Follows new lines only while the end is in sight, so reading older ones isn't interrupted.
+  const [follow, setFollow] = useState(true);
   useEffect(() => {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines]);
+    if (el && follow) el.scrollTop = el.scrollHeight;
+  }, [lines, follow]);
 
   // Sends one line to the server and shows its answer; true when it went through.
   async function run(line: string) {
     setSending(true);
     setError(undefined);
-    const res = await sendCommandAction(id, line);
+    const res = await sendCommandAction(id, line).catch(() => ({ error: "noAnswer" as const, output: undefined }));
     setSending(false);
     if (res.error) {
       setError(t.errors[res.error]);
       return false;
     }
-    if (res.output) setLines((prev) => [...prev, `> ${line}`, plain(res.output!)].slice(-MAX_LINES));
+    setFollow(true);
+    if (res.output) add(`> ${line}`, plain(res.output));
     return true;
   }
 
@@ -129,6 +143,13 @@ export default function Console({
     <section className="stack">
       <h2>{t.console}</h2>
       {note && <p className="notice">{note}</p>}
+      {live === "crashed" && lines.length > 0 && hints.length === 0 && (
+        <p className="notice warn">
+          <strong>{t.crash.unknownTitle}</strong>
+          <br />
+          {t.crash.unknownFix}
+        </p>
+      )}
       {hints.length > 0 && (
         <div className="stack console-hints" role="status">
           <strong>{t.hints.title}</strong>
@@ -148,18 +169,44 @@ export default function Console({
               <i /><i /><i /><span>latest.log</span>
             </div>
             <div className="console-body">
-              <pre ref={logRef} className="console" aria-live="polite">
+              <pre
+                ref={logRef}
+                className="console"
+                aria-live="polite"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+                }}
+              >
                 {lines.length
                   ? lines.map((line, i) => (
-                      <span key={i} className={hintFor(line) ? "console-hint" : isErrorLine(line) ? "console-error" : undefined}>
+                      <span key={log.from + i} className={hintFor(line) ? "console-hint" : isErrorLine(line) ? "console-error" : undefined}>
                         {line}
                         {"\n"}
                       </span>
                     ))
-                  : t.consoleEmpty}
+                  : live === "unknown" ? t.consoleDown : t.consoleEmpty}
               </pre>
+              {!follow && (
+                <button type="button" className="small console-latest" onClick={() => setFollow(true)}>
+                  <ArrowDown size={15} aria-hidden /> {t.consoleLatest}
+                </button>
+              )}
             </div>
           </div>
+          {input && (
+            <form onSubmit={submit} className="row command">
+              <input
+                value={command}
+                onChange={(e) => setCommand(e.target.value)}
+                placeholder={t.commandPlaceholder}
+                aria-label={t.commandPlaceholder}
+                maxLength={500}
+              />
+              <button type="submit" disabled={sending}>{t.send}</button>
+            </form>
+          )}
+          {error && <p className="error">{error}</p>}
           <div className="row console-share">
             <button type="button" className="secondary small" onClick={() => void share(false)}>
               <ClipboardCopy size={16} aria-hidden /> {t.consoleCopy}
@@ -212,19 +259,6 @@ export default function Console({
               </div>
             </form>
           </dialog>
-          {input && (
-            <form onSubmit={submit} className="row command">
-              <input
-                value={command}
-                onChange={(e) => setCommand(e.target.value)}
-                placeholder={t.commandPlaceholder}
-                aria-label={t.commandPlaceholder}
-                maxLength={500}
-              />
-              <button type="submit" disabled={sending}>{t.send}</button>
-            </form>
-          )}
-          {error && <p className="error">{error}</p>}
           {game === "java" && input && (
             <details className="card cmd-details">
               <summary>

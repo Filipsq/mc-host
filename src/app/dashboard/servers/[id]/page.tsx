@@ -225,7 +225,13 @@ export default async function ServerPage({ params, searchParams }: Props) {
         <p className="notice">{server.edition === "JAVA" ? t.sleepingJava : server.edition === "BEDROCK" ? t.sleepingBedrock : t.sleepingTerraria}</p>
       )}
 
-      {server.edition === "JAVA" && live === "starting" && can("console") && <StartSteps id={server.id} t={t.startSteps} />}
+      {server.edition === "JAVA" && live === "starting" && can("console") && (
+        <StartSteps
+          id={server.id}
+          note={agent?.stopReason === "repairing" ? t.startSteps.repairing : agent?.stopReason === "queued" ? t.startSteps.queued : undefined}
+          t={t.startSteps}
+        />
+      )}
       <div className="card stack">
         <div className="address-card">
           <div>

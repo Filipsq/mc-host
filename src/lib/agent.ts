@@ -7,6 +7,8 @@ import { MAIN_NODE, nodeById, nodes, type GameNode } from "./nodes";
 // Client for the node agents (see /agent), one per game machine (./nodes).
 // Calls about a server go to the machine it's on (Server.node).
 
+const UNREACHABLE = "agent unreachable";
+
 export class AgentError extends Error {
   constructor(
     message: string,
@@ -15,6 +17,9 @@ export class AgentError extends Error {
     super(message);
   }
 }
+
+/** The machine didn't answer at all, as opposed to answering with an error. */
+export const isUnreachable = (err: unknown) => err instanceof AgentError && err.message.startsWith(UNREACHABLE);
 
 /** The agent refused to start a free server because the machine is full. */
 export function isFull(err: unknown) {
@@ -67,7 +72,7 @@ async function agentFetch(path: string, init: RequestInit & { timeoutMs?: number
       cache: "no-store",
     });
   } catch (err) {
-    throw new AgentError(`agent unreachable: ${(err as Error).message}`, 503);
+    throw new AgentError(`${UNREACHABLE}: ${(err as Error).message}`, 503);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

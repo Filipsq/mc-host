@@ -15,7 +15,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
         <button className="button" type="button" onClick={reset}>Spróbuj ponownie</button>
         <Link className="button secondary" href="/">Strona główna</Link>
       </div>
-      {error.digest && <p className="muted small">Kod: {error.digest}</p>}
+      {error.digest && <p className="muted small">Kod dla pomocy: {error.digest}</p>}
     </main>
   );
 }

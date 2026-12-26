@@ -24,7 +24,10 @@ import { aiEnabled } from "@/lib/ai";
 import { takesBedrockPlayers } from "@/lib/xbox";
 import { takesBedrockAddons } from "@/lib/bedrockAddons";
 import EditionIcon from "@/components/EditionIcon";
+import { backupsFor } from "@/lib/addons";
 import AutoRefresh from "@/components/AutoRefresh";
+import LiveWatch from "./LiveWatch";
+import CrashNotice from "./CrashNotice";
 import LeaveButton from "./LeaveButton";
 import ServerControls from "./ServerControls";
 import DeletingNotice from "./DeletingNotice";
@@ -219,6 +222,10 @@ export default async function ServerLayout({ children, params }: { children: Rea
           t={t.missingLibs}
         />
       )}
+      {live === "crashed" && !agentState?.alphaOnly?.length && !agentState?.missingLibs?.length && (
+        <CrashNotice id={server.id} console={can("console")} backups={can("backups") && backupsFor(server) > 0} t={t.crash} />
+      )}
+      {live === "unknown" && <p className="notice warn">{t.machineDown}</p>}
       {queued && queue && (
         <QueueNotice
           id={server.id}
@@ -297,7 +304,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
           </div>
         </header>
         <div className="classic-content">{children}</div>
-        {(live === "starting" || live === "restarting") && <AutoRefresh />}
+        {live === "starting" || live === "restarting" ? <AutoRefresh /> : <LiveWatch id={server.id} live={live} />}
       </main>
       </JobProvider>
     );
@@ -376,7 +383,7 @@ export default async function ServerLayout({ children, params }: { children: Rea
         )}
         <div className="server-content">{children}</div>
       </div>
-      {(live === "starting" || live === "restarting") && <AutoRefresh />}
+      {live === "starting" || live === "restarting" ? <AutoRefresh /> : <LiveWatch id={server.id} live={live} />}
     </main>
     </JobProvider>
   );

@@ -148,6 +148,7 @@ export default async function ClassicOverview({ server, live, can, locale }: Pro
           <Console
             id={server.id}
             game={null}
+            live={live}
             input={server.edition !== "VALHEIM"}
             note={server.edition === "VALHEIM" ? all.otherGames.valheim.consoleNote : all.otherGames.hytale.consoleNote}
             t={t}
@@ -156,6 +157,7 @@ export default async function ClassicOverview({ server, live, can, locale }: Pro
           <Console
             id={server.id}
             game={terraria ? (terrariaKind === "tshock" ? "tshock" : "terraria") : server.edition === "BEDROCK" ? "bedrock" : "java"}
+            live={live}
             t={t}
           />
         ))}

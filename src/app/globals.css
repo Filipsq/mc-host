@@ -1073,6 +1073,7 @@ main.compare { max-width: 1080px; }
 .console-bar i { width: 10px; height: 10px; border-radius: 50%; background: #3a4656; }
 .console-bar span { margin-left: 8px; font-family: var(--font-mono); }
 .console-body { position: relative; height: 380px; }
+.console-latest { position: absolute; right: 14px; bottom: 12px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.5); }
 .console {
   position: absolute; inset: 0; margin: 0; overflow: auto; padding: 14px 16px;
   background: #07090c; color: #cfe3c9; font: 13px/1.55 var(--font-mono);
@@ -1084,12 +1085,11 @@ main.compare { max-width: 1080px; }
 .console-hints { gap: 8px; }
 .command { flex-wrap: nowrap; }
 .command input { flex: 1; min-width: 0; font-family: var(--font-mono); }
-.console-layout { display: grid; gap: 16px; align-items: start; }
+.console-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 900px) {
-  .console-layout { grid-template-columns: minmax(0, 1fr) 280px; align-items: stretch; }
-  /* The log grows to end where the commands card ends. */
-  .console-main .console-frame { flex: 1; display: flex; flex-direction: column; }
-  .console-main .console-body { flex: 1; height: auto; min-height: 380px; }
+  .console-layout { grid-template-columns: minmax(0, 1fr) 280px; }
+  /* What's left of the window under the header, so the command field is in sight without scrolling. */
+  .console-main .console-body { height: clamp(220px, calc(100dvh - 480px), 640px); }
 }
 .quick-commands { display: flex; flex-direction: column; gap: 16px; }
 .quick-commands h3 { margin: 0; font-size: 1rem; }
@@ -3452,3 +3452,5 @@ button.danger-solid:hover:not(:disabled) { background: rgb(248 113 113 / 0.85); 
   body:has(.server-tabbar) .save-bar.dirty { bottom: calc(92px + env(safe-area-inset-bottom)); }
   body:has(.server-tabbar):has(.save-bar.dirty) .help { bottom: calc(168px + env(safe-area-inset-bottom)); }
 }
+
+.notice.error-notice { border-left-color: var(--error); }
