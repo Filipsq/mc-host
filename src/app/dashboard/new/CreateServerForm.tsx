@@ -135,7 +135,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
   // Bumped by each AI suggestion so the plan picker starts from the suggested plan.
   const [aiRound, setAiRound] = useState(0);
   const [crossplay, setCrossplay] = useState(v.name === undefined || v.crossplay === "on");
-  const [nonPremium, setNonPremium] = useState(v.nonPremium === "on");
+  // On from the start on every new Java server (Fiq asked, 2026-11-21 and 2026-12-26); a form sent back keeps the owner's choice.
+  const [nonPremium, setNonPremium] = useState(v.name === undefined || v.nonPremium === "on");
   const [stage, setStage] = useState(initialGame ? 1 : 0);
   const w = t.wizard;
   function go(next: number) {
@@ -417,7 +418,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           <details><summary>{w.help}</summary>{t.crossplayHint} {w.console}</details>
         </>}
         {freeOk && !ai?.open && !gift && !forUser && <button className="wizard-fast" type="button" onClick={()=>{
-          setEdition("JAVA");setGame("survival");setCrossplay(true);setNonPremium(false);setPaperVersion("LATEST");
+          setEdition("JAVA");setGame("survival");setCrossplay(true);setNonPremium(true);setPaperVersion("LATEST");
           setStep(0);setFloor(null);choosePlan("FREE");setAddons([]);setAiRound(x=>x+1);go(3);
         }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -519,6 +520,13 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         )}
         {gifted && <p>{gift?.label}</p>}
         {rewarded && <p>{format(c.useReward,{days:creator.days})}</p>}
+        {/* Said here too: the quick start skips the step with the checkbox. */}
+        {edition==="JAVA" && nonPremiumOffered && nonPremium && (
+          <p className="stack-tight">
+            <span>{settings.nonPremium}</span>
+            <span className="muted small">{modded ? t.nonPremiumPackHint : t.nonPremiumHint}</span>
+          </p>
+        )}
         {plan==="FREE" && <p className="muted small">{format(t.playersFree,{gb:planById("FREE").ramGb,n:freeMax,plan:planName(plan)})}</p>}
       </section>
       </div>
