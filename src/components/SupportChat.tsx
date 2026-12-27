@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { Download, FileText, MessageCircle, Paperclip, Send, Trash2, UserRound, X } from "lucide-react";
+import { Camera, Download, FileText, Image as Picture, MessageCircle, Paperclip, Send, Trash2, UserRound, X } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { askForPersonAction, deleteSupportMessage, sendSupportMessage } from "@/app/dashboard/support/actions";
 import CopyButton from "./CopyButton";
@@ -60,6 +60,13 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
+/**
+ * Asked for any file, Android offers only the camera and its file list, never
+ * the gallery (Fiq, 2026-12-27), so there the chat asks what to add first.
+ * iPhones already offer photos, the camera and files by themselves.
+ */
+const asksWhatToAdd = () => /Android/i.test(navigator.userAgent) && "popover" in HTMLElement.prototype;
+
 type FileResult = SendResult | { ok: false; error: "signedOut" };
 
 /** Sends a file with how far it got (0-100) along the way, which fetch can't tell. */
@@ -105,6 +112,11 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     return () => window.removeEventListener("keydown", onKey);
   }, [zoomed]);
   const fileInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const attachButton = useRef<HTMLButtonElement>(null);
+  const attachMenu = useRef<HTMLDivElement>(null);
+  const attachTitle = useId();
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true); // keep the newest message in view unless the reader scrolled up
@@ -193,6 +205,26 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     if (file.size === 0) return setError(errorText("fileEmpty"));
     setAttached({ file, ...(picture ? { url: URL.createObjectURL(file) } : {}) });
     input.current?.focus();
+  }
+
+  function chooseAttachment() {
+    if (!asksWhatToAdd()) return fileInput.current?.click();
+    // Above the button on a tablet; on a phone the menu is a sheet at the bottom.
+    const from = attachButton.current!.getBoundingClientRect();
+    const menu = attachMenu.current!;
+    menu.style.setProperty("--x", `${from.left + window.scrollX}px`);
+    menu.style.setProperty("--y", `${from.top - 8 + window.scrollY}px`);
+    menu.showPopover();
+  }
+
+  function pickFrom(source: HTMLInputElement | null) {
+    attachMenu.current?.hidePopover();
+    source?.click();
+  }
+
+  function onPicked(e: ChangeEvent<HTMLInputElement>) {
+    attach(e.target.files?.[0]);
+    e.target.value = "";
   }
 
   async function sendAttached(file: File, body: string): Promise<FileResult> {
@@ -443,16 +475,10 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
           attach(file);
         }}
       >
-        <input
-          ref={fileInput}
-          type="file"
-          hidden
-          onChange={(e) => {
-            attach(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <button type="button" className="secondary chat-attach" onClick={() => fileInput.current?.click()} disabled={sending} aria-label={format(t.attach, { n: rate.fileMb })} title={format(t.attach, { n: rate.fileMb })}>
+        <input ref={fileInput} type="file" hidden onChange={onPicked} />
+        <input ref={galleryInput} type="file" accept="image/*" hidden onChange={onPicked} />
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={onPicked} />
+        <button ref={attachButton} type="button" className="secondary chat-attach" onClick={chooseAttachment} disabled={sending} aria-label={format(t.attach, { n: rate.fileMb })} title={format(t.attach, { n: rate.fileMb })}>
           <Paperclip size={18} aria-hidden />
         </button>
         <textarea
@@ -481,6 +507,27 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
           <Send size={18} aria-hidden /> <span className="hide-phone">{sending ? t.sending : t.send}</span>
         </button>
       </form>
+      <div
+        ref={attachMenu}
+        popover="auto"
+        className="quick-pop up chat-attach-menu"
+        role="dialog"
+        aria-labelledby={attachTitle}
+        onClick={(e) => e.target === e.currentTarget && attachMenu.current?.hidePopover()}
+      >
+        <div className="quick-pop-panel">
+          <p className="quick-pop-title" id={attachTitle}>{t.attachTitle}</p>
+          <button type="button" className="quick-pop-row" onClick={() => pickFrom(galleryInput.current)}>
+            <Picture size={20} aria-hidden /> {t.attachGallery}
+          </button>
+          <button type="button" className="quick-pop-row" onClick={() => pickFrom(cameraInput.current)}>
+            <Camera size={20} aria-hidden /> {t.attachCamera}
+          </button>
+          <button type="button" className="quick-pop-row" onClick={() => pickFrom(fileInput.current)}>
+            <FileText size={20} aria-hidden /> {t.attachFile}
+          </button>
+        </div>
+      </div>
       <div className="chat-foot">
         {error ? <p className="error small" role="alert">{error}</p> : <p className="muted small hide-phone">{t.keys} {format(t.attachHint, { n: rate.fileMb })}</p>}
         {text.length > maxLength - 200 && <span className="muted small">{text.length}/{maxLength}</span>}
