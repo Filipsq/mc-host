@@ -109,7 +109,10 @@ export default async function AssistantPage({
 
       {waiting && (
         <>
-          <p className="notice" role="status">{!paid && server.aiTask ? t.waitingPayment : t.paymentWait}</p>
+          <p className="notice" role="status">
+            {!paid && server.aiTask ? t.waitingPayment : t.paymentWait}
+            {!paid && server.plan === "FREE" && ` ${all.billing.confirmingFree}`}
+          </p>
           <AutoRefresh />
         </>
       )}

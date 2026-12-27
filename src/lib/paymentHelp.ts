@@ -1,10 +1,11 @@
 import "server-only";
+import type { Payment } from "@prisma/client";
 import { db } from "./db";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
 import { sendPush } from "./push";
 import { postMessage } from "./support";
-import { messages, format } from "@/i18n/messages";
+import { messages, format, type Messages } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
 
 // A customer started a checkout and didn't finish it (the payment still
@@ -14,6 +15,11 @@ import { defaultLocale, isLocale } from "@/i18n/config";
 // with them in the chat. Each payment is asked about once (Payment.helpSentAt).
 // The billing job also asks on its own (autoPaymentHelp below), once a
 // checkout has waited AUTO_AFTER_MINUTES without being paid.
+//
+// A free server's owner gets it too when they started buying something: a paid
+// plan, or an extra (the AI assistant, consoles, an own domain), whose payment
+// carries the server's own plan, FREE. So the message names what was being
+// bought, never "plan Darmowy", and says the server itself stays free.
 
 export type HelpResult = "sent" | "already" | "notPending";
 
@@ -63,10 +69,33 @@ export async function autoPaymentHelp(now = new Date()): Promise<number> {
   return sent;
 }
 
+/** What the unfinished payment was for, to follow "płatność za": the thing itself, not the plan of the server it's for. */
+function boughtItem(p: Payment & { server: { name: string } | null }, all: Messages): string {
+  const t = all.paymentHelpMail;
+  const extra = p.days
+    ? null
+    : p.aiDays > 0
+      ? t.items.assistant
+      : p.aiCreditUsd > 0
+        ? t.items.topup
+        : p.xboxDays > 0
+          ? t.items.xbox
+          : p.domainDays > 0
+            ? t.items.domain
+            : p.addonsOnly
+              ? t.items.addons
+              : p.upgradeFrom
+                ? format(t.items.upgrade, { plan: all.plans[p.plan] })
+                : null;
+  if (extra) return p.server ? format(t.whatExtra, { item: extra, server: p.server.name }) : extra;
+  const plan = all.plans[p.plan];
+  return p.server ? format(t.whatServer, { server: p.server.name, plan }) : format(t.whatPlan, { plan });
+}
+
 export async function sendPaymentHelp(paymentId: string, adminId: string | null, now = new Date()): Promise<HelpResult> {
   const payment = await db.payment.findUnique({
     where: { id: paymentId },
-    include: { user: { select: { id: true, email: true, locale: true } }, server: { select: { name: true } } },
+    include: { user: { select: { id: true, email: true, locale: true } }, server: { select: { name: true, plan: true } } },
   });
   if (!payment || payment.status !== "PENDING") return "notPending";
   // Claim it first, so two clicks (or two admins) send it only once.
@@ -77,10 +106,10 @@ export async function sendPaymentHelp(paymentId: string, adminId: string | null,
   const locale = isLocale(user.locale) ? user.locale : defaultLocale;
   const all = messages[locale];
   const t = all.paymentHelpMail;
-  const plan = all.plans[payment.plan];
-  const what = payment.server ? format(t.whatServer, { server: payment.server.name, plan }) : format(t.whatPlan, { plan });
-  const vars = { what, brand: BRAND_NAME };
-  const paragraphs = t.paragraphs.map((p) => format(p, vars));
+  const vars = { what: boughtItem(payment, all), brand: BRAND_NAME, server: payment.server?.name ?? "" };
+  // The server runs for free and nothing is owed for it: said right after the first line, before any talk of paying.
+  const free = payment.server?.plan === "FREE";
+  const paragraphs = (free ? [t.paragraphs[0], t.freeServer, ...t.paragraphs.slice(1)] : t.paragraphs).map((p) => format(p, vars));
 
   const chat = await postMessage(user.id, "staff", adminId, paragraphs.join("\n\n"), locale, undefined, undefined, true);
   if (!chat.ok) console.error(`[payment help] chat message for user ${user.id} failed:`, chat.error);
@@ -89,7 +118,7 @@ export async function sendPaymentHelp(paymentId: string, adminId: string | null,
   const url = `${app}/dashboard/support`;
   const mail = buttonMail({
     to: user.email,
-    subject: format(t.subject, vars),
+    subject: format(free ? t.freeSubject : t.subject, vars),
     paragraphs,
     button: t.button,
     url,
