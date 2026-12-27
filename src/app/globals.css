@@ -1638,6 +1638,8 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
 }
 .chat-delete:hover, .chat-delete:focus-visible { opacity: 1; color: #ff6b6b; background: transparent; }
 .chat-attach { padding: 0 13px; }
+.chat-attach-menu { --w: 260px; }
+.chat-attach-menu .quick-pop-row { justify-content: flex-start; gap: 12px; min-height: 48px; }
 .chat-attachment { display: flex; align-items: center; gap: 10px; padding: 10px 14px 0; border-top: 1px solid var(--border); background: var(--bg-alt); }
 .chat-attachment > svg { flex: none; color: var(--accent-strong); }
 .chat-attachment img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
