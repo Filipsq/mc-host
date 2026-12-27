@@ -147,10 +147,12 @@ export default async function ServerPage({ params, searchParams }: Props) {
   // (While starting, the panel's frame keeps refreshing.)
   // The payment page sends everyone back here, also after giving up, so thanks wait for the payment itself.
   const order = payment === "success"
-    ? await db.payment.findFirst({ where: { serverId: server.id, chipIn: { is: null } }, orderBy: { createdAt: "desc" }, select: { status: true, paidAt: true } })
+    ? await db.payment.findFirst({ where: { serverId: server.id, chipIn: { is: null } }, orderBy: { createdAt: "desc" }, select: { status: true, paidAt: true, days: true } })
     : null;
   const thanks = order?.status === "PAID" && !!order.paidAt && order.paidAt.getTime() > Date.now() - 24 * 60 * 60 * 1000;
   const waiting = order?.status === "PENDING";
+  // An extra for a free server (AI assistant, consoles, own domain): "pay again" would lead to buying a plan, which it doesn't need.
+  const freeExtra = server.plan === "FREE" && order?.days === 0;
   // A running start offer (startOffer.ts), shown to the owner on their free servers.
   const offerEnds = server.plan === "FREE" && can("owner") ? await startOfferEnds(session.user.id) : null;
   // The renewal code sent with the reminder (renewCode.ts), until it's used or runs out.
@@ -171,7 +173,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
       {thanks && <p className="notice success">{b.success}</p>}
       {waiting && (
         <p className="notice" role="status">
-          {b.confirming} {can("owner") && <Link href={`/dashboard/servers/${server.id}/billing`}>{b.payAgain}</Link>}
+          {b.confirming} {freeExtra ? b.confirmingFree : can("owner") && <Link href={`/dashboard/servers/${server.id}/billing`}>{b.payAgain}</Link>}
         </p>
       )}
       {prezent === "ok" && server.plan !== "FREE" && <p className="notice success">{format(all.gifts.redeemed, { plan: all.plans[server.plan] })}</p>}

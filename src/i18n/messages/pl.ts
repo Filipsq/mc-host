@@ -417,6 +417,7 @@ const pl = {
     payAmount: "Zapłać {amount}",
     afterPaying: "Po zapłacie plan działa do {date}.",
     confirming: "Czekamy na potwierdzenie płatności, zwykle do kilku minut. Ta strona odświeży się sama.",
+    confirmingFree: "Jeśli płatność nie została dokończona, nic nie musisz robić. Ten serwer dalej jest darmowy.",
     payAgain: "Płatność nie doszła do skutku? Zapłać jeszcze raz",
     payAndStart: "Opłać i uruchom",
     periodDays: "{days} dni",
@@ -2474,12 +2475,25 @@ const pl = {
   },
   paymentHelpMail: {
     subject: "Potrzebujesz pomocy z płatnością?",
+    // For a free server, whose owner was buying something for it.
+    freeSubject: "Pomóc Ci z zakupem? Twój serwer dalej jest darmowy",
+    freeServer: "Spokojnie: serwer „{server}” jest darmowy i nic nie musisz za niego płacić. Jeśli nie chcesz już nic kupować, zignoruj tę wiadomość, a serwer dalej będzie działał za darmo.",
+    // What the payment was for, when not a plan; follows "płatność za".
+    items: {
+      assistant: "Asystenta AI",
+      topup: "doładowanie Asystenta AI",
+      xbox: "wejście z konsoli",
+      domain: "własną domenę",
+      addons: "dodatki",
+      upgrade: "ulepszenie do planu {plan}",
+    },
+    whatExtra: "{item} (serwer „{server}”)",
     whatServer: "serwer „{server}” (plan {plan})",
     whatPlan: "plan {plan}",
     paragraphs: [
       "Cześć! 👋 Widzę, że płatność za {what} w {brand} nie została dokończona.",
       "Potrzebujesz pomocy? Jeśli chcesz zapłacić w sposób, którego nie ma na stronie, napisz do mnie na czacie na stronie. Załatwimy to razem, krok po kroku.",
-      "Coś nie zadziałało albo masz pytanie o plan? Też pisz śmiało, odpowiem najszybciej, jak się da. Do zobaczenia w grze! 🎮",
+      "Coś nie zadziałało albo masz pytanie? Też pisz śmiało, odpowiem najszybciej, jak się da. Do zobaczenia w grze! 🎮",
     ],
     button: "Napisz na czacie",
   },
