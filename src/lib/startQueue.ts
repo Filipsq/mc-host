@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { logServerEvent } from "./serverEvents";
 import { db } from "./db";
 import * as agent from "./agent";
-import { agentSpec, startElsewhere } from "./servers";
+import { beingMoved, buildAndStart, startElsewhere } from "./servers";
 import { sendPush } from "./push";
 import { messages, format } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
@@ -38,7 +38,10 @@ export async function startQueued(now = new Date()): Promise<number> {
   // A machine that turned one away has no room for those behind it either.
   const full = new Set<string>();
   let started = 0;
-  for (const s of waiting) {
+  for (const listed of waiting) {
+    // Read again: with a move or two before it, this line can be many minutes old.
+    const s = await db.server.findUnique({ where: { id: listed.id }, include: { owner: { select: { locale: true } } } });
+    if (!s?.queuedAt || beingMoved(s)) continue;
     if (s.plan !== "FREE" || !(WAITING_STATUSES as readonly string[]).includes(s.status)) {
       await db.server.updateMany({
         where: { id: s.id },
@@ -53,22 +56,25 @@ export async function startQueued(now = new Date()): Promise<number> {
       await db.server.updateMany({ where: { id: s.id }, data: { queuedAt: null } });
       continue;
     }
+    let node = s.node;
     try {
       if (s.pluginsPending || s.edition === "HYTALE")
-        await agent.recreateServer(agentSpec(s));
+        await buildAndStart(s);
       else
         await agent.startServer(s.id).catch(async (err) => {
           if (!(err instanceof agent.AgentError && err.status === 404))
             throw err;
-          await agent.recreateServer(agentSpec(s));
+          await buildAndStart(s);
         });
     } catch (err) {
       if (agent.isFull(err)) {
         // Another machine may really have room now: it moves there and starts.
-        if (!(await startElsewhere(s).catch(() => null))) {
+        const moved = await startElsewhere(s).catch(() => null);
+        if (!moved) {
           full.add(s.node);
           continue;
         }
+        node = moved.node;
       } else {
         // Something else is wrong with it: its owner sees why on clicking Start.
         console.error("queued server not started", s.id, err);
@@ -86,7 +92,7 @@ export async function startQueued(now = new Date()): Promise<number> {
     });
     if (claim.count === 0) continue;
     started++;
-    await logServerEvent(s, "queueStart", s.node, { system: true });
+    await logServerEvent(s, "queueStart", node, { system: true });
     const t =
       messages[isLocale(s.owner.locale) ? s.owner.locale : defaultLocale].server
         .queue;

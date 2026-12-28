@@ -28,6 +28,8 @@ import {
   onHost,
   roomyFirst,
   startElsewhere,
+  beingMoved,
+  buildAndStart,
   startOnFreePort,
   syncHostAliases,
   syncPeerRoutes,
@@ -808,7 +810,11 @@ async function runStart(server: Server, kind: "start" | "restart" | "linkStart")
       if (!server.queuedAt) await logServerEvent(server, "queued");
     }
     else if (result.error) await logServerEvent(server, "startFailed", result.error);
-    else await logServerEvent(server, kind, server.node);
+    else {
+      // Read again: a full machine makes a free server start on another one.
+      const now = await db.server.findUnique({ where: { id }, select: { node: true } });
+      await logServerEvent(server, kind, now?.node ?? server.node);
+    }
     return result;
   } catch (err) {
     await logServerEvent(server, "startFailed", err instanceof Error ? err.message.slice(0, 120) : "");
@@ -824,6 +830,8 @@ async function startServer(server: Server): Promise<{ error?: ServerErrorCode; q
   // Unpaid servers stay off until someone pays.
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
   if (server.deleteAt) return { error: "beingDeleted" };
+  // Being copied to another machine: started now, it would play on in the copy that goes away.
+  if (beingMoved(server)) return server.plan === "FREE" ? { queued: true } : { error: "agentUnavailable" };
   // A plugin or mod taken off Modrinth, or needing one that was, would keep the server
   // down ("404 Not Found" in the console): it leaves the list and the server is rebuilt without it.
   const type = addonType(server);
@@ -841,12 +849,12 @@ async function startServer(server: Server): Promise<{ error?: ServerErrorCode; q
     // Plugins changed while it ran: rebuild it with the new list on the way up.
     // Hytale: a new container brings a new game session (src/lib/hytale.ts).
     // A container of another type (its rebuild failed after a type change) is made again too.
-    if (server.pluginsPending || server.edition === "HYTALE" || (await wrongContainer(server))) await agent.recreateServer(agentSpec(server));
+    if (server.pluginsPending || server.edition === "HYTALE" || (await wrongContainer(server))) await buildAndStart(server);
     else
       await agent.startServer(server.id).catch(async (err) => {
         // Nothing on its machine (e.g. moved there before its container was built): build it now.
         if (!(err instanceof agent.AgentError && err.status === 404)) throw err;
-        await agent.recreateServer(agentSpec(server));
+        await buildAndStart(server);
       });
   } catch (err) {
     // Its port is taken on its machine: rebuilt with its own port (or the next free one) and started.
