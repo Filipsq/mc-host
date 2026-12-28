@@ -3301,6 +3301,7 @@ const en: Messages = {
     ],
     bedrockNote: "Bedrock players (crossplay) don't get this pack: Bedrock uses a different pack format.",
     addMore: "Add more packs (.zip)",
+    dropped: "The previous pack was put together wrong and the game never showed it, so we took it off the list.",
     oldPack: "Current pack",
     notSaved: "not saved yet",
     orderHint: "When two packs change the same thing, the one higher on the list wins. Use the arrows to change the order.",

@@ -33,6 +33,7 @@ export type PackState = {
   pack?: { id: string; name: string }; // the one the error is about; its file is gone
   saved?: boolean;
   warnings?: { name: string; warning: PackWarning }[]; // saved, but some of it won't show
+  dropped?: string[]; // ids of saved packs taken off because the game couldn't use them
   notes?: MergeNotes; // what the packs had in common
   removed?: boolean;
 };
@@ -44,6 +45,9 @@ async function javaServer(id: string) {
   if (!server || server.edition !== "JAVA") redirect(`/dashboard/servers/${id}`);
   return server;
 }
+
+/** What no retry can change: the file itself is no pack for this server. */
+const UNUSABLE = new Set<PackState["error"]>(["nested", "noMcmeta", "bedrock", "notZip", "noFile"]);
 
 const packList = z.array(z.object({ id: z.string(), name: z.string().trim().max(200) }));
 
@@ -71,6 +75,7 @@ export async function savePackAction(id: string, _: PackState, form: FormData): 
   let sha1: string;
   let packs: StoredPack[] = [];
   let notes: MergeNotes | undefined;
+  const dropped: string[] = [];
   const warnings: NonNullable<PackState["warnings"]> = [];
   if (uploaded) {
     const list = readPackList(form);
@@ -86,12 +91,19 @@ export async function savePackAction(id: string, _: PackState, form: FormData): 
       if (!known && !validPackId(pack)) return { error: "noFile" };
       const checked = await checkUploadedPack(server.id, server.version, packPath(pack));
       if ("error" in checked) {
+        // A pack saved before the panel looked inside never showed in the game.
+        // It mustn't stand in the way of the good ones added next to it.
+        if (known && list.length > 1 && UNUSABLE.has(checked.error)) {
+          dropped.push(pack);
+          continue;
+        }
         if (!known) await changeFiles(server.id, { remove: packPath(pack) }).catch(() => {});
         return { error: checked.error, pack: { id: pack, name } };
       }
       if (checked.warning) warnings.push({ name, warning: checked.warning });
       packs.push({ id: pack, name, size: checked.size, sha1: checked.sha1 });
     }
+    if (packs.length === 0) return { error: "noFile" };
     const combined = await combinePacks(server.id, packs);
     if ("error" in combined) return { error: combined.error };
     sha1 = combined.sha1;
@@ -125,7 +137,7 @@ export async function savePackAction(id: string, _: PackState, form: FormData): 
   }
   await logServerEvent(server, "resourcePack", !uploaded ? url : packs.length > 1 ? `wgrane paczki: ${packs.length}` : "wgrana paczka");
   revalidatePath(`/dashboard/servers/${id}`, "layout");
-  return { saved: true, warnings, notes };
+  return { saved: true, warnings, dropped, notes };
 }
 
 /** Takes the packs off: players join without being asked to download anything. */

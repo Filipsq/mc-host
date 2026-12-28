@@ -51,12 +51,20 @@ export default function PackForm({ serverId, initial, maxBytes, maxPacks, locale
   const has = initial.url !== "" && !removed.removed;
   // A new pack starts with uploading a file; a saved link stays a link.
   const [source, setSource] = useState<"upload" | "link">(has && initial.packs.length === 0 ? "link" : "upload");
-  const [packs, setPacks] = useState<Pack[]>(initial.packs);
+  const [allPacks, setAllPacks] = useState<Pack[]>(initial.packs);
+  const packs = allPacks.filter((p) => !state.dropped?.includes(p.id));
   const sent = useRef(new Set<string>()); // uploaded already: a second try only sends the rest
   const [progress, setProgress] = useState<{ percent: number; name: string } | null>(null);
   const [uploadError, setUploadError] = useState<PackState | null>(null);
-  const result: PackState = uploadError ?? (removed.removed || removed.error ? removed : state);
+  const [answered, setAnswered] = useState<PackState | null>(null); // an error about a list that has changed since
+  const result: PackState = uploadError ?? (removed.removed || removed.error ? removed : state.error && state === answered ? {} : state);
   const busy = pending || removing || progress !== null;
+
+  function setPacks(next: Pack[]) {
+    setAllPacks(next);
+    setUploadError(null);
+    setAnswered(state);
+  }
 
   function add(files: File[]) {
     setUploadError(null);
@@ -188,6 +196,7 @@ export default function PackForm({ serverId, initial, maxBytes, maxPacks, locale
       {progress !== null && <p className="muted small">{format(t.uploading, progress)}</p>}
       {pending && <p className="muted small">{t.checking}</p>}
       {!busy && result.saved && <p className="notice small">{t.saved}</p>}
+      {!busy && !!result.dropped?.length && <p className="notice warn small">{t.dropped}</p>}
       {!busy &&
         result.warnings?.map((w, i) => (
           <p key={i} className="notice warn small">
@@ -202,7 +211,7 @@ export default function PackForm({ serverId, initial, maxBytes, maxPacks, locale
       {!busy && result.removed && <p className="notice small">{t.removed}</p>}
       {!busy && result.error && (
         <p className="error">
-          {result.pack?.name && <strong>{result.pack.name}: </strong>}
+          {result.pack && <strong>{result.pack.name || t.oldPack}: </strong>}
           {t.errors[result.error]}
         </p>
       )}

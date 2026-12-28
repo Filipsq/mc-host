@@ -3303,6 +3303,7 @@ const pl = {
     ],
     bedrockNote: "Gracze z Bedrocka (crossplay) tej paczki nie dostaną, bo Bedrock używa innego formatu paczek.",
     addMore: "Dodaj kolejne paczki (.zip)",
+    dropped: "Poprzednia paczka miała w środku błąd i gra jej nie pokazywała, więc usunęliśmy ją z listy.",
     oldPack: "Obecna paczka",
     notSaved: "jeszcze niezapisana",
     orderHint: "Gdy dwie paczki zmieniają to samo, wygrywa ta wyżej na liście. Kolejność zmienisz strzałkami.",
