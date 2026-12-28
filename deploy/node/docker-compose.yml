@@ -16,6 +16,13 @@ services:
     restart: unless-stopped
     logging: *logging
     network_mode: host
+    # For the diagnostics (agent/diag.go): the machine's processes, and what the
+    # kernel killed. The agent runs Docker, so this gives it nothing it couldn't do.
+    pid: host
+    devices:
+      - /dev/kmsg:/dev/kmsg:r
+    cap_add:
+      - SYSLOG
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN}
       # The tunnel address only (10.88.0.x); the firewall lets in only the tunnel on 8081.

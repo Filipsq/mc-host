@@ -773,6 +773,26 @@ model AdminAlert {
   notifiedAt DateTime?
 }
 
+// The key Claude reads the diagnostics with (src/lib/diag.ts): one at a time, only its SHA-256.
+model DiagKey {
+  id         String    @id @default("main")
+  hash       String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+}
+
+// What was asked with that key, for the admins; kept for DIAG_KEEP_DAYS.
+model DiagCall {
+  id     String   @id @default(cuid())
+  at     DateTime @default(now())
+  path   String // with its query, e.g. "machines/n4/log?q=timeout"
+  status Int
+  ms     Int
+  ip     String
+
+  @@index([at])
+}
+
 // Someone was turned away because there was no room (or a machine didn't answer),
 // counted on the admin overview (src/lib/refusals.ts).
 model Refusal {

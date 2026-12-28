@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -284,6 +285,7 @@ type agent struct {
 	udpPorts   sync.Map           // container ID -> the Bedrock port it publishes, 0 for none (bedrock.go)
 	boundPorts sync.Map           // container ID -> the host ports it publishes (ports.go)
 	realIP     sync.Map           // server ID -> whether it reads players' real addresses (realip.go)
+	kernel     kernelLog          // what the kernel killed or complained about (kernellog.go)
 }
 
 func main() {
@@ -347,6 +349,11 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	if own, err := newRotatingLog(filepath.Join(a.stateDir, "agent.log")); err == nil {
+		log.SetOutput(io.MultiWriter(os.Stderr, own)) // for the diagnostics (diaglog.go)
+	} else {
+		log.Printf("agent log file: %v", err)
+	}
 	a.loadDiskLimits()
 	a.loadPeerRoutes()
 	a.loadHostAliases()
@@ -379,6 +386,7 @@ func main() {
 	go a.watchCrashes(context.Background())
 	go a.watchBedrockPorts(context.Background())
 	go a.watchMemory(context.Background())
+	go a.watchKernel()
 	go a.warmCrossplay()
 
 	gameAddr := envOr("GAME_ADDR", ":25565")
@@ -402,6 +410,7 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("GET /stats", a.stats)
 	// The machine alone, without asking Docker about every server: quick enough to ask before a start.
 	mux.HandleFunc("GET /host", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, a.hostStats()) })
+	a.diagRoutes(mux) // read-only looks for the site's diagnostics (diag.go)
 	mux.HandleFunc("GET /containers", a.containersList)
 	mux.HandleFunc("GET /ports", a.ports)
 	mux.HandleFunc("PUT /disk-limits", a.putDiskLimits)
