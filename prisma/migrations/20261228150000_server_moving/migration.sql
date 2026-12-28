@@ -1,0 +1,1 @@
+ALTER TABLE "Server" ADD COLUMN "movingAt" TIMESTAMP(3);

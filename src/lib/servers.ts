@@ -9,6 +9,7 @@ import {
   forgetServerNode,
   getHost,
   getServerState,
+  hasFiles,
   listWorlds,
   portInUse,
   recreateServer,
@@ -448,6 +449,21 @@ export async function applyToHost(server: Server) {
   return made;
 }
 
+/**
+ * Makes the server's container anew (it has changes waiting, or its machine has
+ * none, e.g. after a move) and starts it. Not if its files are on another machine:
+ * it would start there with a new, empty world (domestos, 2026-12-28).
+ */
+export async function buildAndStart(server: Server) {
+  // A machine that can't tell is left to answer the rebuild itself.
+  if (!(await hasFiles(server.id, nodeById(server.node)).catch(() => true))) {
+    // A machine that doesn't answer doesn't keep a new server from its first start.
+    const stray = await strayFiles(server).catch((err) => (console.error("stray files not checked", err), null));
+    if (stray) throw new AgentError(`the files of ${server.id} are on ${stray}, not on ${server.node}: an admin must bring them`, 500);
+  }
+  await recreateServer(agentSpec(server));
+}
+
 /** The server type the agent makes a Java server's container for (agent/main.go gameSpec). */
 function containerType(s: Pick<Server, "kind" | "modpackSource">) {
   if (s.kind === "modpack") return s.modpackSource?.startsWith("curseforge") ? "AUTO_CURSEFORGE" : "MODRINTH";
@@ -487,8 +503,50 @@ export async function startOnFreePort(server: Server): Promise<Server | null> {
   return null;
 }
 
-// Servers being moved right now, so a retry doesn't start a second move.
-const moving = new Set<string>();
+// A move under way says so in the database this often; one that went quiet (the
+// site restarted) no longer counts after MOVE_QUIET_MS.
+const MOVE_BEAT_MS = 20_000;
+const MOVE_QUIET_MS = 2 * 60_000;
+
+/** Whether the server is being copied to another machine right now. */
+export const beingMoved = (s: Pick<Server, "movingAt">) => !!s.movingAt && Date.now() - s.movingAt.getTime() < MOVE_QUIET_MS;
+
+/**
+ * Takes the server for a move off the machine `server` says it's on. Null if
+ * another move of it runs, or it has moved since `server` was read. Kept in the
+ * database: the panel's actions and the start queue run in separate copies of
+ * this module, so a list in memory let both move one server at the same time,
+ * and the one that failed deleted the world the other had just brought
+ * (domestos, 2026-12-28).
+ */
+async function claimMove(server: Server) {
+  const claimed = await db.server.updateMany({
+    where: { id: server.id, node: server.node, OR: [{ movingAt: null }, { movingAt: { lt: new Date(Date.now() - MOVE_QUIET_MS) } }] },
+    data: { movingAt: new Date() },
+  });
+  if (claimed.count === 0) return null;
+  const beat = setInterval(() => {
+    db.server.updateMany({ where: { id: server.id }, data: { movingAt: new Date() } }).catch((err) => console.error("move not marked", server.id, err));
+  }, MOVE_BEAT_MS);
+  return async () => {
+    clearInterval(beat);
+    await db.server.updateMany({ where: { id: server.id }, data: { movingAt: null } }).catch((err) => console.error("move not unmarked", server.id, err));
+  };
+}
+
+/**
+ * The machine other than its own that has files of the server, or null. Throws
+ * if none has but one of them didn't answer.
+ */
+export async function strayFiles(server: Pick<Server, "id" | "node">): Promise<string | null> {
+  const others = nodes().filter((n) => n.id !== server.node);
+  const found = await Promise.allSettled(others.map((n) => hasFiles(server.id, n)));
+  const at = found.findIndex((f) => f.status === "fulfilled" && f.value);
+  if (at >= 0) return others[at].id;
+  const silent = found.findIndex((f) => f.status === "rejected");
+  if (silent >= 0) throw new Error(`can't tell whether ${others[silent].id} has files of ${server.id}`);
+  return null;
+}
 
 /**
  * When a paid plan leaves the server's machine with more sold than it may sell
@@ -498,11 +556,14 @@ const moving = new Set<string>();
  * fails, it stays where it is.
  */
 export async function moveIfFull(server: Server): Promise<Server | null> {
-  if (moving.has(server.id)) return null;
+  if (beingMoved(server)) return null;
   if (server.adminTest || !(await oversold(server.node))) return server;
   const to = await pickNode(server.memoryMb, server.memoryMb, undefined, requiredArch(server));
   if (!to || to === server.node) return server;
-  return (await moveServer(server, to)) ?? server;
+  const moved = await moveServer(server, to);
+  if (moved) return moved;
+  const now = (await db.server.findUnique({ where: { id: server.id } })) ?? server;
+  return beingMoved(now) ? null : now;
 }
 
 // What the agent wants free before it starts a free server (agent/capacity.go: its
@@ -541,7 +602,13 @@ export async function startElsewhere(server: Server): Promise<Server | null> {
     .map((id, i) => ({ id, host: hosts[i] }))
     .filter(({ host }) => host && hasRoomToStart(host))
     .sort((a, b) => b.host!.memoryAvailableMb - a.host!.memoryAvailableMb);
-  const to = roomy[0]?.id;
+  // Not where files of it were left behind: moveServer won't touch those.
+  let to: string | undefined;
+  for (const { id } of roomy) {
+    if (await hasFiles(server.id, nodeById(id)).catch(() => true)) continue;
+    to = id;
+    break;
+  }
   if (!to) return null;
   const moved = await moveServer(server, to);
   if (!moved) return null;
@@ -554,39 +621,50 @@ export async function startElsewhere(server: Server): Promise<Server | null> {
  * Moves the server, files and backups, to machine `to`, stopped. Returns the
  * server as it is now, or null while another move of it runs or if the copy
  * failed (then it stays where it was).
+ *
+ * Files are deleted in two cases only: the old copy, once the new machine is
+ * seen to have the files, and what a failed copy left on a machine that was
+ * seen to have none before it.
  */
 export async function moveServer(server: Server, to: string): Promise<Server | null> {
-  if (moving.has(server.id) || to === server.node) return null;
+  if (to === server.node) return null;
+  const release = await claimMove(server);
+  if (!release) return null;
   const from = nodeById(server.node);
-  moving.add(server.id);
+  const target = nodeById(to);
+  let ours = false; // whatever is on the new machine came from this move
   try {
+    if (await hasFiles(server.id, target)) throw new Error(`${to} already has files of this server, an admin must look at them first`);
     let copied = true;
     try {
-      await copyServer(server.id, from, nodeById(to));
+      ours = true;
+      await copyServer(server.id, from, target);
     } catch (err) {
-      // Neither a container nor files on the game host (paid for before its first
-      // start): nothing to copy. The agent answers 404 only then; a world without
-      // its container is exported too (agent/move.go).
+      // The new machine has a container of it: not from this move.
+      if (err instanceof AgentError && err.status === 409) ours = false;
       if (!(err instanceof AgentError && err.status === 404)) throw err;
+      // Neither a container nor files on its machine (paid for before its first
+      // start): nothing to copy. Unless its files are somewhere else.
+      if (await hasFiles(server.id, from)) throw err;
+      const stray = await strayFiles(server);
+      if (stray) throw new Error(`its files are on ${stray}, not on ${from.id}`);
       copied = false;
     }
+    if (copied && !(await hasFiles(server.id, target))) throw new Error(`no files arrived on ${to}`);
     const moved = await setNode(server, to);
     if (!moved) throw new Error(`no free port on ${to}`);
+    ours = false; // it lives there now
     forgetServerNode(server.id);
-    console.info("moved", server.id, "from", from.id, "to", to);
+    console.info("moved", server.id, "from", from.id, "to", to, copied ? "" : "(nothing to copy)");
     await syncPeerRoutes().catch((err) => console.error("peer routes not sent", err));
     if (copied) await deleteServer(server.id, from).catch((err) => console.error("old copy not deleted", server.id, from.id, err));
     return moved;
   } catch (err) {
     console.error("move failed", server.id, from.id, "->", to, err);
-    // Whatever reached the other machine; the server goes on where it was. Unless
-    // the other machine refused because it already had this server or older files
-    // of it (a world an earlier move failed to bring away): those are never deleted.
-    if (!(err instanceof AgentError && err.status === 409))
-      await deleteServer(server.id, nodeById(to)).catch(() => {});
+    if (ours) await deleteServer(server.id, target).catch((e) => console.error("half-made copy not deleted", server.id, to, e));
     return null;
   } finally {
-    moving.delete(server.id);
+    await release();
   }
 }
 

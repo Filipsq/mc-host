@@ -1,4 +1,6 @@
 import "server-only";
+import http, { type IncomingMessage } from "node:http";
+import https from "node:https";
 import type { Edition } from "@prisma/client";
 import type { HytaleSpec } from "./hytale";
 import { db } from "./db";
@@ -361,28 +363,75 @@ export async function removeContainer(id: string, node: GameNode) {
   await agentFetch(`/servers/${id}/container`, { method: "DELETE", timeoutMs: 60_000, node });
 }
 
+/**
+ * Whether machine `node` has files of the server. Throws if it can't tell (it
+ * doesn't answer), so nobody takes "don't know" for "no".
+ */
+export async function hasFiles(id: string, node: GameNode): Promise<boolean> {
+  try {
+    const res = await agentFetch(`/servers/${id}/files?path=`, { node, timeoutMs: 15_000 });
+    return ((await res.json()) as { entries: unknown[] }).entries.length > 0;
+  } catch (err) {
+    if (err instanceof AgentError && err.status === 404) return false;
+    throw err;
+  }
+}
+
 const MOVE_TIMEOUT_MS = 2 * 60 * 60_000;
+
+/**
+ * A request of a move. Not fetch: that gives up when no answer starts within 5
+ * minutes, and packing or unpacking a big world takes longer.
+ */
+function moveRequest(node: GameNode, method: "GET" | "PUT", path: string, body?: IncomingMessage): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(node.url + path);
+    const headers: Record<string, string> = { Authorization: `Bearer ${node.token}` };
+    if (body) {
+      headers["Content-Type"] = "application/gzip";
+      headers["Content-Length"] = body.headers["content-length"] ?? "";
+    }
+    const req = (url.protocol === "https:" ? https : http).request(url, { method, headers, signal: AbortSignal.timeout(MOVE_TIMEOUT_MS) });
+    const fail = (err: Error) => {
+      body?.destroy(); // the other machine stops sending, and lets go of the server
+      req.destroy();
+      reject(err);
+    };
+    req.on("error", (err) => fail(new AgentError(`${UNREACHABLE}: ${err.message}`, 503)));
+    req.on("response", (res) => {
+      const status = res.statusCode ?? 0;
+      if (status >= 200 && status < 300) return resolve(res);
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (part) => (text += part));
+      res.on("error", () => fail(new AgentError(res.statusMessage ?? "", status)));
+      res.on("end", () => {
+        let error = res.statusMessage ?? "";
+        try {
+          error = JSON.parse(text).error ?? error;
+        } catch {}
+        fail(new AgentError(error, status));
+      });
+    });
+    if (!body) return void req.end();
+    body.on("error", (err) => fail(new AgentError(`${UNREACHABLE}: ${err.message}`, 503)));
+    body.pipe(req);
+  });
+}
 
 /**
  * Copies a server's files and backups from machine `from` to `to`, where it
  * doesn't exist yet. The server is stopped on `from` first and left there.
  */
 export async function copyServer(id: string, from: GameNode, to: GameNode) {
-  const send = async (path: string, res: Response) => {
-    await agentFetch(path, {
-      method: "PUT",
-      node: to,
-      body: res.body,
-      headers: { "Content-Type": "application/gzip", "Content-Length": res.headers.get("Content-Length") ?? "" },
-      ...({ duplex: "half" } as object),
-      timeoutMs: MOVE_TIMEOUT_MS,
-    });
+  const copy = async (source: string, target: string) => {
+    (await moveRequest(to, "PUT", target, await moveRequest(from, "GET", source))).resume();
   };
-  await send(`/servers/${id}/import`, await agentFetch(`/servers/${id}/export`, { node: from, timeoutMs: MOVE_TIMEOUT_MS }));
+  await copy(`/servers/${id}/export`, `/servers/${id}/import`);
   const { backups } = (await (await agentFetch(`/servers/${id}/backups`, { node: from })).json()) as { backups: Backup[] };
   for (const b of backups) {
     const path = `/servers/${id}/backups/${b.name}`;
-    await send(path, await agentFetch(path, { node: from, timeoutMs: MOVE_TIMEOUT_MS }));
+    await copy(path, path);
     if (b.kept) await keepBackup(id, b.name, true, to);
   }
 }
