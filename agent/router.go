@@ -99,8 +99,9 @@ func (rt *router) handle(conn net.Conn) {
 	host := normalizeHost(hs.Host)
 	target, err := rt.lookup(ctx, host)
 	if err != nil {
+		// Not msgUnknown: that made an owner think their server was deleted.
 		log.Printf("router: lookup %q: %v", host, err)
-		rt.answer(conn, r, hs, "", msgUnknown, msgUnknown)
+		rt.answer(conn, r, hs, "Offline", msgPeerDown, msgPeerKick)
 		return
 	}
 	if target == nil {
@@ -231,39 +232,74 @@ func pipe(client net.Conn, clientReader io.Reader, backend net.Conn) {
 	<-done
 }
 
+// lookupInspectMax is how long a player's connection waits for Docker to
+// describe the server before the agent goes by the list it already has.
+var lookupInspectMax = 2 * time.Second
+
 // lookupByHost finds the Java server whose address label matches host.
+//
+// It has to answer on a machine whose Docker takes ages: on n4 (2026-12-28)
+// every start and stop made the next players wait for a whole new list, for
+// longer than their connection's 10 s, and they were told there's no such
+// server. So a server on the last list, however old, is looked up at once, and
+// only an address that isn't there waits for a new one.
 func (a *agent) lookupByHost(ctx context.Context, host string) (*routeTarget, error) {
 	if !validHost.MatchString(host) {
 		return nil, nil
 	}
-	// The shared list (servercache.go): every ping asking Docker for it kept
-	// a machine with hundreds of servers busy (n8, 2026-12-16).
-	all, err := a.listServers(ctx)
+	if c := serverAt(a.lastServers(), host); c != nil {
+		t, err := a.routeTo(ctx, c, host)
+		if !errors.Is(err, errNotFound) {
+			return t, err
+		}
+		// Deleted, moved or renamed since: the new list knows.
+		a.forgetServerList()
+	}
+	list, err := a.listServers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var list []containerSummary
-	for _, c := range all {
-		if c.Labels["mchost.host"] == host {
-			list = append(list, c)
-		}
-	}
-	if len(list) == 0 {
+	c := serverAt(list, host)
+	if c == nil {
 		return nil, nil
 	}
-	id := list[0].Labels["mchost.server"]
-	info, err := a.docker.InspectContainer(ctx, containerName(id))
-	if err != nil {
+	return a.routeTo(ctx, c, host)
+}
+
+func serverAt(list []containerSummary, host string) *containerSummary {
+	for i := range list {
+		if list[i].Labels["mchost.host"] == host {
+			return &list[i]
+		}
+	}
+	return nil
+}
+
+// routeTo is where a server's players go now; errNotFound when it's gone or
+// no longer has this address.
+func (a *agent) routeTo(ctx context.Context, c *containerSummary, host string) (*routeTarget, error) {
+	id := c.Labels["mchost.server"]
+	inspectCtx, cancel := context.WithTimeout(ctx, lookupInspectMax)
+	info, err := a.docker.InspectContainer(inspectCtx, containerName(id))
+	cancel()
+	switch {
+	case errors.Is(err, errNotFound):
 		return nil, err
+	case err != nil:
+		log.Printf("router: %s: Docker is slow (%v), going by the last list", id, err)
+		info = c.info()
+	case info.Config.Labels["mchost.host"] != host:
+		return nil, errNotFound
 	}
 	t := &routeTarget{ID: id, Running: info.State.Status == "running"}
 	// Dial the container directly rather than its published port: Docker's
 	// port proxy accepts connections even before Minecraft is listening,
-	// which would hide the "starting" state from players.
+	// which would hide the "starting" state from players. Going by the list
+	// it's the port: an address on it may be another server's by now.
 	if ip := info.IP(); ip != "" {
 		t.Addr = net.JoinHostPort(ip, "25565")
 	} else {
-		t.Addr = net.JoinHostPort("127.0.0.1", list[0].Labels["mchost.port"])
+		t.Addr = net.JoinHostPort("127.0.0.1", c.Labels["mchost.port"])
 	}
 	if t.Running {
 		t.RealIP = a.hasRealIP(id)

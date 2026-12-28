@@ -52,7 +52,9 @@ func (a *agent) hasRealIP(id string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	on := a.readRealIP(ctx, id)
-	a.realIP.Store(id, on)
+	if ctx.Err() == nil { // Docker didn't answer in time: ask again for the next player
+		a.realIP.Store(id, on)
+	}
 	return on
 }
 
