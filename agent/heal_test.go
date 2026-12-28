@@ -221,7 +221,7 @@ func TestHealEnvMakesFreeServersFirstToGoOnLowMemory(t *testing.T) {
 			continue
 		}
 		hc, _ := created["HostConfig"].(map[string]any)
-		if adj, _ := hc["OomScoreAdj"].(float64); int(adj) != freeOOMScoreAdj {
+		if adj, _ := hc["OomScoreAdj"].(float64); int(adj) != freeOOMScore {
 			t.Fatalf("free server rebuilt with %v", created["HostConfig"])
 		}
 	}

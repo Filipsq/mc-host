@@ -62,10 +62,14 @@ func backupsKept(info *ContainerInfo) int {
 
 // lockServer makes backups and restores of one server wait for each other.
 func (a *agent) lockServer(id string) (unlock func()) {
-	m, _ := a.serverLocks.LoadOrStore(id, &sync.Mutex{})
-	mu := m.(*sync.Mutex)
+	mu := a.serverLock(id)
 	mu.Lock()
 	return mu.Unlock
+}
+
+func (a *agent) serverLock(id string) *sync.Mutex {
+	m, _ := a.serverLocks.LoadOrStore(id, &sync.Mutex{})
+	return m.(*sync.Mutex)
 }
 
 // listBackups returns a server's backups, newest first.

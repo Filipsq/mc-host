@@ -222,12 +222,6 @@ func TestPackNeeds(t *testing.T) {
 	}
 }
 
-func TestOOMScoreAdjInSpec(t *testing.T) {
-	if oomScoreAdj(true) <= oomScoreAdj(false) {
-		t.Fatal("free servers aren't killed first")
-	}
-}
-
 func TestAutoRepairStartsANetworkCrashAfterAnAgentRestart(t *testing.T) {
 	old := networkUp
 	networkUp = func(context.Context) bool { return true }

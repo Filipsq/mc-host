@@ -236,10 +236,11 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 			why += "whitelist " + strings.Join(names, ", ") + " by offline ID"
 		}
 	}
-	// Free servers built before they were the first the kernel kills.
+	// Free servers built before they were the first the kernel kills. Those with
+	// the older 500 aren't rebuilt: watchOOMScores raises it once they run.
 	if labels, _ := c.Config["Labels"].(map[string]any); labels["mchost.autostop"] == "true" && c.HostConfig != nil {
-		if adj, _ := c.HostConfig["OomScoreAdj"].(float64); int(adj) != freeOOMScoreAdj {
-			c.HostConfig["OomScoreAdj"] = freeOOMScoreAdj
+		if adj, _ := c.HostConfig["OomScoreAdj"].(float64); int(adj) < freeOOMScoreAdj {
+			c.HostConfig["OomScoreAdj"] = freeOOMScore
 			if why != "" {
 				why += ", "
 			}

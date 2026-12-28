@@ -277,6 +277,7 @@ type agent struct {
 	progress   startProgressCache // last start step read per server, for the server list (startprogress.go)
 	starts     *startQueue        // at most this many servers start at once (startqueue.go); nil: no limit
 	serverList serverList         // the server containers, asked of Docker once for everyone (servercache.go)
+	memGuard   memGuard           // keeps some memory free on the machine (memguard.go)
 	restoreMu  sync.Mutex         //
 	restoring  map[string]bool    // paid servers being brought back after a restart (startqueue.go)
 	repairSeen sync.Map           // container ID -> true: a stop auto-repair has looked at and left (autorepair.go)
@@ -377,6 +378,7 @@ func main() {
 	go a.watchMetrics(context.Background())
 	go a.watchCrashes(context.Background())
 	go a.watchBedrockPorts(context.Background())
+	go a.watchMemory(context.Background())
 	go a.warmCrossplay()
 
 	gameAddr := envOr("GAME_ADDR", ":25565")
@@ -982,19 +984,6 @@ func directMemoryMb(req createRequest) int {
 	return min(1024, max(512, (javaLimitMb(req)-req.MemoryMb)/2))
 }
 
-// oomScoreAdj is how readily the kernel kills a server's processes when the
-// machine runs out of memory: a free one (autostop) first. On n6 (2026-11-18,
-// 32 GB, no swap) it killed the biggest process, a paid Pro server's Java
-// with 6 GB, though dozens of free servers were running.
-func oomScoreAdj(free bool) int {
-	if free {
-		return freeOOMScoreAdj
-	}
-	return 0
-}
-
-const freeOOMScoreAdj = 500
-
 func javaHeadroomMb(planMb int) int { return max(1024, planMb/4) }
 
 // crossplayHeadroomMb is the room a Java server with Geyser and Floodgate gets:
@@ -1266,8 +1255,8 @@ func serverSpec(req createRequest, image string, env []string, labels map[string
 			"CpuShares": cpuShares,
 			"PidsLimit": 512,
 			// When the whole machine runs out of memory, the kernel kills free
-			// servers before paid ones (see oomScoreAdj).
-			"OomScoreAdj": oomScoreAdj(req.Autostop),
+			// servers before paid ones, and the biggest plan last (memguard.go).
+			"OomScoreAdj": oomScoreAdj(req.Autostop, limitMb),
 			// Keep only the newest console output: it holds players' IP addresses and would otherwise fill the disk.
 			"LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "10m", "max-file": "3"}},
 			// Docker starts nothing by itself: after a crash auto-repair decides

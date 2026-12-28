@@ -251,6 +251,12 @@ still fit in the overbooked limit and the machine really has its memory free wit
 otherwise it waits ("all free slots are taken, try again in a few minutes") until another falls
 asleep. Paid servers always start.
 
+Every machine keeps about 8% of its memory free. When less is left, the agent puts free servers to
+sleep (world saved, a join wakes them), the emptiest first; with none left and under 4%, it restarts
+a paid Java server that nobody is on, so Java gives back what it grew into. If the machine runs out
+anyway, the kernel kills free servers first, then small plans, and the biggest last
+(`docker compose logs agent | grep "memory guard"` shows what it did).
+
 The bet is that not every server uses all of its memory at the same moment. If they ever do, the
 system stops the biggest one and Docker starts it again. The admin panel shows the machine's real
 RAM use; when it stays high, lower `MEMORY_OVERBOOK` or move to a bigger machine. `MEMORY_OVERBOOK=1`
