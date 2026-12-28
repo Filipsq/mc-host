@@ -219,6 +219,7 @@ type ContainerInfo struct {
 		Env    []string          `json:"Env"`
 	} `json:"Config"`
 	HostConfig struct {
+		Memory       int64 `json:"Memory"` // bytes
 		NanoCpus     int64 `json:"NanoCpus"`
 		PortBindings map[string][]struct {
 			HostPort string `json:"HostPort"`
@@ -304,11 +305,20 @@ func (d *Docker) Logs(ctx context.Context, name string, opts LogOptions, fn func
 
 // Exec runs cmd inside the container and returns its combined output.
 func (d *Docker) Exec(ctx context.Context, name string, cmd []string) (string, error) {
+	return d.exec(ctx, name, "", cmd)
+}
+
+// ExecRoot is Exec as root, whatever user the image runs as.
+func (d *Docker) ExecRoot(ctx context.Context, name string, cmd []string) (string, error) {
+	return d.exec(ctx, name, "0", cmd)
+}
+
+func (d *Docker) exec(ctx context.Context, name, user string, cmd []string) (string, error) {
 	var created struct {
 		ID string `json:"Id"`
 	}
 	err := d.call(ctx, http.MethodPost, "/containers/"+name+"/exec", nil, map[string]any{
-		"Cmd": cmd, "AttachStdout": true, "AttachStderr": true,
+		"Cmd": cmd, "User": user, "AttachStdout": true, "AttachStderr": true,
 	}, &created)
 	if err != nil {
 		return "", err
