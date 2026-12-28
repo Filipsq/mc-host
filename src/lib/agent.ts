@@ -513,6 +513,11 @@ export async function readLogTail(id: string): Promise<string[]> {
   return lines;
 }
 
+/** One of the agent's read-only diagnostics (agent/diag.go), on a machine: path starts with /diag. */
+export async function readDiag(node: GameNode, path: string, timeoutMs = 20_000): Promise<unknown> {
+  return (await agentFetch(path, { node, timeoutMs })).json();
+}
+
 /** Opens the console log stream (Server-Sent Events) for a server. */
 export async function openLogStream(id: string, signal: AbortSignal) {
   return agentFetch(`/servers/${id}/logs`, { signal });

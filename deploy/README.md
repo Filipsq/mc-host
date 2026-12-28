@@ -337,6 +337,15 @@ plans ending soon, suspended servers). From a server's admin page you can open i
 `./admin.sh --remove you@example.com` takes admin away again. Nobody can become an admin from the
 site itself.
 
+## Claude's diagnostics access
+
+`/admin/claude` makes a key with which a Claude cloud session reads the state of the machines and
+servers (`GET /api/diag`, `src/lib/diag.ts`): load, memory, Docker, kernel kills, logs, consoles,
+where a server's files are. It only reads, answers without IPs, passwords and keys, and every call
+is listed on that page. Save the key as a network secret for `www.mchosting.pl` in the Claude
+environment (one secret works per host, and `mchosting.pl` has the films' one). The agent needs the
+machine's processes (`pid: host`) and `/dev/kmsg` for it; both are in the compose files.
+
 ## Updating
 
 ```bash

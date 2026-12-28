@@ -66,6 +66,8 @@ go test ./...
 | DELETE | `/servers/{id}/worlds/{name}?edition=` | Delete a world with its nether and end. 409 `active` for the world the server runs |
 | PUT | `/disk-limits` | `{limits: {<id>: MB}}`: every server's disk limit, replacing the previous list (the panel sends it every few minutes) |
 | GET | `/stats` | For the admin panel: `{memoryLimitMb, memoryHeldMb, host: {cpus, load, memoryTotalMb, memoryAvailableMb, diskTotalMb, diskFreeMb}, servers: [{id, state, health, stopReason, memoryMb, memoryUsedMb, diskMb, diskLimitMb}]}` |
+| GET | `/diag`, `/diag/log?of=agent\|web&q=&lines=` | For diagnostics, read-only: the machine from `/proc` (also while Docker is stuck), processes, what the kernel killed; the agent's or the site's log |
+| GET | `/diag/servers/{id}`, `/diag/servers/{id}/log?file=latest\|previous\|crash\|jvm&q=&lines=` | Files this machine holds of a server (size, worlds, crash reports, backups), and its logs from them |
 
 Java servers run what `kind` says: `vanilla` (Paper, the default), `skyblock` or `oneblock`
 (Paper with the BentoBox plugins from Modrinth, on the newest Minecraft version they all support;
