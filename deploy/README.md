@@ -257,8 +257,8 @@ a paid Java server that nobody is on, so Java gives back what it grew into. If t
 anyway, the kernel kills free servers first, then small plans, and the biggest last
 (`docker compose logs agent | grep "memory guard"` shows what it did).
 
-The bet is that not every server uses all of its memory at the same moment. If they ever do, the
-system stops the biggest one and Docker starts it again. The admin panel shows the machine's real
+The bet is that not every server uses all of its memory at the same moment. If they ever do,
+servers are stopped in the order above. The admin panel shows the machine's real
 RAM use; when it stays high, lower `MEMORY_OVERBOOK` or move to a bigger machine. `MEMORY_OVERBOOK=1`
 turns overbooking off: paid servers then keep their memory even when switched off, so their owners
 can always start them.
