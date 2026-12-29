@@ -2,6 +2,7 @@ import { getApiSession } from "@/lib/session";
 import { openFilesZip } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { fileError } from "@/lib/files";
+import { noteUse } from "@/lib/servers";
 
 // Downloads the files and folders ticked in the file manager as one zip,
 // streamed from the agent. The page posts a form, so the browser saves the
@@ -38,6 +39,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_PATHS || !paths.every(okPath)) return back("badName");
 
   try {
+    await noteUse(server.id);
     const upstream = await openFilesZip(server.id, paths, req.signal);
     const file = `${zipName(paths, dir, server.name)}.zip`;
     return new Response(upstream.body, {

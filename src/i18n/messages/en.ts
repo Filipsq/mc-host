@@ -459,7 +459,7 @@ const en: Messages = {
     success: "Thank you! Payment received. Your server will start in a moment.",
     cancelled: "Payment cancelled. You can try again.",
     awaiting: "This server is waiting for payment. We'll start it as soon as the payment is confirmed.",
-    idleDelete: "Nobody has played on this free server for almost a month, so on {date} we'll delete it with its world. Play on it before then, or keep it for good with the Starter plan, from {starter} for 7 days.",
+    idleDelete: "Nobody has played on this free server for {days} days, so on {date} at 11:59 PM Polish time we'll delete it with its world. Start it or play on it before then and it stays. You can also keep it for good with the Starter plan, from {starter} for 7 days.",
     keepServer: "Keep my server",
     suspended: "This server is suspended because its paid period ended. We keep the world until {date}; then the server is deleted. Pay to bring it back.",
     productName: "{plan}: {server}, {days} days",
@@ -2434,7 +2434,7 @@ const en: Messages = {
       subject: "Free server {server} will be deleted on {deleteOn}",
       paragraphs: [
         "Nobody has played on your free server {server} for {idleDays} days, and we delete such servers to make room for others.",
-        "On {deleteOn} we'll delete it, with its world. To keep it, just play on it before then. You can also download the world in the panel.",
+        "On {deleteOn} we'll delete it, with its world. To keep it, just start it in the panel or play on it before then. You can also download the world in the panel.",
         "You can also keep it for good: with the Starter plan (from {starter} for 7 days) the server stays with its world and address, runs all the time without sleeping, and isn't deleted while the plan is paid.",
       ],
       button: "Keep my server",
@@ -2476,6 +2476,7 @@ const en: Messages = {
   paymentHelpMail: {
     subject: "Need a hand with your payment?",
     freeSubject: "Need a hand with your purchase? Your server is still free",
+    idleServer: "The server “{server}” is free and you don't have to pay anything for it. Just remember that we delete free servers nobody uses for {idleDays} days, with their world. To keep it, just start it or play on it.",
     freeServer: "Don't worry: the server “{server}” is free and you don't have to pay anything for it. If you no longer want to buy anything, ignore this message and the server will keep running for free.",
     items: {
       assistant: "the AI assistant",

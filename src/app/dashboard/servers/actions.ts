@@ -23,6 +23,7 @@ import {
   DELETE_UNDO_DAYS,
   deletesLater,
   destroyServer,
+  noteUse,
   getOwnedServer,
   isValidSubdomain,
   onHost,
@@ -803,6 +804,7 @@ async function startAndLog(id: string, kind: "start" | "restart") {
 /** Starts the server and puts how it went on its history. */
 async function runStart(server: Server, kind: "start" | "restart" | "linkStart"): Promise<{ error?: ServerErrorCode; queued?: boolean }> {
   const { id } = server;
+  await noteUse(id); // whatever comes of the start
   try {
     const result = await startServer(server);
     // Once, when it joins the line: the panel asks again every minute while its owner waits.

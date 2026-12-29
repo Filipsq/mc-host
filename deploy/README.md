@@ -223,8 +223,16 @@ Paid plans don't renew by themselves. Three days before the end, the owner gets 
 When the period ends, the server is stopped and suspended (its memory is free for others) and the
 owner is told. The world is kept for 21 days; three days before it goes the owner gets one last
 email, and then the billing job deletes the server with its world and backups. Its payments stay in
-the admin panel. A server isn't deleted while its owner is in the middle of paying, and paying (or
+the admin panel. A server isn't deleted for 7 days after anyone ordered something for it, even if the
+order wasn't paid in time (a transfer before a long weekend arrives days later), and paying (or
 adding free days in the admin panel) before then brings it back as it was.
+
+Free servers nobody uses for 30 days are deleted too, at the end of the day named in the email sent
+3 days before. Playing, a start (also one that failed) and anything the owner or a friend does in the
+panel count as using it; so does a player turned away because the machine was full. Orders keep a free
+server as above, and so do the days left of the AI assistant, console joining or an own domain. If a
+machine can't tell whether anyone was there, its servers wait. The rule is in `src/lib/idle.ts`
+(`npm test` checks it).
 
 ## Terms and privacy
 

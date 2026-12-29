@@ -5,6 +5,7 @@ import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
 import { sendPush } from "./push";
 import { postMessage } from "./support";
+import { FREE_IDLE_DAYS, idleSince } from "./idle";
 import { messages, format, type Messages } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
 
@@ -95,7 +96,7 @@ function boughtItem(p: Payment & { server: { name: string } | null }, all: Messa
 export async function sendPaymentHelp(paymentId: string, adminId: string | null, now = new Date()): Promise<HelpResult> {
   const payment = await db.payment.findUnique({
     where: { id: paymentId },
-    include: { user: { select: { id: true, email: true, locale: true } }, server: { select: { name: true, plan: true } } },
+    include: { user: { select: { id: true, email: true, locale: true } }, server: { select: { name: true, plan: true, lastPlayedAt: true } } },
   });
   if (!payment || payment.status !== "PENDING") return "notPending";
   // Claim it first, so two clicks (or two admins) send it only once.
@@ -106,10 +107,12 @@ export async function sendPaymentHelp(paymentId: string, adminId: string | null,
   const locale = isLocale(user.locale) ? user.locale : defaultLocale;
   const all = messages[locale];
   const t = all.paymentHelpMail;
-  const vars = { what: boughtItem(payment, all), brand: BRAND_NAME, server: payment.server?.name ?? "" };
+  const vars = { what: boughtItem(payment, all), brand: BRAND_NAME, server: payment.server?.name ?? "", idleDays: FREE_IDLE_DAYS };
   // The server runs for free and nothing is owed for it: said right after the first line, before any talk of paying.
   const free = payment.server?.plan === "FREE";
-  const paragraphs = (free ? [t.paragraphs[0], t.freeServer, ...t.paragraphs.slice(1)] : t.paragraphs).map((p) => format(p, vars));
+  // Unless it's about to be deleted because nobody uses it: its owner may be paying to keep it.
+  const idle = free && payment.server!.lastPlayedAt < idleSince(now);
+  const paragraphs = (free ? [t.paragraphs[0], idle ? t.idleServer : t.freeServer, ...t.paragraphs.slice(1)] : t.paragraphs).map((p) => format(p, vars));
 
   const chat = await postMessage(user.id, "staff", adminId, paragraphs.join("\n\n"), locale, undefined, undefined, true);
   if (!chat.ok) console.error(`[payment help] chat message for user ${user.id} failed:`, chat.error);
@@ -118,7 +121,7 @@ export async function sendPaymentHelp(paymentId: string, adminId: string | null,
   const url = `${app}/dashboard/support`;
   const mail = buttonMail({
     to: user.email,
-    subject: format(free ? t.freeSubject : t.subject, vars),
+    subject: format(free && !idle ? t.freeSubject : t.subject, vars),
     paragraphs,
     button: t.button,
     url,

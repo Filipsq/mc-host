@@ -6,7 +6,8 @@ import { format } from "@/i18n/messages";
 import { crossplayAddress, getLiveDetailsOnce, joinAddress, onHost } from "@/lib/servers";
 import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
 import { diskLimitMb, formatDiskUse, formatMb, hardDiskLimitMb } from "@/lib/disk";
-import { deletionDate, idleDeletionDate } from "@/lib/billing";
+import { deletionDate } from "@/lib/billing";
+import { idleDays, idleDeletionDate } from "@/lib/idle";
 import { starterWeekPrice } from "@/lib/planMail";
 import { formatPrice, planById } from "@/lib/plans";
 import { ADDON_SPECS, hasMainAddress, hasOwnDomain } from "@/lib/addons";
@@ -208,6 +209,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
         <div className="notice warn row">
           <span>
             {format(b.idleDelete, {
+              days: idleDays(server),
               date: idleDeletionDate(server).toLocaleDateString(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }),
               starter: starterWeekPrice(currency, locale),
             })}
