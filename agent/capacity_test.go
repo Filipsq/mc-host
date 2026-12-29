@@ -23,9 +23,9 @@ func TestStartFreeServerOverbooked(t *testing.T) {
 	}
 	free := labels("free1234", "2048", "true")
 	list := []map[string]any{
-		{"State": "running", "Labels": labels("paidup12", "3072", "false")},
-		{"State": "exited", "Labels": labels("paiddown", "3072", "false")}, // stopped by its owner
-		{"State": "exited", "Labels": free},
+		{"Id": "paidup12", "State": "running", "Labels": labels("paidup12", "3072", "false")},
+		{"Id": "paiddown", "State": "exited", "Labels": labels("paiddown", "3072", "false")}, // stopped by its owner
+		{"Id": "free1234", "State": "exited", "Labels": free},
 	}
 	started := 0
 	fake := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +102,7 @@ func TestSmallMachineFitsTwoFreeServers(t *testing.T) {
 	labels := func(id string) map[string]string {
 		return map[string]string{"mchost.server": id, "mchost.memory": "1536", "mchost.autostop": "true"}
 	}
-	list := []map[string]any{{"State": "running", "Labels": labels("first123")}}
+	list := []map[string]any{{"Id": "first123", "State": "running", "Labels": labels("first123")}}
 	fake := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/containers/json":

@@ -33,6 +33,8 @@ services:
 
   agent:
     build: ../agent
+    # Every player's connection goes through it: ahead of the servers on a busy processor.
+    cpu_shares: 8192
     restart: unless-stopped
     logging: *logging
     network_mode: host

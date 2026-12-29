@@ -40,9 +40,8 @@ type hostStats struct {
 }
 
 func (a *agent) stats(w http.ResponseWriter, r *http.Request) {
-	var list []containerSummary
-	query := url.Values{"all": {"1"}, "filters": {`{"label":["mchost.server"]}`}}
-	if a.handleDockerErr(w, a.docker.call(r.Context(), http.MethodGet, "/containers/json", query, nil, &list)) {
+	list, err := a.listServers(r.Context())
+	if a.handleDockerErr(w, err) {
 		return
 	}
 	servers := make([]serverStats, len(list))

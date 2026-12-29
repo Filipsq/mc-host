@@ -9,6 +9,12 @@ if ! command -v docker >/dev/null; then
   curl -fsSL https://get.docker.com | sh
 fi
 
+# Docker itself weighs as much as one server when the processor is busy, so on a
+# full machine it took 19 s to answer (n4, 2026-12-28). Give it ten times that.
+# Takes effect at once, without restarting Docker or the servers.
+systemctl set-property docker.service CPUWeight=1000 || true
+systemctl set-property containerd.service CPUWeight=1000 || true
+
 echo "Configuring the firewall..."
 apt-get install -y -qq ufw >/dev/null
 ufw default deny incoming >/dev/null
