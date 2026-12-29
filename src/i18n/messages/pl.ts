@@ -28,6 +28,28 @@ const pl = {
     perkNoCard: "Bez karty płatniczej",
     perkBlik: "Płatność BLIK-iem",
     perkAddress: "Krótki adres serwera",
+    // The slanted cut in the hero: our own server, ServerSlice.tsx.
+    ownServer: {
+      label: "Nasz serwer Minecraft",
+      open: "Psst! Zobacz nasz serwer Minecraft",
+      close: "Zamknij",
+      psst: "Psst!",
+      phases: {
+        soon: { tag: "Start 2 stycznia", status: "Coming soon: 2 stycznia" },
+        today: { tag: "Startuje dzisiaj", status: "Startuje dzisiaj" },
+        open: { tag: "Wpadnij do nas", status: "Już działa" },
+      },
+      title: "Nasz serwer",
+      text: "Jeden adres, kilka gier. Wpadaj z ekipą.",
+      games: {
+        lowcy: { name: "Łowcy Okazów", text: "Łap zwierzęta w tunelu i rozbuduj zagrodę." },
+        legendy: { name: "Legendy", text: "Przywołuj bohaterów i pokonuj bossów." },
+        smecz: { name: "Smecz!", text: "Siatkówka od 1 na 1 do 3 na 3." },
+        lewiatan: { name: "Jak złowić Lewiatana", text: "Pływaj między wyspami i złów potwora." },
+      },
+      more: "Do tego Spleef, TNT Run, Parkour i Duels.",
+      address: "Adres w Minecrafcie",
+    },
     featuresTitle: "Wszystko, czego potrzebujesz do gry ze znajomymi",
     featuresSubtitle: "Prosty panel, który robi za Ciebie to, co nudne.",
     features: {

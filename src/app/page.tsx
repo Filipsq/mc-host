@@ -25,6 +25,7 @@ import HalloweenGames from "@/components/HalloweenGames";
 import { FeatureArt, GameArt, PanelDemo, StepArt } from "@/components/HomeArt";
 import ShowMore from "@/components/ShowMore";
 import HeroStage, { HeroGround } from "@/components/HeroStage";
+import ServerSlice from "@/components/ServerSlice";
 import StickyCta from "@/components/StickyCta";
 import { getPackArt } from "@/lib/modrinth";
 import { topCurseforgePacks } from "@/lib/curseforge";
@@ -36,6 +37,8 @@ import { BLACK_FRIDAY_DISCOUNT, blackFridayOn, salePrice } from "@/lib/blackFrid
 import HalloweenBand from "@/components/HalloweenBand";
 import ChristmasGame from "@/components/ChristmasGame";
 import { christmasOn } from "@/lib/christmas";
+import { MAIN_ADDRESS } from "@/lib/addons";
+import { launchPhase } from "@/lib/ownServer";
 import { HuntPumpkin } from "@/components/Halloween";
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
@@ -86,63 +89,67 @@ export default async function Home() {
     <main className="home">
       <PauseOffscreen />
       <StickyCta href={start} label={h.cta} />
-      <section className={christmas ? "hero winter-hero" : "hero"}>
-        <Clouds />
-        {christmas && <div className="winter-snow" aria-hidden />}
-        <div className="container hero-grid">
-          <div className="hero-copy">
-            {invited && (
-              <p className="notice success invite-banner">
-                <Gift size={18} aria-hidden />
-                <span>{format(t.referrals.homeBanner, { days: REFERRAL_DAYS, min: REFERRAL_MIN_DAYS })}</span>
-                <Link className="button small" href="/signup">{t.referrals.homeBannerButton}</Link>
-              </p>
-            )}
-            <p className="eyebrow rise">{h.eyebrow}</p>
-            <h1 className="display rise">{titleHead}{titleTail && <>, <span className="title-tail">{titleTail}</span></>}</h1>
-            <p className="lead rise">{h.subtitle}</p>
-            <div className="hero-actions rise">
-              <Link className="button large" href={start}>{h.cta}</Link>
-              {aiEnabled() ? (
-                <AiHeroDialog
-                  t={t.ai}
-                  action={session?.user ? "/dashboard/new" : "/signup"}
-                  price={formatPrice(ASSISTANT_LEVELS[0].price[currency], currency, locale)}
-                  days={ASSISTANT_DAYS}
-                  maxLength={DESCRIPTION_MAX}
-                />
-              ) : (
-                <Link className="button large secondary" href="#cennik">{h.ctaSecondary}</Link>
+      {/* Łowcy, our own server, peeks out from behind a slanted cut in the hero. */}
+      <div className="hero-world">
+        <section className={christmas ? "hero winter-hero" : "hero"}>
+          <Clouds />
+          {christmas && <div className="winter-snow" aria-hidden />}
+          <div className="container hero-grid">
+            <div className="hero-copy">
+              {invited && (
+                <p className="notice success invite-banner">
+                  <Gift size={18} aria-hidden />
+                  <span>{format(t.referrals.homeBanner, { days: REFERRAL_DAYS, min: REFERRAL_MIN_DAYS })}</span>
+                  <Link className="button small" href="/signup">{t.referrals.homeBannerButton}</Link>
+                </p>
               )}
+              <p className="eyebrow rise">{h.eyebrow}</p>
+              <h1 className="display rise">{titleHead}{titleTail && <>, <span className="title-tail">{titleTail}</span></>}</h1>
+              <p className="lead rise">{h.subtitle}</p>
+              <div className="hero-actions rise">
+                <Link className="button large" href={start}>{h.cta}</Link>
+                {aiEnabled() ? (
+                  <AiHeroDialog
+                    t={t.ai}
+                    action={session?.user ? "/dashboard/new" : "/signup"}
+                    price={formatPrice(ASSISTANT_LEVELS[0].price[currency], currency, locale)}
+                    days={ASSISTANT_DAYS}
+                    maxLength={DESCRIPTION_MAX}
+                  />
+                ) : (
+                  <Link className="button large secondary" href="#cennik">{h.ctaSecondary}</Link>
+                )}
+              </div>
+              <ul className="perks rise">
+                {[h.perkNoCard, h.perkBlik, h.perkAddress].map((perk) => (
+                  <li key={perk}><Check size={16} aria-hidden /> {perk}</li>
+                ))}
+              </ul>
+              {christmas && <ChristmasGame t={t.christmas} signedIn={!!session?.user} />}
             </div>
-            <ul className="perks rise">
-              {[h.perkNoCard, h.perkBlik, h.perkAddress].map((perk) => (
-                <li key={perk}><Check size={16} aria-hidden /> {perk}</li>
-              ))}
-            </ul>
-            {christmas && <ChristmasGame t={t.christmas} signedIn={!!session?.user} />}
+            <HeroStage>
+              {/* A small diorama: the island behind and the
+                  real flow (pick a game, it installs, the address is online) in front. */}
+              <div className="hero-island depth" style={depth(-14, -5)} aria-hidden>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/art/island.svg" alt="" width={560} height={520} />
+              </div>
+              {pumpkin("hero")}
+              <div className="hero-panel depth" style={depth(6, 3)}>
+                <PanelDemo
+                  demo={h.demo}
+                  games={[t.server.games.survival, t.server.games.lifesteal, t.server.games.mods]}
+                  freePlan={t.plans.FREE}
+                  online={t.server.live.online}
+                  domain={domain}
+                />
+              </div>
+            </HeroStage>
           </div>
-          <HeroStage>
-            {/* A small diorama: the island behind and the
-                real flow (pick a game, it installs, the address is online) in front. */}
-            <div className="hero-island depth" style={depth(-14, -5)} aria-hidden>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/art/island.svg" alt="" width={560} height={520} />
-            </div>
-            {pumpkin("hero")}
-            <div className="hero-panel depth" style={depth(6, 3)}>
-              <PanelDemo
-                demo={h.demo}
-                games={[t.server.games.survival, t.server.games.lifesteal, t.server.games.mods]}
-                freePlan={t.plans.FREE}
-                online={t.server.live.online}
-                domain={domain}
-              />
-            </div>
-          </HeroStage>
-        </div>
-        <HeroGround />
-      </section>
+          <HeroGround />
+        </section>
+        <ServerSlice t={h.ownServer} phase={launchPhase()} address={MAIN_ADDRESS} copy={t.server.copy} copied={t.server.copied} />
+      </div>
 
       {halloween && (
         <HalloweenBand t={t.halloween} signedIn={!!session?.user}>

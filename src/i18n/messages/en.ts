@@ -30,6 +30,27 @@ const en: Messages = {
     perkNoCard: "No card needed",
     perkBlik: "Pay with BLIK",
     perkAddress: "Short server address",
+    ownServer: {
+      label: "Our Minecraft server",
+      open: "Psst! See our Minecraft server",
+      close: "Close",
+      psst: "Psst!",
+      phases: {
+        soon: { tag: "Opens January 2", status: "Coming soon: January 2" },
+        today: { tag: "Opens today", status: "Opens today" },
+        open: { tag: "Come and play", status: "Now open" },
+      },
+      title: "Our server",
+      text: "One address, several games. Bring your friends.",
+      games: {
+        lowcy: { name: "Łowcy Okazów", text: "Catch animals in the tunnel and grow your pen." },
+        legendy: { name: "Legendy", text: "Summon heroes and beat the bosses." },
+        smecz: { name: "Smecz!", text: "Volleyball from 1v1 to 3v3." },
+        lewiatan: { name: "Jak złowić Lewiatana", text: "Sail between islands and catch the monster." },
+      },
+      more: "Plus Spleef, TNT Run, Parkour and Duels.",
+      address: "Address in Minecraft",
+    },
     featuresTitle: "Everything you need to play with friends",
     featuresSubtitle: "A simple panel that handles the boring parts for you.",
     features: {
