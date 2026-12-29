@@ -1,19 +1,22 @@
 import "server-only";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { after } from "next/server";
 import { db } from "./db";
 import { BRAND_NAME } from "./brand";
 import { chatContextText } from "./claudeContext";
 import { SUPPORT_KNOWLEDGE } from "./supportKnowledge";
 import { screenPicture, SUPPORT_SCREENS, takeScreenMarker } from "./supportScreens";
-import { IMAGE_MAX_BYTES, imageType, MAX_LENGTH, notify } from "./support";
-import { botActive, builtinBot, openBotConfigured, BOT_PAUSE_MS } from "./supportBotState";
+import { onlyThanks } from "./onlyThanks";
+import { IMAGE_MAX_BYTES, imageType, MAX_LENGTH } from "./support";
+import { tellPending, tellSoon, tellUnseen, type HandoverReason } from "./supportTell";
+import { builtinBot, openBotConfigured, BOT_PAUSE_MS } from "./supportBotState";
 import { askBuiltinBot, type BotQuestion } from "./supportBotBuiltin";
 
 // The support bot (Fiq asked 2026-11-17): OpenBot answers simple questions in the
 // Help chat and hands the rest to the admins.
 //
-// 1. A user writes; postMessage (support.ts) skips the admins' email and calls askBot.
+// 1. A user writes; postMessage (support.ts) marks the chat as waiting for the bot
+//    (botWaitingSince) and calls askBot. The admins aren't told, unless the user is
+//    already waiting for one of them.
 // 2. askBot POSTs the question, the user's servers and the chat to OpenBot's webhook
 //    (OPENBOT_WEBHOOK_URL), signed the way OpenBot checks it: HMAC-SHA256 with
 //    OPENBOT_WEBHOOK_SECRET over "<unix seconds>.<delivery id>.<body>", sent as
@@ -22,8 +25,10 @@ import { askBuiltinBot, type BotQuestion } from "./supportBotBuiltin";
 //    /api/support/bot (handleBotReply). The token comes with the question, so no
 //    other key is needed. The answer shows in the chat as the bot's message.
 // 4. If the bot hands over (escalate), the webhook fails, or no answer comes within
-//    ANSWER_WAIT_MS, the admins get the usual email and the bot stays quiet in that
-//    chat for a day. An admin's own answer quiets it for a day too.
+//    ANSWER_WAIT_MS, the chat waits for the admins (waitingSince), they get the usual
+//    email and the bot stays quiet in that chat for a day. An admin's own answer quiets
+//    it for a day too. The bot's messages don't end a wait for a person, unless it was
+//    only late and answers what they wait for after all.
 
 /** How long the user waits for the bot before the question goes to the admins. */
 export const ANSWER_WAIT_MS = 2 * 60_000;
@@ -86,16 +91,15 @@ function lastBytes(text: string, max: number) {
 
 /** Sends the user's newest message to OpenBot. Called after the message was saved. */
 export async function askBot(userId: string, messageId: string) {
-  if (!(await botActive())) return;
   const message = await db.supportMessage.findUnique({
     where: { id: messageId },
-    select: { body: true, log: true, image: { select: { id: true } }, file: { select: { name: true } }, chat: { select: { user: { select: { locale: true, email: true } } } } },
+    select: { body: true, createdAt: true, log: true, image: { select: { id: true } }, file: { select: { name: true } }, chat: { select: { botWaitingSince: true, user: { select: { locale: true, email: true } } } } },
   });
-  if (!message) return;
-  const now = Date.now();
-  await db.supportChat.update({ where: { userId }, data: { botWaitingSince: new Date(now) } });
+  // An admin answered in the meantime.
+  if (!message?.chat.botWaitingSince) return;
+  const askedAt = message.createdAt;
   const question = message.body || (message.image ? "[zdjęcie]" : message.file ? `[plik: ${message.file.name}]` : message.log ? "[konsola serwera]" : "");
-  await db.supportBotCase.create({ data: { userId, question, askedAt: new Date(now) } }).catch(() => {});
+  await db.supportBotCase.create({ data: { userId, question, askedAt } }).catch(() => {});
   // The bot doesn't need the customer's email address, so it doesn't get it.
   // Reading live server state can be slow on a busy machine; the bot gets what's there after CONTEXT_WAIT_MS.
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CONTEXT_WAIT_MS));
@@ -103,10 +107,10 @@ export async function askBot(userId: string, messageId: string) {
   const context = lastBytes(full, CONTEXT_MAX_BYTES);
   const q: BotQuestion = { language: message.chat.user.locale, customerMessage: message.body || "", sentPicture: !!message.image, sentFile: message.file?.name, sentConsole: !!message.log, context };
   // Only the bot built into the site: it answers right away.
-  if (!openBotConfigured()) return answerBuiltin(userId, new Date(now), q, "failed");
+  if (!openBotConfigured()) return answerBuiltin(userId, askedAt, q, "failed");
   const body = JSON.stringify({
     type: "support.message",
-    occurredAt: new Date(now).toISOString(),
+    occurredAt: askedAt.toISOString(),
     data: {
       site: BRAND_NAME,
       style: STYLE,
@@ -122,7 +126,7 @@ export async function askBot(userId: string, messageId: string) {
       reply: {
         url: `${appUrl()}/api/support/bot`,
         method: "POST",
-        token: replyToken(userId, now + TOKEN_MS),
+        token: replyToken(userId, askedAt.getTime() + TOKEN_MS),
         body: '{"token": "<token>", "text": "<answer for the customer>", "escalate": false, "screenshot": "<optional key from screenshots>"}',
         maxLength: MAX_LENGTH,
         imageMaxBytes: IMAGE_MAX_BYTES,
@@ -132,25 +136,25 @@ export async function askBot(userId: string, messageId: string) {
   try {
     const res = await fetch(process.env.OPENBOT_WEBHOOK_URL!, {
       method: "POST",
-      headers: signWebhook(body, `mch-${messageId}-${randomUUID().slice(0, 8)}`, now),
+      headers: signWebhook(body, `mch-${messageId}-${randomUUID().slice(0, 8)}`),
       body,
       redirect: "manual",
       signal: AbortSignal.timeout(BOT_TIMEOUT_MS),
     });
     await res.body?.cancel();
     if (res.status < 200 || res.status >= 300) throw new Error(`OpenBot webhook answered ${res.status}`);
-    console.log(`[support-bot] chat ${userId}: question sent to OpenBot in ${((Date.now() - now) / 1000).toFixed(1)} s`);
+    console.log(`[support-bot] chat ${userId}: question sent to OpenBot in ${((Date.now() - askedAt.getTime()) / 1000).toFixed(1)} s`);
   } catch (err) {
     console.error(`[support-bot] chat ${userId}: sending to OpenBot failed:`, err);
     // OpenBot's computer is off or its relay fails (503): the built-in bot answers if set up.
-    await answerBuiltin(userId, new Date(now), q, "failed");
+    await answerBuiltin(userId, askedAt, q, "failed");
     return;
   }
   // The site runs as one long-lived process, so a timer is enough; the billing job
   // catches chats a restart left waiting (handOverLate).
   // OpenBot gets a minute alone when the built-in bot can step in, else the whole wait.
   const wait = builtinBot() ? BUILTIN_AFTER_MS : ANSWER_WAIT_MS + 1000;
-  setTimeout(() => void handOverIfStillWaiting(userId, new Date(now), q), wait).unref?.();
+  setTimeout(() => void handOverIfStillWaiting(userId, askedAt, q), wait).unref?.();
 }
 
 /** OpenBot hadn't answered after a minute: the built-in bot answers, if there is one. */
@@ -178,24 +182,37 @@ async function answerBuiltin(userId: string, askedAt: Date, q: BotQuestion, why:
   }
 }
 
-/** For the billing job: chats whose bot answer is overdue go to the admins. */
-export async function handOverLate(now = new Date()) {
+/**
+ * For the billing job, every few minutes: questions the bot never answered go to the admins,
+ * and messages someone still hasn't seen and is due an email about get it (supportTell.ts).
+ * A restart may have lost the timers for both.
+ */
+export async function catchUpChats(now = new Date()) {
+  const handedOver = await handOverLate(now);
+  return { handedOver, told: await tellPending() };
+}
+
+/** Chats whose bot answer is overdue go to the admins. */
+async function handOverLate(now: Date) {
   const late = await db.supportChat.findMany({
     where: { botWaitingSince: { lt: new Date(now.getTime() - ANSWER_WAIT_MS - 30_000) } },
     select: { userId: true },
   });
-  for (const { userId } of late) await handOver(userId, null, "timeout");
+  for (const { userId } of late) {
+    await handOver(userId, null, "timeout").catch((err) => console.error(`[support-bot] handing over chat ${userId} failed:`, err));
+  }
   return late.length;
 }
 
-/** Adds the bot's message to the chat, which the user sees like an admin's (marked as the bot), with an optional picture. */
-async function postBotMessage(userId: string, text: string, picture?: { data: Uint8Array; type: string }) {
+/**
+ * Adds the bot's message to the chat, which the user sees like an admin's (marked as the
+ * bot), with an optional picture. The user hears about an `answer` by email if they don't
+ * see it; about the hand-over note they don't, since the admin's answer is still to come.
+ */
+async function postBotMessage(userId: string, text: string, answer: boolean, picture?: { data: Uint8Array; type: string }) {
   const now = new Date();
   await db.$transaction([
-    db.supportChat.update({
-      where: { userId },
-      data: { lastMessageAt: now, lastFromStaff: true, staffUnread: 0, userUnread: { increment: 1 } },
-    }),
+    db.supportChat.update({ where: { userId }, data: { lastMessageAt: now, lastFromStaff: true, userUnread: { increment: 1 } } }),
     db.supportMessage.create({
       data: {
         chatId: userId,
@@ -206,7 +223,36 @@ async function postBotMessage(userId: string, text: string, picture?: { data: Ui
         ...(picture ? { image: { create: { type: picture.type, size: picture.data.byteLength, data: picture.data } } } : {}),
       },
     }),
+    ...(answer
+      ? [
+          db.supportChat.updateMany({ where: { userId, userTellFrom: null }, data: { userTellFrom: now } }),
+          // What the bot answered isn't new to the admins, unless the user waits for one of them.
+          db.supportChat.updateMany({ where: { userId, waitingSince: null }, data: { staffUnread: 0 } }),
+        ]
+      : []),
   ]);
+  if (answer) tellSoon(userId, "user");
+  return now;
+}
+
+/**
+ * When the user asked what they now need a person for: the first question the bot still
+ * had, or their latest message when the bot has answered them all.
+ */
+async function questionTime(userId: string, botWaitingSince: Date) {
+  const open = await db.supportBotCase.findFirst({
+    // An older one without a result was lost, and later questions got their answers.
+    where: { userId, result: null, askedAt: { gte: new Date(botWaitingSince.getTime() - TOKEN_MS) } },
+    orderBy: { askedAt: "asc" },
+    select: { askedAt: true },
+  });
+  if (open) return open.askedAt;
+  const latest = await db.supportMessage.findFirst({
+    where: { chatId: userId, fromStaff: false, deletedAt: null },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  return latest?.createdAt;
 }
 
 const HANDOVER_TEXT: Record<string, Record<"failed" | "timeout" | "asked", string>> = {
@@ -227,18 +273,28 @@ const HANDOVER_TEXT: Record<string, Record<"failed" | "timeout" | "asked", strin
  * words), the chat waits for an admin, they get the usual email, and the bot
  * stays quiet in it for a day.
  */
-async function handOver(userId: string, text: string | null, why: "failed" | "timeout" | "asked" | "bot") {
+async function handOver(userId: string, text: string | null, why: HandoverReason) {
   const chat = await db.supportChat.findUnique({ where: { userId }, include: { user: { select: { locale: true } } } });
   if (!chat) return;
   const now = new Date();
-  // Someone else already handed over or answered.
-  if (why !== "asked" && !chat.botWaitingSince) return;
-  const note = text ?? HANDOVER_TEXT[chat.user.locale === "en" ? "en" : "pl"][why === "bot" ? "timeout" : why];
-  await postBotMessage(userId, note);
-  await db.supportChat.update({
-    where: { userId },
-    data: { botWaitingSince: null, botPausedUntil: new Date(now.getTime() + BOT_PAUSE_MS), lastFromStaff: false, staffUnread: { increment: 1 } },
+  const askedAt = (await questionTime(userId, chat.botWaitingSince ?? now)) ?? now;
+  // One who was waiting for a person already keeps their time, and the admins hear
+  // about this message anyway (postMessage).
+  const tell = why === "asked" || !chat.waitingSince;
+  const taken = await db.supportChat.updateMany({
+    // Unless someone else already handed over or answered.
+    where: { userId, ...(why === "asked" ? {} : { botWaitingSince: { not: null } }) },
+    data: {
+      botWaitingSince: null,
+      botPausedUntil: new Date(now.getTime() + BOT_PAUSE_MS),
+      waitingSince: chat.waitingSince && chat.waitingSince < askedAt ? chat.waitingSince : askedAt,
+      staffUnread: Math.max(1, chat.staffUnread),
+      ...(tell ? { staffTellFrom: chat.staffTellFrom ?? askedAt } : {}),
+    },
   });
+  if (taken.count === 0) return;
+  const note = text ?? HANDOVER_TEXT[chat.user.locale === "en" ? "en" : "pl"][why === "bot" ? "timeout" : why];
+  await postBotMessage(userId, note, false);
   // The report: questions still open end this way, and an answer the user didn't want counts as half solved.
   const result = { failed: "failed", timeout: "timeout", asked: "person", bot: "handedOver" }[why];
   await db.supportBotCase.updateMany({ where: { userId, result: null }, data: { result, ...(why === "bot" && text ? { answer: text, answeredAt: now } : {}) } });
@@ -251,12 +307,7 @@ async function handOver(userId: string, text: string | null, why: "failed" | "ti
     });
     if (last) await db.supportBotCase.update({ where: { id: last.id }, data: { personAfter: true } });
   }
-  const question = await db.supportMessage.findFirst({
-    where: { chatId: userId, fromStaff: false, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: { body: true, image: { select: { id: true } }, file: { select: { name: true } } },
-  });
-  await notify(userId, "user", question?.body ?? "", { picture: !!question?.image, file: question?.file?.name }, why);
+  if (tell) await tellUnseen(userId, "staff", why);
 }
 
 /** The user asked for a person instead of the bot. */
@@ -309,13 +360,19 @@ export async function applyBotReply(
   const body = marked.text;
   const screenKey = screenshot || marked.key;
   if (body.length > MAX_LENGTH) return { ok: false, error: "tooLong", status: 400 };
-  const chat = await db.supportChat.findUnique({ where: { userId }, select: { botWaitingSince: true } });
+  const chat = await db.supportChat.findUnique({ where: { userId }, select: { botWaitingSince: true, waitingSince: true } });
   // Over ANSWER_WAIT_MS the question went to the admins, but an answer that comes
-  // while the token is valid and no admin has answered still helps (Fiq 2026-11-25:
-  // OpenBot knew the answer and got 409).
-  const late = !chat?.botWaitingSince && (await lateAnswerWelcome(userId, askedAt));
-  // Answered already, an admin answered first, or the user asked for a person.
-  if (!chat?.botWaitingSince && !late) return { ok: false, error: "notWaiting", status: 409 };
+  // while the token is valid and the user still waits for an admin helps (Fiq
+  // 2026-11-25: OpenBot knew the answer and got 409).
+  let late = false;
+  if (!chat?.botWaitingSince) {
+    const asked = await db.supportBotCase.findFirst({ where: { userId, askedAt }, select: { result: true } });
+    late = asked?.result === "timeout" && !!chat?.waitingSince && chat.waitingSince <= askedAt;
+    // Without a result: the bot has answered a newer question first, and this one is still open.
+    // Otherwise it's answered already, an admin answered first, or the user asked for a person.
+    if (!late && (!asked || asked.result !== null)) return { ok: false, error: "notWaiting", status: 409 };
+    if (!late) await db.supportChat.updateMany({ where: { userId, botWaitingSince: null }, data: { botWaitingSince: askedAt } });
+  }
   // Already with the admins: a late hand-over changes nothing.
   if (late && escalate) return { ok: true };
   if (escalate) {
@@ -329,38 +386,33 @@ export async function applyBotReply(
     if (!picture) console.log(`[support-bot] unknown screenshot "${screenKey}", sent without it`);
   }
   if (!body && !picture) return { ok: false, error: "empty", status: 400 };
-  await postBotMessage(userId, body, picture);
+  const answeredAt = await postBotMessage(userId, body, true, picture);
+  await db.supportBotCase
+    .updateMany({ where: { userId, askedAt, result: late ? "timeout" : null }, data: { result: "answered", answer: body || "[zdjęcie]", answeredAt } })
+    .catch(() => {});
   if (late) {
+    console.log(`[support-bot] chat ${userId}: late answer accepted`);
     // The bot works after all: it isn't quiet for the day the timeout set.
     await db.supportChat.update({ where: { userId }, data: { botPausedUntil: null } });
-    console.log(`[support-bot] chat ${userId}: late answer accepted`);
+    if (await botAnsweredAll(userId, chat!.waitingSince!)) {
+      await db.supportChat.updateMany({
+        // Unless the user has just written more.
+        where: { userId, waitingSince: chat!.waitingSince, lastMessageAt: answeredAt },
+        data: { waitingSince: null, staffUnread: 0, staffTellFrom: null },
+      });
+    }
   }
-  await db.supportBotCase
-    .updateMany({ where: { userId, askedAt, result: late ? "timeout" : null }, data: { result: "answered", answer: body || "[zdjęcie]", answeredAt: new Date() } })
-    .catch(() => {});
   // A question the user sent after this one still waits for its own answer.
   await db.supportChat.updateMany({ where: { userId, botWaitingSince: { lte: askedAt } }, data: { botWaitingSince: null } });
-  after(() => notifyUserIfAway(userId, body));
   return { ok: true };
 }
 
-/**
- * Whether a bot answer that came after the wait may still go to the chat: the
- * question timed out (not handed over by the bot or at the user's wish) and no
- * admin has written since it was asked.
- */
-async function lateAnswerWelcome(userId: string, askedAt: Date) {
-  const [timedOut, admin] = await Promise.all([
-    db.supportBotCase.findFirst({ where: { userId, askedAt, result: "timeout" }, select: { id: true } }),
-    db.supportMessage.findFirst({ where: { chatId: userId, fromStaff: true, bot: false, deletedAt: null, createdAt: { gt: askedAt } }, select: { id: true } }),
+/** Whether the bot has answered everything the user asked from `since` on, and they didn't want a person anyway. */
+async function botAnsweredAll(userId: string, since: Date) {
+  const [asked, answered] = await Promise.all([
+    db.supportMessage.findMany({ where: { chatId: userId, fromStaff: false, deletedAt: null, createdAt: { gte: since } }, select: { createdAt: true, body: true } }),
+    db.supportBotCase.findMany({ where: { userId, result: "answered", personAfter: false, askedAt: { gte: since } }, select: { askedAt: true } }),
   ]);
-  return !!timedOut && !admin;
-}
-
-/** Like an admin's answer: the user gets an email if they aren't looking at the chat. */
-async function notifyUserIfAway(userId: string, body: string) {
-  const chat = await db.supportChat.findUnique({ where: { userId }, select: { userReadAt: true, userUnread: true } });
-  if (!chat || chat.userUnread !== 1) return;
-  if (chat.userReadAt && Date.now() - chat.userReadAt.getTime() < 60_000) return;
-  await notify(userId, "staff", body, {});
+  const times = new Set(answered.map((c) => c.askedAt.getTime()));
+  return asked.every((m) => times.has(m.createdAt.getTime()) || onlyThanks(m.body));
 }

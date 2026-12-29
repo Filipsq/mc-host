@@ -1,7 +1,7 @@
 import { cleanPromoFiles } from "@/lib/promoFiles";
 import "server-only";
 import { logServerEvent } from "./serverEvents";
-import { handOverLate } from "./supportBot";
+import { catchUpChats } from "./supportBot";
 import type { AiLevel, Payment, Plan, Prisma, Server, ServerStatus, User } from "@prisma/client";
 import { db } from "./db";
 import { stripe, stripeTestMode } from "./stripe";
@@ -799,8 +799,17 @@ export async function removeLeftoverContainers(now = new Date()) {
 }
 
 export async function runBillingJob(now = new Date()) {
-  const result = { renewed: 0, xboxStopped: 0, adBoostsEnded: 0, domainsStopped: 0, suspended: 0, reminded: 0, warned: 0, deleted: 0, idleWarned: 0, idleDeleted: 0, comeback: 0, startOffers: 0, abandoned: 0, provisioned: 0, leftovers: 0, queueStarted: 0, botHandedOver: 0, paymentHelp: 0 };
+  const result = { renewed: 0, xboxStopped: 0, adBoostsEnded: 0, domainsStopped: 0, suspended: 0, reminded: 0, warned: 0, deleted: 0, idleWarned: 0, idleDeleted: 0, comeback: 0, startOffers: 0, abandoned: 0, provisioned: 0, leftovers: 0, queueStarted: 0, botHandedOver: 0, chatTold: 0, paymentHelp: 0 };
   const onHost: ServerStatus[] = ["RUNNING", "STOPPED", "PROVISIONING"];
+
+  // The help chat first: people wait there, and machines that don't answer can hold up the rest.
+  try {
+    const chats = await catchUpChats(now);
+    result.botHandedOver = chats.handedOver;
+    result.chatTold = chats.told;
+  } catch (err) {
+    console.error("help chat not caught up", err);
+  }
 
   // A machine that stopped answering or runs out of disk: the admins get a notification.
   await checkMachines(now).catch((err) => console.error("machines not checked", err));
@@ -808,12 +817,6 @@ export async function runBillingJob(now = new Date()) {
   // Free servers waiting for room: start those that fit now.
   result.queueStarted = await startQueued(now).catch((err) => {
     console.error("queued starts failed", err);
-    return 0;
-  });
-
-  // Help chat questions the support bot never answered (a restart lost its timer) go to the admins.
-  result.botHandedOver = await handOverLate(now).catch((err) => {
-    console.error("support bot hand-over failed", err);
     return 0;
   });
 

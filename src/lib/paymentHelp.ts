@@ -34,7 +34,8 @@ const AUTO_USER_GAP_MS = 7 * 24 * 60 * 60_000;
  * Asks, without an admin, the buyers whose checkout has been waiting at least
  * AUTO_AFTER_MINUTES: the same message as the admin's button. Skipped when the
  * customer has since paid, is still trying (a newer checkout), was asked in the
- * last week, is an admin, or the payment is a card renewal or mcoins.
+ * last week, has written in the chat themselves since or is waiting for an answer
+ * there since the last day, is an admin, or the payment is a card renewal or mcoins.
  */
 export async function autoPaymentHelp(now = new Date()): Promise<number> {
   const waiting = await db.payment.findMany({
@@ -58,12 +59,19 @@ export async function autoPaymentHelp(now = new Date()): Promise<number> {
   for (const p of waiting) {
     if (seen.has(p.userId)) continue;
     seen.add(p.userId);
-    const [later, asked] = await Promise.all([
+    const [later, asked, chat] = await Promise.all([
       // Paid since, or started another checkout: no question about this one.
       db.payment.count({ where: { userId: p.userId, id: { not: p.id }, createdAt: { gt: p.createdAt } } }),
       db.payment.count({ where: { userId: p.userId, helpSentAt: { gt: new Date(now.getTime() - AUTO_USER_GAP_MS) } } }),
+      db.supportChat.findUnique({
+        where: { userId: p.userId },
+        select: { waitingSince: true, messages: { where: { fromStaff: false, createdAt: { gt: p.createdAt } }, take: 1, select: { id: true } } },
+      }),
     ]);
     if (later > 0 || asked > 0) continue;
+    // They're talking to us already: their question gets its answer, not this one on top.
+    const waits = !!chat?.waitingSince && now.getTime() - chat.waitingSince.getTime() < 24 * 60 * 60_000;
+    if (waits || (chat && chat.messages.length > 0)) continue;
     if ((await sendPaymentHelp(p.id, admin?.id ?? null, now)) === "sent") sent++;
   }
   return sent;
@@ -111,7 +119,7 @@ export async function sendPaymentHelp(paymentId: string, adminId: string | null,
   const free = payment.server?.plan === "FREE";
   const paragraphs = (free ? [t.paragraphs[0], t.freeServer, ...t.paragraphs.slice(1)] : t.paragraphs).map((p) => format(p, vars));
 
-  const chat = await postMessage(user.id, "staff", adminId, paragraphs.join("\n\n"), locale, undefined, undefined, true);
+  const chat = await postMessage(user.id, "staff", adminId, paragraphs.join("\n\n"), locale, { quiet: true });
   if (!chat.ok) console.error(`[payment help] chat message for user ${user.id} failed:`, chat.error);
 
   const app = process.env.APP_URL ?? "http://localhost:3000";

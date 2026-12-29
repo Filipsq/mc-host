@@ -200,19 +200,32 @@ model AiUsage {
 }
 
 // A user's conversation with the admins (the "Help" chat). One per user,
-// created by its first message. The unread counters drive the badges and
-// decide when to email: only the first unread message of a run sends one.
+// created by its first message. The unread counters mark chats as unread; who gets
+// an email or a notification is up to the TellFrom and ToldAt times.
 model SupportChat {
   userId          String           @id
   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   lastMessageAt   DateTime         @default(now())
+  // Whether the last message is from an admin, the bot or the site. Nothing reads it since
+  // waitingSince (2026-12-29); it's kept so the version before that can still run.
   lastFromStaff   Boolean          @default(false)
+  // Since when the user has been waiting for a person's answer: the time of their first
+  // question no person has answered. Null when nobody is waiting. Only an admin's answer
+  // or their "Załatwione" button ends it (or the bot's late answer to those very questions).
+  waitingSince    DateTime?
   // Messages the user hasn't seen yet, and when they last had the chat open.
   userUnread      Int              @default(0)
   userReadAt      DateTime?
+  // The first answer the user has neither seen nor been told about by email and
+  // notification, and when they were last told of one (src/lib/supportTell.ts).
+  userTellFrom    DateTime?
+  userToldAt      DateTime?
   // Messages no admin has seen yet, and when an admin last had the chat open.
   staffUnread     Int              @default(0)
   staffReadAt     DateTime?
+  // The same for the admins and the user's messages.
+  staffTellFrom   DateTime?
+  staffToldAt     DateTime?
   // The support bot (OpenBot, src/lib/supportBot.ts): when the user's latest
   // question went to the bot and no answer came yet, and until when the bot
   // stays quiet in this chat (an admin answered, it handed over, or the user
@@ -222,6 +235,7 @@ model SupportChat {
   messages        SupportMessage[]
 
   @@index([lastMessageAt])
+  @@index([waitingSince])
 }
 
 model SupportMessage {

@@ -6,3 +6,4 @@ deploy
 *.md
 android
 .github
+tests

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getApiSession } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { getPreferences } from "@/i18n/server";
-import { FILE_MAX_BYTES, fileLimit, postMessage, type SendError } from "@/lib/support";
+import { FILE_MAX_BYTES, fileLimit, postMessage, seenTime, type SendError } from "@/lib/support";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +19,8 @@ const refuse = (error: SendError | "signedOut", status: number) => NextResponse.
 
 /**
  * Sends a chat message with a file of any type, as multipart form data:
- * `file`, an optional `text`, and `chat` (a user's id) when an admin answers
- * that user. Pictures to show in the chat go to ../image.
+ * `file`, an optional `text`, `seen` (the newest message the open chat had), and
+ * `chat` (a user's id) when an admin answers that user. Pictures to show in the chat go to ../image.
  */
 export async function POST(req: NextRequest) {
   // Only the site's own pages may post here.
@@ -48,12 +48,13 @@ export async function POST(req: NextRequest) {
     const sent = { name: file.name, data: new Uint8Array(await file.arrayBuffer()) };
     const text = String(form.get("text") ?? "");
     const chat = form.get("chat");
+    const seen = seenTime(form.get("seen"));
     const { locale } = await getPreferences();
     if (typeof chat === "string" && chat) {
       if (!admin) return refuse("signedOut", 403);
-      return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, undefined, undefined, false, sent));
+      return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, { file: sent, seen }));
     }
-    return NextResponse.json(await postMessage(userId, "user", userId, text, locale, undefined, undefined, false, sent));
+    return NextResponse.json(await postMessage(userId, "user", userId, text, locale, { file: sent, seen }));
   } finally {
     sending.delete(userId);
   }

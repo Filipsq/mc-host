@@ -2,13 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getApiSession } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { getPreferences } from "@/i18n/server";
-import { IMAGE_MAX_BYTES, postMessage } from "@/lib/support";
+import { IMAGE_MAX_BYTES, postMessage, seenTime } from "@/lib/support";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Sends a chat message with a picture, as multipart form data: `image`, an
- * optional `text`, and `chat` (a user's id) when an admin answers that user.
+ * optional `text`, `seen` (the newest message the open chat had), and `chat`
+ * (a user's id) when an admin answers that user.
  * Text-only messages go through the sendSupportMessage server action.
  */
 export async function POST(req: NextRequest) {
@@ -34,12 +35,13 @@ export async function POST(req: NextRequest) {
   const picture = new Uint8Array(await file.arrayBuffer());
   const text = String(form.get("text") ?? "");
   const chat = form.get("chat");
+  const seen = seenTime(form.get("seen"));
   const { locale } = await getPreferences();
 
   const userId = session.user.id;
   if (typeof chat === "string" && chat) {
     if (!(await isAdmin(userId))) return NextResponse.json({ ok: false, error: "signedOut" }, { status: 403 });
-    return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, picture));
+    return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, { picture, seen }));
   }
-  return NextResponse.json(await postMessage(userId, "user", userId, text, locale, picture));
+  return NextResponse.json(await postMessage(userId, "user", userId, text, locale, { picture, seen }));
 }
