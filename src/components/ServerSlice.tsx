@@ -175,7 +175,6 @@ export default function ServerSlice({ t, phase, address, copy, copied }: {
                     </li>
                   ))}
                 </ul>
-                <p className="slice-extra">{t.more}</p>
                 <div className="slice-address">
                   <span className="slice-address-label">{t.address}</span>
                   <span className="slice-address-row">

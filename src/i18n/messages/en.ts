@@ -48,7 +48,6 @@ const en: Messages = {
         smecz: { name: "Smecz!", text: "Volleyball from 1v1 to 3v3." },
         lewiatan: { name: "Jak złowić Lewiatana", text: "Sail between islands and catch the monster." },
       },
-      more: "Plus Spleef, TNT Run, Parkour and Duels.",
       address: "Address in Minecraft",
     },
     featuresTitle: "Everything you need to play with friends",

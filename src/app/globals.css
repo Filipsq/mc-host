@@ -339,7 +339,6 @@ button.slice-game[aria-current], button.slice-game[aria-current]:hover:not(:disa
 .slice-game[aria-current]::before { opacity: 1; box-shadow: 0 0 12px var(--c); }
 .slice-game strong { font-family: var(--font-display); font-weight: 400; font-size: 1.55rem; line-height: 1; color: color-mix(in srgb, var(--c) 75%, white); }
 .slice-game span { font-size: 0.95rem; line-height: 1.35; }
-.slice-extra { font-size: 0.95rem; color: #cfc5e3; }
 .slice-address { display: flex; flex-direction: column; gap: 6px; }
 .slice-address-label { font-weight: 600; font-size: 0.92rem; }
 .slice-address-row {

@@ -47,7 +47,6 @@ const pl = {
         smecz: { name: "Smecz!", text: "Siatkówka od 1 na 1 do 3 na 3." },
         lewiatan: { name: "Jak złowić Lewiatana", text: "Pływaj między wyspami i złów potwora." },
       },
-      more: "Do tego Spleef, TNT Run, Parkour i Duels.",
       address: "Adres w Minecrafcie",
     },
     featuresTitle: "Wszystko, czego potrzebujesz do gry ze znajomymi",
