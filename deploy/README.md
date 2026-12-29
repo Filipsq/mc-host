@@ -283,7 +283,10 @@ Java router stay on the main one, which reaches it through an encrypted WireGuar
 1. Buy a VPS with Ubuntu 24.04 and note its IP, user (`root` at Hetzner, `ubuntu` at OVH) and password.
 2. On the main machine: `cd ~/mc-host && git pull && cd deploy && ./add-node.sh n2 root@<its IP>`
    It asks for the new machine's password, sets everything up there and adds it to the site.
-3. In your DNS, add an A record `n2` pointing at the new machine's IP.
+3. In your DNS, add an A record `n2` pointing at the new machine's IP. `add-node.sh` and
+   `update-nodes.sh` say `WRONG DNS` when a machine's record leads elsewhere: Bedrock, voice chat and
+   web maps on that machine don't work until it's right (after a mistake is fixed, rebuild its Bedrock
+   and crossplay servers in Admin > Przegląd > Narzędzia).
 
 New servers go to the machine with the most room. Java players still type `name.mchosting.pl`: the
 main machine's router passes them on through the tunnel, so a server on the second machine sees

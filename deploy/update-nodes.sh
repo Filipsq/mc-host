@@ -88,6 +88,10 @@ done
 rm -rf "$logs"
 
 docker compose up -d >/dev/null
+domain=$(grep '^DOMAIN=' .env | cut -d= -f2)
+names=()
+for i in "${!ids[@]}"; do names+=("${ids[$i]}.$domain" "${targets[$i]#*@}"); done
+./check-dns.sh "${names[@]}" || true
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "Not updated: ${failed[*]}. Run ./add-node.sh <id> <user>@<IP> for each to see why." >&2
   exit 1
