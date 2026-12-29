@@ -8,10 +8,14 @@ import { format } from "@/i18n/messages";
 import { getOwnedServer, javaHost } from "@/lib/servers";
 import { formatPrice } from "@/lib/plans";
 import { addonOptions } from "@/lib/planOptions";
-import { ADDONS, ADDON_SPECS, DOMAIN_DAYS, FLAT_ADDONS, addonCost, addonFits, canBuyAddons, domainPaidFor, hasOwnDomain, serverAddons, type AddonId } from "@/lib/addons";
+import { ADDONS, ADDON_SPECS, DOMAIN_DAYS, FLAT_ADDONS, addonCost, addonFits, canBuyAddons, domainPaidFor, hasMainAddress, hasOwnDomain, serverAddons, type AddonId } from "@/lib/addons";
 import { serverIps } from "@/lib/ownDomain";
+import PanelTitle from "../PanelTitle";
 import { BuyAddonsForm, BuyDomainForm, DomainForm, RemoveAddonButton } from "./AddonForms";
 import { paysafecardEnabled } from "@/lib/cashbill";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.paidAddons.title);
 
 // The server's paid add-ons (src/lib/addons.ts): the ones it has, turning one
 // off, buying more for the rest of the period, and setting the own domain.
@@ -44,11 +48,11 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
       costs[ordered.join(",")] = money(addonCost(ordered, server.paidUntil!, currency).amount);
     }
   }
-  const date = server.paidUntil ? new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(server.paidUntil) : "";
+  const date = server.paidUntil ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(server.paidUntil) : "";
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="addons">{t.title}</PanelTitle>
       {server.plan !== "FREE" && <p className="muted">{t.pageHint}</p>}
 
       {server.plan === "FREE" ? (
@@ -60,7 +64,7 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
               </h2>
               <p className="muted">{t.free.intro}</p>
               {domainPaidFor(server) && (
-                <p className="notice success">{format(t.free.paidUntil, { date: new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(server.domainUntil!) })}</p>
+                <p className="notice success">{format(t.free.paidUntil, { date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(server.domainUntil!) })}</p>
               )}
               <BuyDomainForm
                 cashbill={paysafecardEnabled(currency)}
@@ -77,7 +81,7 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
               />
             </section>
           )}
-          {hasOwnDomain(server) && (
+          {hasOwnDomain(server) && !hasMainAddress(server) && (
             <section className="card stack">
               <h2 className="card-title">
                 <Globe size={18} aria-hidden /> {t.domain.title}
@@ -116,7 +120,7 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
             </section>
           )}
 
-          {hasOwnDomain(server) && (
+          {hasOwnDomain(server) && !hasMainAddress(server) && (
             <section className="card stack">
               <h2 className="card-title">
                 <Globe size={18} aria-hidden /> {t.domain.title}

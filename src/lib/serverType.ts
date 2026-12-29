@@ -1,6 +1,6 @@
 import type { Plan, Server } from "@prisma/client";
 import type { Messages } from "@/i18n/messages";
-import { CURATED_PACKS, LOADER_NAMES, MODPACK_MIN_PLAN, isModLoader, planForRam } from "./modpacks";
+import { CURATED_PACKS, LOADER_NAMES, MODPACK_MIN_PLAN, isModLoader } from "./modpacks";
 import { gameById } from "./games";
 
 // Changing what a Java server runs, on its type page: Paper, classic Skyblock, Minigames, a BentoBox game
@@ -17,11 +17,13 @@ export const typeOfKind = (kind: string): ServerType => (isModLoader(kind) ? "mo
 /** The ready game that stands for each type, for its name, description and memory. */
 export const typeGame = (type: ServerType) => gameById(type === "vanilla" ? "survival" : type);
 
-/** The smallest plan a type runs on: only mod packs need one, by the pack's memory. */
-export function minPlanFor(type: ServerType, pack?: string): Plan {
-  if (type !== "modpack") return "FREE";
-  const curated = CURATED_PACKS.find((p) => p.slug === pack);
-  return curated ? planForRam(curated.ramGb) : MODPACK_MIN_PLAN;
+/**
+ * The smallest plan a type runs on: only mod packs need a paid one. Any paid
+ * plan takes any pack; a pack that wants more memory only gets a warning, since
+ * that's the owner's call (Fiq 2026-12-21).
+ */
+export function minPlanFor(type: ServerType): Plan {
+  return type === "modpack" ? MODPACK_MIN_PLAN : "FREE";
 }
 
 /** Memory a type is comfortable with: the pack's own need, or its ready game's. */

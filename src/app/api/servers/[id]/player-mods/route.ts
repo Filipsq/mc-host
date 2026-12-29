@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { getServerFor } from "@/lib/access";
 import { hasPlayerMods, playerModsResponse } from "@/lib/playerMods";
 
@@ -6,7 +6,7 @@ import { hasPlayerMods, playerModsResponse } from "@/lib/playerMods";
 // ?f=list says what's in it (src/lib/playerMods.ts).
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
   const { id } = await params;
   const server = await getServerFor(id, session.user.id, "plugins");

@@ -46,14 +46,15 @@ export default function ServerControls({ id, live, t }: Props) {
     router.refresh();
   }
 
-  function run(kind: "start" | "stop" | "restart", action: (id: string) => Promise<{ error?: keyof Messages["server"]["errors"]; queued?: boolean } | void>) {
+  function run(kind: "start" | "stop" | "restart", action: (id: string) => Promise<{ error?: keyof Messages["server"]["errors"]; queued?: boolean }>) {
     setDoing(kind);
     // The state badge changes right away (LiveBadge); the real state follows.
     window.dispatchEvent(new CustomEvent(SERVER_ACTION_EVENT, { detail: { id, kind } }));
     startTransition(async () => {
-      const result = await action(id);
-      setError(result?.error ? t.errors[result.error] : null);
-      if (result?.error || result?.queued) window.dispatchEvent(new CustomEvent(SERVER_ACTION_EVENT, { detail: { id, kind: "failed" } }));
+      // No answer from the site itself (offline, restarting): said under the buttons too.
+      const result = await action(id).catch(() => ({ error: "noAnswer" as const, queued: false }));
+      setError(result.error ? t.errors[result.error] : null);
+      if (result.error || result.queued) window.dispatchEvent(new CustomEvent(SERVER_ACTION_EVENT, { detail: { id, kind: "failed" } }));
       router.refresh();
     });
   }

@@ -9,12 +9,16 @@ import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import { offersModPicker } from "@/lib/plugins";
 import { planAtLeast, planForRam } from "@/lib/modpacks";
 import { gameById } from "@/lib/games";
+import PanelTitle from "../PanelTitle";
 import ModPicker, { type PickerHit } from "./ModPicker";
 import { SourceToggles, interleave, offSource, sameName } from "@/components/ModSources";
 import PackMods from "./PackMods";
 import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; src?: string; off?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.mods.title);
 
 /**
  * Mods on a plain server, which can't run them: the owner picks them here,
@@ -60,7 +64,7 @@ export default async function ModsPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      <h2>{all.mods.title}</h2>
+      <PanelTitle page="mods">{all.mods.title}</PanelTitle>
       <p className="muted">{format(cfOffered ? t.introBoth : t.intro, { version: mc ? `, Minecraft ${mc}` : "" })}</p>
       <SearchArea>
         {cfOffered && <SourceToggles off={off} href={sourceHref} label={all.mods.search} />}

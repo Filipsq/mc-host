@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { readImage } from "@/lib/support";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * run anything on the site.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   const { id } = await params;
   const image = session?.user?.id ? await readImage(id, session.user.id, await isAdmin(session.user.id)) : null;
   if (!image) return new Response("Not found", { status: 404 });

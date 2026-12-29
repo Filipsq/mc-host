@@ -33,9 +33,18 @@ services:
 
   agent:
     build: ../agent
+    # Every player's connection goes through it: ahead of the servers on a busy processor.
+    cpu_shares: 8192
     restart: unless-stopped
     logging: *logging
     network_mode: host
+    # For the diagnostics (agent/diag.go): the machine's processes, and what the
+    # kernel killed. The agent runs Docker, so this gives it nothing it couldn't do.
+    pid: host
+    devices:
+      - /dev/kmsg:/dev/kmsg:r
+    cap_add:
+      - SYSLOG
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN}
       AGENT_ADDR: 127.0.0.1:8081
@@ -48,6 +57,9 @@ services:
       CF_API_KEY: ${CF_API_KEY:-}
       # "on" puts game servers on their own network (agent/main.go, ensureGameNetwork).
       GAME_NETWORK: ${GAME_NETWORK:-off}
+      # "on" passes players' real addresses on to the other machines' routers (agent/realip.go).
+      # Only once every machine runs an agent that reads them (./update-nodes.sh).
+      PEER_REAL_IP: ${PEER_REAL_IP:-off}
       BACKUP_DIR: /backups
       # The helper containers that pack and unpack worlds mount the same volume by name.
       BACKUP_MOUNT: mchost-backups
@@ -75,6 +87,9 @@ services:
       AUTH_URL: https://${DOMAIN}
       GAME_DOMAIN: ${DOMAIN}
       GAME_HOST: ${DOMAIN}
+    volumes:
+      # Our own films waiting for Metricool to publish them (src/lib/promoFiles.ts).
+      - promo:/promo
     depends_on:
       db:
         condition: service_healthy
@@ -111,5 +126,6 @@ volumes:
   agent-state:
   backups:
     name: mchost-backups
+  promo:
   caddy-data:
   caddy-config:

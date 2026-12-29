@@ -12,6 +12,7 @@ import {
   FileText,
   Folder,
   FolderPlus,
+  FolderUp,
   PackageOpen,
   Pencil,
   TextCursorInput,
@@ -35,17 +36,50 @@ export type FileRow = {
   zip: boolean;
 };
 
+// Files bigger than this go in parts of this size (each a request of seconds, not an hour).
+const UPLOAD_PART = 16 * 1024 * 1024;
+// Seconds to wait before each new try of a part that failed: together over two minutes, enough for a site update.
+const UPLOAD_RETRIES = [2, 4, 8, 15, 15, 20, 20, 30, 30];
+// What Windows and macOS leave in folders; servers don't need it.
+const UPLOAD_SKIP = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+
+/** Every file in dropped files and folders, with its path below the folder it was dropped in. */
+async function droppedFiles(entries: FileSystemEntry[]) {
+  const out: { file: globalThis.File; rel: string }[] = [];
+  async function walk(entry: FileSystemEntry, rel: string) {
+    if (entry.isFile) {
+      const file = await new Promise<globalThis.File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
+      out.push({ file, rel });
+    } else if (entry.isDirectory) {
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      // A folder comes in batches (100 at a time in Chrome) until an empty one.
+      for (;;) {
+        const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+        if (batch.length === 0) break;
+        for (const child of batch) await walk(child, `${rel}/${child.name}`);
+      }
+    }
+  }
+  for (const entry of entries) await walk(entry, entry.name);
+  return out;
+}
+
+/** The folder a path is in; "" is the top folder. */
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
 type Props = {
   id: string;
   dir: string; // "" is the top folder
   rows: FileRow[];
   truncated: boolean;
   canChange: boolean; // false while suspended: downloads only
+  query?: string; // rows are search results from the whole server, not one folder
+  show?: string; // the name of a row to scroll to and highlight
   zipError?: FileError; // a zip of ticked files that couldn't start (the page opened again with it)
   t: Messages["files"];
 };
 
-export default function FileBrowser({ id, dir, rows, truncated, canChange, zipError, t }: Props) {
+export default function FileBrowser({ id, dir, rows, truncated, canChange, query, show, zipError, t }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(
@@ -58,10 +92,14 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
   const [dragging, setDragging] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const picker = useRef<HTMLInputElement>(null);
+  const folderPicker = useRef<HTMLInputElement>(null);
+  const shown = useRef<HTMLLIElement>(null);
 
   const base = `/dashboard/servers/${id}/files`;
   const inDir = (name: string) => (dir ? `${dir}/${name}` : name);
-  const open = (path: string) => `${base}?path=${encodeURIComponent(path)}`;
+  const open = (path: string) => (path ? `${base}?path=${encodeURIComponent(path)}` : base);
+  // The folder a search result is in, scrolled to the result.
+  const showIn = (r: FileRow) => `${base}?${new URLSearchParams({ path: parentOf(r.path), show: r.name })}`;
   const edit = (path: string) => `${base}/edit?path=${encodeURIComponent(path)}`;
   const download = (path: string) => `/api/servers/${id}/files?path=${encodeURIComponent(path)}`;
   const busy = pending || progress !== null;
@@ -74,8 +112,22 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
     window.history.replaceState(null, "", url);
   }, [zipError]);
 
+  // In braces: newer browsers return a promise here, which React would take for a cleanup function.
+  useEffect(() => {
+    shown.current?.scrollIntoView({ block: "center" });
+  }, [show]);
+
   // Only rows still in this folder count (after a delete or moving to another folder).
   const selected = rows.filter((r) => picked.has(r.path));
+  // A search can find a folder and things inside it: the folder already covers them.
+  const selectedPaths = () => {
+    const folders = new Set(selected.filter((r) => r.dir).map((r) => r.path));
+    const covered = (path: string) => {
+      for (let p = parentOf(path); p; p = parentOf(p)) if (folders.has(p)) return true;
+      return false;
+    };
+    return selected.map((r) => r.path).filter((p) => !covered(p));
+  };
   const allPicked = rows.length > 0 && selected.length === rows.length;
   const toggle = (path: string) =>
     setPicked((s) => {
@@ -90,11 +142,11 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
     if (!confirm(text)) return;
     setMessage(null);
     startTransition(async () => {
-      const res = await fileAction(id, { removeMany: selected.map((r) => r.path) });
+      const res = await fileAction(id, { removeMany: selectedPaths() });
       setPicked(new Set());
       const n = res.files ?? 0;
       if (res.error) setMessage({ text: `${format(t.deletedMany, { n })} ${t.errors[res.error]}`, error: true });
-      else setMessage({ text: format(t.deletedMany, { n }), error: false });
+      else setMessage({ text: format(t.deletedMany, { n: selected.length }), error: false });
     });
   }
 
@@ -114,7 +166,8 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
     form.hidden = true;
     for (const [name, value] of [
       ["dir", dir],
-      ["paths", JSON.stringify(selected.map((r) => r.path))],
+      ["paths", JSON.stringify(selectedPaths())],
+      ["q", query ?? ""],
     ]) {
       const input = document.createElement("input");
       input.type = "hidden";
@@ -146,53 +199,114 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
   }
 
   // One file at a time, with progress: worlds and mod files can be big.
-  function send(file: globalThis.File): Promise<FileError | null> {
+  // Bigger files go in parts, each its own short request (agent/filespart.go): one
+  // long request was cut off by time limits on slow connections, and a part that
+  // fails (a dropped connection, a site update) is just sent again.
+  function put(url: string, body: Blob, onProgress: (loaded: number) => void): Promise<{ status: number; error: string | null }> {
     return new Promise((resolve) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("PUT", download(inDir(file.name)));
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) {
-          setProgress(format(t.uploading, { name: file.name, percent: Math.floor((e.loaded / e.total) * 100) }));
-        }
-      };
+      xhr.open("PUT", url);
+      xhr.upload.onprogress = (e) => onProgress(e.loaded);
       xhr.onload = () => {
-        if (xhr.status < 300) return resolve(null);
+        if (xhr.status < 300) return resolve({ status: xhr.status, error: null });
         try {
-          resolve(JSON.parse(xhr.responseText).error ?? "failed");
+          resolve({ status: xhr.status, error: JSON.parse(xhr.responseText).error ?? "failed" });
         } catch {
-          resolve(xhr.status === 413 ? "tooBig" : "failed");
+          resolve({ status: xhr.status, error: xhr.status === 413 ? "tooBig" : "failed" });
         }
       };
-      xhr.onerror = () => resolve("failed");
-      setProgress(format(t.uploading, { name: file.name, percent: 0 }));
-      xhr.send(file);
+      xhr.onerror = () => resolve({ status: 0, error: "failed" });
+      xhr.send(body);
     });
   }
 
-  async function upload(files: globalThis.File[]) {
-    if (!canChange || busy || files.length === 0) return;
+  async function send(file: globalThis.File, path: string, label: string): Promise<FileError | null> {
+    const show = (loaded: number, retry = 0) => {
+      const percent = file.size ? Math.min(100, Math.floor((loaded / file.size) * 100)) : 100;
+      setProgress(format(t.uploading, { name: label, percent }) + (retry ? ` ${format(t.uploadRetry, { n: retry })}` : ""));
+    };
+    show(0);
+    const whole = async () => (await put(download(path), file, show)).error as FileError | null;
+    if (file.size <= UPLOAD_PART) return whole();
+    let offset = 0;
+    let retry = 0;
+    let restarted = false;
+    while (offset < file.size) {
+      const end = Math.min(file.size, offset + UPLOAD_PART);
+      const url = `${download(path)}&${new URLSearchParams({ offset: String(offset), total: String(file.size) })}`;
+      const res = await put(url, file.slice(offset, end), (loaded) => show(offset + loaded, retry));
+      if (!res.error) {
+        offset = end;
+        retry = 0;
+        continue;
+      }
+      if (res.error === "oldAgent") return whole();
+      if (res.error === "offset" && !restarted) {
+        restarted = true;
+        offset = 0;
+        continue;
+      }
+      // A dropped connection, the site restarting or a backup running: wait and send the part again.
+      const passing = res.status === 0 || res.status >= 500 || res.error === "failed" || res.error === "busy";
+      if (!passing || retry >= UPLOAD_RETRIES.length) return res.error === "offset" ? "failed" : (res.error as FileError);
+      show(offset, retry + 1);
+      await new Promise((r) => setTimeout(r, UPLOAD_RETRIES[retry++] * 1000));
+    }
+    return null;
+  }
+
+  // From the file picker, the folder picker or a drop. rel is the path below this
+  // folder ("plugins/Essentials/config.yml" for a dropped folder).
+  async function upload(items: { file: globalThis.File; rel: string }[]) {
+    items = items.filter((i) => !UPLOAD_SKIP.has(i.file.name));
+    if (!canChange || busy || items.length === 0) return;
     setMessage(null);
-    const existing = new Set(rows.map((r) => r.name));
+    // One question per file or folder that's already here, not one per file inside it.
+    const existing = new Map(rows.map((r) => [r.name, r.dir]));
+    const answers = new Map<string, boolean>();
+    const todo = items.filter(({ rel }) => {
+      const top = rel.split("/")[0];
+      if (!existing.has(top)) return true;
+      if (!answers.has(top)) {
+        const isFolder = existing.get(top) && rel.includes("/");
+        answers.set(top, confirm(format(isFolder ? t.replaceFolderConfirm : t.replaceConfirm, { name: top })));
+      }
+      return answers.get(top);
+    });
     let sent = 0;
-    for (const file of files) {
-      if (existing.has(file.name) && !confirm(format(t.replaceConfirm, { name: file.name }))) continue;
-      const error = await send(file);
+    for (const [i, { file, rel }] of todo.entries()) {
+      const label = todo.length > 1 ? `${i + 1}/${todo.length} ${rel}` : rel;
+      const error = await send(file, inDir(rel), label);
       if (error) {
-        setMessage({ text: t.errors[error] ?? t.errors.failed, error: true });
+        setMessage({ text: `${format(t.uploadStopped, { name: rel })} ${t.errors[error] ?? t.errors.failed}`, error: true });
         break;
       }
       sent++;
     }
     setProgress(null);
     if (sent > 0) {
-      setMessage((m) => m ?? { text: t.uploaded, error: false });
+      setMessage((m) => m ?? { text: sent > 1 ? format(t.uploadedMany, { n: sent }) : t.uploaded, error: false });
       router.refresh();
     }
   }
 
+  // Leaving the page would stop an upload halfway.
+  const uploading = progress !== null;
+  useEffect(() => {
+    if (!uploading) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [uploading]);
+
+  // A browser can't be told to pick folders in JSX (React doesn't know the attribute).
+  useEffect(() => {
+    if (folderPicker.current) folderPicker.current.webkitdirectory = true;
+  }, [canChange, query]);
+
   return (
     <div className="stack">
-      {canChange && (
+      {canChange && !query && (
         <div className="row file-toolbar">
           <button className="secondary" disabled={busy} onClick={() => picker.current?.click()}>
             <Upload size={16} aria-hidden /> {t.upload}
@@ -203,7 +317,20 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
             multiple
             hidden
             onChange={(e) => {
-              upload([...(e.target.files ?? [])]);
+              upload([...(e.target.files ?? [])].map((file) => ({ file, rel: file.name })));
+              e.target.value = "";
+            }}
+          />
+          <button className="secondary" disabled={busy} onClick={() => folderPicker.current?.click()}>
+            <FolderUp size={16} aria-hidden /> {t.uploadFolder}
+          </button>
+          <input
+            ref={folderPicker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              upload([...(e.target.files ?? [])].map((file) => ({ file, rel: file.webkitRelativePath || file.name })));
               e.target.value = "";
             }}
           />
@@ -254,16 +381,30 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
       <div
         className={`card file-card${dragging ? " dragging" : ""}`}
         onDragOver={(e) => {
-          if (!canChange) return;
+          if (!canChange || query) return;
           e.preventDefault();
           setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
-          if (!canChange) return;
+          if (!canChange || query) return;
           e.preventDefault();
           setDragging(false);
-          upload([...e.dataTransfer.files]);
+          // Entries have to be taken during the drop; folders are read after.
+          const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter((x) => x != null);
+          const files = [...e.dataTransfer.files];
+          if (entries.length === 0) return void upload(files.map((file) => ({ file, rel: file.name })));
+          setProgress(t.uploadReading);
+          droppedFiles(entries).then(
+            (items) => {
+              setProgress(null);
+              upload(items);
+            },
+            () => {
+              setProgress(null);
+              setMessage({ text: t.errors.failed, error: true });
+            },
+          );
         }}
       >
         {rows.length > 0 && (
@@ -303,14 +444,14 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
           </div>
         )}
         <ul className="file-list">
-          {dir && (
+          {dir && !query && (
             <li>
               <Link className="file-name" href={dir.includes("/") ? open(dir.slice(0, dir.lastIndexOf("/"))) : base}>
                 <CornerLeftUp size={18} aria-hidden /> {t.up}
               </Link>
             </li>
           )}
-          {rows.length === 0 && <li className="muted">{t.empty}</li>}
+          {rows.length === 0 && <li className="muted">{query ? format(t.searchNone, { q: query }) : t.empty}</li>}
           {rows.map((r) =>
             renaming === r.path ? (
               <li key={r.path}>
@@ -319,9 +460,12 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
                   onSubmit={(e) => {
                     e.preventDefault();
                     const to = String(new FormData(e.currentTarget).get("to") ?? "").trim();
-                    // A bare name stays in this folder; a path starts from the top folder.
-                    if (to && to !== r.name) run({ rename: r.path, to: to.includes("/") ? to.replace(/^\/+/, "") : inDir(to) });
-                    else setRenaming(null);
+                    if (!to || to === r.name) return setRenaming(null);
+                    // A bare name stays in its folder; a path starts from the top folder.
+                    const parent = parentOf(r.path);
+                    const target = to.includes("/") ? to.replace(/^\/+/, "") : parent ? `${parent}/${to}` : to;
+                    // A renamed search result may no longer match and drop off the list, so say it worked.
+                    run({ rename: r.path, to: target }, query ? () => format(t.renamed, { name: target }) : undefined);
                   }}
                 >
                   <input name="to" defaultValue={r.name} required autoFocus maxLength={1024} aria-label={t.newName} />
@@ -335,7 +479,11 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
                 </form>
               </li>
             ) : (
-              <li key={r.path} className={picked.has(r.path) ? "picked" : undefined}>
+              <li
+                key={r.path}
+                ref={!query && r.name === show ? shown : undefined}
+                className={picked.has(r.path) || (!query && r.name === show) ? "picked" : undefined}
+              >
                 <input
                   type="checkbox"
                   className="file-pick"
@@ -353,7 +501,16 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
                   ) : (
                     <File size={18} aria-hidden className="file-icon" />
                   )}
-                  {r.dir ? (
+                  {query ? (
+                    <span className="file-hit">
+                      <Link href={r.dir ? open(r.path) : r.editable ? edit(r.path) : showIn(r)}>
+                        <Marked text={r.name} query={query} />
+                      </Link>
+                      <Link className="muted small file-hit-dir" href={showIn(r)} title={t.searchShowIn}>
+                        {parentOf(r.path) ? `${parentOf(r.path)}/` : t.searchTop}
+                      </Link>
+                    </span>
+                  ) : r.dir ? (
                     <Link href={open(r.path)}>{r.name}</Link>
                   ) : r.editable ? (
                     <Link href={edit(r.path)}>{r.name}</Link>
@@ -409,7 +566,7 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
                       title={t.delete}
                       aria-label={`${t.delete}: ${r.name}`}
                       onClick={() => {
-                        if (confirm(format(r.dir ? t.deleteFolderConfirm : t.deleteConfirm, { name: r.name }))) run({ remove: r.path });
+                        if (confirm(format(r.dir ? t.deleteFolderConfirm : t.deleteConfirm, { name: r.name }))) run({ remove: r.path }, () => t.trash.moved);
                       }}
                     >
                       <Trash2 size={15} aria-hidden />
@@ -420,9 +577,26 @@ export default function FileBrowser({ id, dir, rows, truncated, canChange, zipEr
             ),
           )}
         </ul>
-        {truncated && <p className="muted small">{t.truncated}</p>}
+        {truncated && <p className="muted small">{query ? t.searchMore : t.truncated}</p>}
       </div>
-      {canChange && <p className="muted small">{t.dropHint}</p>}
+      {canChange && !query && <p className="muted small">{t.dropHint}</p>}
     </div>
   );
+}
+
+/** A found name with the typed words highlighted. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const words = query.toLowerCase().split(/\s+/).filter((w) => w && !w.includes("/"));
+  const lower = text.toLowerCase();
+  const on = new Array<boolean>(text.length).fill(false);
+  for (const w of words) {
+    for (let i = lower.indexOf(w); i >= 0; i = lower.indexOf(w, i + 1)) on.fill(true, i, i + w.length);
+  }
+  const parts: { s: string; m: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = parts[parts.length - 1];
+    if (last && last.m === on[i]) last.s += text[i];
+    else parts.push({ s: text[i], m: on[i] });
+  }
+  return <>{parts.map((p, i) => (p.m ? <mark key={i}>{p.s}</mark> : p.s))}</>;
 }

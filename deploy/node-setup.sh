@@ -17,6 +17,12 @@ if ! command -v docker >/dev/null; then
 fi
 apt-get install -y -qq wireguard-tools ufw >/dev/null
 
+# Docker itself weighs as much as one server when the processor is busy, so on a
+# full machine it took 19 s to answer (n4, 2026-12-28). Give it ten times that.
+# Takes effect at once, without restarting Docker or the servers.
+systemctl set-property docker.service CPUWeight=1000 || true
+systemctl set-property containerd.service CPUWeight=1000 || true
+
 echo "Connecting the tunnel to the main machine..."
 umask 077
 cat > /etc/wireguard/wg0.conf <<CONF

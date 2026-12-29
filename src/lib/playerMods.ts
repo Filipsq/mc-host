@@ -4,6 +4,7 @@ import type { Server } from "@prisma/client";
 import { db } from "./db";
 import { listFiles, openFile, openFilesZip } from "./agent";
 import { USER_AGENT } from "./modrinth";
+import { pinnedLoader } from "./loaderVersions";
 import { isModLoader } from "./modpacks";
 import { readZipText, zipStream, type ZipSource } from "./zip";
 
@@ -113,9 +114,14 @@ async function dirsIn(id: string, path: string) {
   return listing?.entries.filter((e) => e.type === "dir").map((e) => e.name) ?? [];
 }
 
-/** The loader's version and Minecraft's, read from what the server installed. */
-export async function detectVersions(server: Pick<Server, "id" | "kind" | "modpackLoader" | "version">) {
+/**
+ * The loader's version and Minecraft's, read from what the server installed. The build the
+ * owner picked stands for the loader's, unless `installed` asks for what's really there.
+ */
+export async function detectVersions(server: Server, opts: { installed?: boolean } = {}) {
   const loader = loaderOf(server);
+  // Libraries of builds it ran before stay on the disk, so the newest folder may not be the one it runs.
+  const known = (opts.installed ? undefined : pinnedLoader(server)) ?? (loader === "forge" || loader === "neoforge" ? await installedForge(server.id, loader) : undefined);
   let mc = server.version !== "LATEST" && /^\d+\.\d+(\.\d+)?$/.test(server.version) ? server.version : undefined;
   let loaderVersion: string | undefined;
   if (loader === "fabric") {
@@ -149,7 +155,18 @@ export async function detectVersions(server: Pick<Server, "id" | "kind" | "modpa
     const server_ = newest(await dirsIn(server.id, "libraries/net/minecraft/server"));
     mc = server_?.replace(/-.*$/, "");
   }
-  return { loader, loaderVersion, mc };
+  return { loader, loaderVersion: known ?? loaderVersion, mc };
+}
+
+/** The build the image noted when it last installed Forge or NeoForge (.neoforge-manifest.json). */
+async function installedForge(id: string, loader: "forge" | "neoforge"): Promise<string | undefined> {
+  try {
+    const res = await openFile(id, `.${loader}-manifest.json`, { max: 1 << 20 });
+    const { forgeVersion } = (await res.json()) as { forgeVersion?: unknown };
+    return typeof forgeVersion === "string" ? forgeVersion : undefined;
+  } catch {
+    return undefined; // not installed yet, or an older image
+  }
 }
 
 async function latestFabricLoader() {

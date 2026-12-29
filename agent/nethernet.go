@@ -72,13 +72,17 @@ var lookupIPv4 = func(host string) string {
 
 // geyserNetherNetOpts turns NetherNet on in Geyser. It plays on the same UDP
 // port as before; from inside the container it can't see the machine's public
-// address, so it's told which one to give the game (the one voice chat uses).
+// address, so it's told which one to give the game: the machine's own, or the
+// one its name has in DNS if the agent can't tell. DNS comes second because a
+// wrong record sent every player elsewhere (n10 and n11, 2026-12-29).
 func geyserNetherNetOpts(req createRequest) string {
 	opts := "-DgeyserTransport=nethernet"
-	if req.VoiceHost != "" {
-		if ip := lookupIPv4(req.VoiceHost); ip != "" {
-			opts += fmt.Sprintf(" -DgeyserAdvertiseAddresses=%s:%d", ip, req.Port)
-		}
+	ip := publicIPv4()
+	if ip == "" && req.VoiceHost != "" {
+		ip = lookupIPv4(req.VoiceHost)
+	}
+	if ip != "" {
+		opts += fmt.Sprintf(" -DgeyserAdvertiseAddresses=%s:%d", ip, req.Port)
 	}
 	return opts
 }

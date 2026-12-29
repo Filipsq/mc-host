@@ -1,4 +1,6 @@
 import "server-only";
+import http, { type IncomingMessage } from "node:http";
+import https from "node:https";
 import type { Edition } from "@prisma/client";
 import type { HytaleSpec } from "./hytale";
 import { db } from "./db";
@@ -6,6 +8,8 @@ import { MAIN_NODE, nodeById, nodes, type GameNode } from "./nodes";
 
 // Client for the node agents (see /agent), one per game machine (./nodes).
 // Calls about a server go to the machine it's on (Server.node).
+
+const UNREACHABLE = "agent unreachable";
 
 export class AgentError extends Error {
   constructor(
@@ -15,6 +19,9 @@ export class AgentError extends Error {
     super(message);
   }
 }
+
+/** The machine didn't answer at all, as opposed to answering with an error. */
+export const isUnreachable = (err: unknown) => err instanceof AgentError && err.message.startsWith(UNREACHABLE);
 
 /** The agent refused to start a free server because the machine is full. */
 export function isFull(err: unknown) {
@@ -67,7 +74,7 @@ async function agentFetch(path: string, init: RequestInit & { timeoutMs?: number
       cache: "no-store",
     });
   } catch (err) {
-    throw new AgentError(`agent unreachable: ${(err as Error).message}`, 503);
+    throw new AgentError(`${UNREACHABLE}: ${(err as Error).message}`, 503);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -102,7 +109,7 @@ export type CreateServerSpec = {
   onlineMode: boolean; // false: non-premium (Java on Paper, or a mod loader or pack where a login mod runs)
   ownLogin?: boolean; // non-premium with the owner's own login plugin: no AuthMe/EasyAuth/EasyLogin from us
   alphaMods?: boolean; // mod loaders: mods with only alpha builds may install (the owner agreed)
-  crossplay?: boolean; // Bedrock players join too, through Geyser (Java on Paper only)
+  crossplay?: boolean; // Bedrock players join too, through Geyser (Java on Paper, Fabric or NeoForge)
   voiceHost?: string; // Java only: the machine players' games reach Simple Voice Chat on
   xbox?: boolean; // Bedrock, or Java with crossplay: console players join through an Xbox account (src/lib/xbox.ts); false signs it out
   allowFlight: boolean; // Java only
@@ -123,6 +130,7 @@ export type CreateServerSpec = {
   modpackSource?: string; // "curseforge", or none for Modrinth
   modpackVersion?: string; // Modrinth version ID or CurseForge file ID, for a modpack
   modpackLoader?: string; // the pack's mod loader (fabric, forge, neoforge, quilt), for a non-premium pack's login mod
+  loaderVersion?: string; // the build of the mod loader the owner picked; the image's own choice if missing
   modpackServerPack?: string; // CurseForge: the file ID of the pack's server pack, for the mods below
   modpackHandFiles?: string[]; // CurseForge: mods the image may not download, taken from that server pack
   pluginVersions?: Record<string, string>; // Modrinth plugins and mods: the build the owner picked (project ID -> version ID)
@@ -165,16 +173,19 @@ export type AgentState = {
   missingLibs?: { mod: string; lib: string }[]; // crashed: mods whose library the server couldn't get (agent/moddeps.go)
   diskMb?: number; // what its files take, as last measured
   diskLimitMb?: number;
+  type?: string; // the server type its container was made for: PAPER, NEOFORGE, MODRINTH...
 };
 
 /**
  * Replaces the container with a new spec (e.g. a new plan), keeping the world. Creates it if missing.
  * The new container starts, unless `keepStopped` is set and the old one wasn't running.
+ * Returns the loader build the agent put in it; missing from an agent that doesn't know the setting.
  */
 export async function recreateServer(spec: CreateServerSpec, opts: { keepStopped?: boolean } = {}) {
   spec = await withSignIns(spec);
   const query = opts.keepStopped ? "?start=if-running" : "";
-  await agentFetch(`/servers/${spec.id}${query}`, { method: "PUT", body: JSON.stringify(spec), timeoutMs: 5 * 60_000 });
+  const res = await agentFetch(`/servers/${spec.id}${query}`, { method: "PUT", body: JSON.stringify(spec), timeoutMs: 5 * 60_000 });
+  return (await res.json().catch(() => ({}))) as { loaderVersion?: string };
 }
 
 /**
@@ -212,6 +223,7 @@ export type HostStats = {
     memoryAvailableMb: number;
     diskTotalMb: number;
     diskFreeMb: number;
+    backupsSkipped?: number; // servers whose backups don't fit on the disk; missing from an older agent
   };
   servers: ServerStats[];
   unreachable: string[]; // extra machines that didn't answer; their servers' states are unknown
@@ -351,29 +363,85 @@ export async function removeContainer(id: string, node: GameNode) {
   await agentFetch(`/servers/${id}/container`, { method: "DELETE", timeoutMs: 60_000, node });
 }
 
+/**
+ * Whether machine `node` has files of the server. Throws if it can't tell (it
+ * doesn't answer), so nobody takes "don't know" for "no".
+ */
+export async function hasFiles(id: string, node: GameNode): Promise<boolean> {
+  try {
+    const res = await agentFetch(`/servers/${id}/files?path=`, { node, timeoutMs: 15_000 });
+    return ((await res.json()) as { entries: unknown[] }).entries.length > 0;
+  } catch (err) {
+    if (err instanceof AgentError && err.status === 404) return false;
+    throw err;
+  }
+}
+
 const MOVE_TIMEOUT_MS = 2 * 60 * 60_000;
+
+/**
+ * A request that packs or unpacks a server's files. Not fetch: that gives up when
+ * no answer starts within 5 minutes, and a big world takes longer.
+ */
+function moveRequest(node: GameNode, method: "GET" | "PUT" | "POST", path: string, body?: IncomingMessage, timeoutMs = MOVE_TIMEOUT_MS): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(node.url + path);
+    const headers: Record<string, string> = { Authorization: `Bearer ${node.token}` };
+    if (body) {
+      headers["Content-Type"] = "application/gzip";
+      headers["Content-Length"] = body.headers["content-length"] ?? "";
+    }
+    const req = (url.protocol === "https:" ? https : http).request(url, { method, headers, signal: AbortSignal.timeout(timeoutMs) });
+    const fail = (err: Error) => {
+      body?.destroy(); // the other machine stops sending, and lets go of the server
+      req.destroy();
+      reject(err);
+    };
+    req.on("error", (err) => fail(new AgentError(`${UNREACHABLE}: ${err.message}`, 503)));
+    req.on("response", (res) => {
+      const status = res.statusCode ?? 0;
+      if (status >= 200 && status < 300) return resolve(res);
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (part) => (text += part));
+      res.on("error", () => fail(new AgentError(res.statusMessage ?? "", status)));
+      res.on("end", () => {
+        let error = res.statusMessage ?? "";
+        try {
+          error = JSON.parse(text).error ?? error;
+        } catch {}
+        fail(new AgentError(error, status));
+      });
+    });
+    if (!body) return void req.end();
+    body.on("error", (err) => fail(new AgentError(`${UNREACHABLE}: ${err.message}`, 503)));
+    body.pipe(req);
+  });
+}
 
 /**
  * Copies a server's files and backups from machine `from` to `to`, where it
  * doesn't exist yet. The server is stopped on `from` first and left there.
  */
 export async function copyServer(id: string, from: GameNode, to: GameNode) {
-  const send = async (path: string, res: Response) => {
-    await agentFetch(path, {
-      method: "PUT",
-      node: to,
-      body: res.body,
-      headers: { "Content-Type": "application/gzip", "Content-Length": res.headers.get("Content-Length") ?? "" },
-      ...({ duplex: "half" } as object),
-      timeoutMs: MOVE_TIMEOUT_MS,
-    });
+  const copy = async (source: string, target: string) => {
+    (await moveRequest(to, "PUT", target, await moveRequest(from, "GET", source))).resume();
   };
-  await send(`/servers/${id}/import`, await agentFetch(`/servers/${id}/export`, { node: from, timeoutMs: MOVE_TIMEOUT_MS }));
+  await copy(`/servers/${id}/export`, `/servers/${id}/import`);
   const { backups } = (await (await agentFetch(`/servers/${id}/backups`, { node: from })).json()) as { backups: Backup[] };
   for (const b of backups) {
     const path = `/servers/${id}/backups/${b.name}`;
-    await send(path, await agentFetch(path, { node: from, timeoutMs: MOVE_TIMEOUT_MS }));
+    await copy(path, path);
+    if (b.kept) await keepBackup(id, b.name, true, to);
   }
+}
+
+type OnNode = { id: string; node: string };
+
+/** Puts one backup of server `from` among the backups of server `to`, also from one machine to another. */
+export async function copyBackup(from: OnNode, to: OnNode, name: string) {
+  const source = await moveRequest(nodeById(from.node), "GET", `/servers/${from.id}/backups/${name}`);
+  (await moveRequest(nodeById(to.node), "PUT", `/servers/${to.id}/backups/${name}`, source)).resume();
 }
 
 /**
@@ -453,28 +521,62 @@ export async function readLogTail(id: string): Promise<string[]> {
   return lines;
 }
 
+/** One of the agent's read-only diagnostics (agent/diag.go), on a machine: path starts with /diag. */
+export async function readDiag(node: GameNode, path: string, timeoutMs = 20_000): Promise<unknown> {
+  return (await agentFetch(path, { node, timeoutMs })).json();
+}
+
 /** Opens the console log stream (Server-Sent Events) for a server. */
 export async function openLogStream(id: string, signal: AbortSignal) {
   return agentFetch(`/servers/${id}/logs`, { signal });
 }
 
-export type Backup = { name: string; size: number; createdAt: string };
+export type Backup = { name: string; size: number; createdAt: string; kept?: boolean }; // kept: protected by the owner
 
-/** The server's backups, newest first, and how many its plan keeps. */
-export async function listBackups(id: string): Promise<{ keep: number; backups: Backup[] }> {
+/** The server's backups, newest first, how many its plan keeps, whether new ones are skipped because the machine's disk is nearly full, and how many bytes the one being made has so far. */
+export async function listBackups(id: string): Promise<{ keep: number; backups: Backup[]; noSpace?: boolean; making?: number }> {
   const res = await agentFetch(`/servers/${id}/backups`, { timeoutMs: 5_000 });
   return res.json();
 }
 
+const BACKUP_TIMEOUT_MS = 30 * 60_000;
+
 /** Backs up the world now. A big world takes a while to pack. */
 export async function createBackup(id: string): Promise<Backup> {
-  const res = await agentFetch(`/servers/${id}/backups`, { method: "POST", timeoutMs: 30 * 60_000 });
-  return res.json();
+  const res = await moveRequest(await nodeOfServer(id), "POST", `/servers/${id}/backups`, undefined, BACKUP_TIMEOUT_MS);
+  let text = "";
+  for await (const part of res.setEncoding("utf8")) text += part;
+  return JSON.parse(text);
 }
 
 /** Replaces the world with a backup; a running server is restarted. */
 export async function restoreBackup(id: string, name: string) {
-  await agentFetch(`/servers/${id}/backups/${name}/restore`, { method: "POST", timeoutMs: 30 * 60_000 });
+  (await moveRequest(await nodeOfServer(id), "POST", `/servers/${id}/backups/${name}/restore`, undefined, BACKUP_TIMEOUT_MS)).resume();
+}
+
+/** Deletes one backup to free the machine's disk. "busy" (409) while a backup or restore of the server runs. */
+export async function deleteBackup(id: string, name: string) {
+  await agentFetch(`/servers/${id}/backups/${name}`, { method: "DELETE", timeoutMs: 60_000 });
+}
+
+/** Protects a backup from being pushed out by new ones (one per server), or stops protecting it. */
+export async function keepBackup(id: string, name: string, on: boolean, node?: GameNode) {
+  await agentFetch(`/servers/${id}/backups/${name}/keep`, { method: on ? "PUT" : "DELETE", timeoutMs: 30_000, node });
+}
+
+export type TrashEntry = { id: string; path: string; type: "dir" | "file"; size: number; deleted: string };
+
+/** What the owner deleted in the last days, newest first (agent/trash.go). */
+export async function listTrash(id: string): Promise<{ entries: TrashEntry[]; keepDays: number }> {
+  return (await agentFetch(`/servers/${id}/trash`, { timeoutMs: 15_000 })).json();
+}
+
+export async function restoreFromTrash(id: string, item: string) {
+  await agentFetch(`/servers/${id}/trash/${encodeURIComponent(item)}/restore`, { method: "POST", timeoutMs: 60_000 });
+}
+
+export async function emptyTrash(id: string) {
+  await agentFetch(`/servers/${id}/trash`, { method: "DELETE", timeoutMs: 10 * 60_000 });
 }
 
 /** Opens a backup file for download. */
@@ -522,10 +624,27 @@ export async function writeFile(id: string, path: string, body: ReadableStream<U
   });
 }
 
-/** Makes a folder, renames or moves, deletes, or unzips in the server's files. */
+/** One part of a big upload (agent/filespart.go): bytes from offset of a total-byte file; the last part puts it in place. */
+export async function writeFilePart(
+  id: string,
+  path: string,
+  part: { offset: number; total: number; length: number },
+  body: ReadableStream<Uint8Array>,
+) {
+  const q = new URLSearchParams({ path, offset: String(part.offset), total: String(part.total) });
+  await agentFetch(`/servers/${id}/files/part?${q}`, {
+    method: "PUT",
+    body,
+    headers: { "Content-Type": "application/octet-stream", "Content-Length": String(part.length) },
+    ...({ duplex: "half" } as object),
+    timeoutMs: 10 * 60_000,
+  });
+}
+
+/** Makes a folder, renames or moves, deletes (with `trash`, into the trash), or unzips in the server's files. */
 export async function changeFiles(
   id: string,
-  op: { mkdir: string } | { rename: string; to: string } | { remove: string } | { unzip: string },
+  op: { mkdir: string } | { rename: string; to: string } | { remove: string; trash?: boolean } | { unzip: string },
 ) {
   const q = (p: string) => encodeURIComponent(p);
   const [method, path] =
@@ -534,9 +653,15 @@ export async function changeFiles(
       : "rename" in op
         ? ["POST", `rename?path=${q(op.rename)}&to=${q(op.to)}`]
         : "remove" in op
-          ? ["DELETE", `?path=${q(op.remove)}`]
+          ? ["DELETE", `?path=${q(op.remove)}${op.trash ? "&trash=1" : ""}`]
           : ["POST", `unzip?path=${q(op.unzip)}`];
   const res = await agentFetch(`/servers/${id}/files${path.startsWith("?") ? "" : "/"}${path}`, { method, timeoutMs: 10 * 60_000 });
+  return res.json();
+}
+
+/** Makes one resource pack of several in the server's files, the first of which wins (agent/packmerge.go). */
+export async function mergePacks(id: string, paths: string[]): Promise<{ sha1: string; conflicts: number; examples: string[]; iconClashes: number }> {
+  const res = await agentFetch(`/servers/${id}/resourcepack/merge`, { method: "POST", body: JSON.stringify({ paths }), timeoutMs: 5 * 60_000 });
   return res.json();
 }
 
@@ -587,9 +712,9 @@ export async function trimWorld(id: string, name: string, area: Required<TrimAre
   return res.json();
 }
 
-/** What is at the top of the server's files, biggest first (at most 30). */
-export async function diskUsage(id: string): Promise<{ entries: { name: string; type: "dir" | "file"; size: number }[]; total: number }> {
-  const res = await agentFetch(`/servers/${id}/usage`, { timeoutMs: 2 * 60_000 });
+/** What is in a folder of the server's files (the top one by default), biggest first (at most 30); total counts all of it. */
+export async function diskUsage(id: string, path = ""): Promise<{ entries: { name: string; type: "dir" | "file"; size: number }[]; total: number }> {
+  const res = await agentFetch(`/servers/${id}/usage${path ? `?path=${encodeURIComponent(path)}` : ""}`, { timeoutMs: 2 * 60_000 });
   return res.json();
 }
 

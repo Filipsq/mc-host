@@ -80,6 +80,15 @@ Also turn on **Successful payments** under Settings → Customer emails, so ever
 email. Polish consumer law expects a confirmation of the purchase on a "durable medium", and the receipt
 covers that until the site sends its own emails.
 
+### Discord bot
+
+Players can see and start a server from Discord. Make an application on discord.com/developers/applications
+and put its Application ID, Public Key and bot token (Bot > Reset Token) into `deploy/.env` as `DISCORD_APP_ID`,
+`DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN`. Run `docker compose up -d --force-recreate web` in `deploy/`, and only
+then set the application's Interactions Endpoint URL to `https://mchosting.pl/api/discord`: Discord checks it on
+saving. Within five minutes the site tells Discord the commands (`/serwer`, `/polacz`, `/odlacz`), and the panel's
+"Dostęp znajomych" page shows how to add the bot, under the start link.
+
 ### BLIK, transfers and paysafecard (CashBill)
 
 Stripe doesn't take paysafecard, and CashBill charges far less for BLIK and bank transfers on small
@@ -144,7 +153,8 @@ create it as usual. Until it's set up, the AI boxes are hidden.
 
 `AI_MODEL` picks the model of the free preview in "Utwórz z AI": `claude-haiku-5-5` (the default,
 well under a grosz a use) or `claude-opus-5-5` (better picks, roughly $0.02 a use). The paid AI
-assistant has its own `AI_ASSISTANT_*` settings (see `.env.example`). Each player may use it `AI_DAILY_LIMIT` times a day and
+assistant has its own `AI_ASSISTANT_*` settings (see `.env.example`); its levels, prices, budgets and
+top-ups are in `src/lib/assistant.ts`. Each player may use it `AI_DAILY_LIMIT` times a day and
 the whole site `AI_MONTHLY_LIMIT` times a month; the admin overview shows this month's use and an
 estimated cost.
 
@@ -211,10 +221,18 @@ offered. Until a key is set, all of this is hidden.
 
 Paid plans don't renew by themselves. Three days before the end, the owner gets a reminder by email.
 When the period ends, the server is stopped and suspended (its memory is free for others) and the
-owner is told. The world is kept for 14 days; three days before it goes the owner gets one last
+owner is told. The world is kept for 21 days; three days before it goes the owner gets one last
 email, and then the billing job deletes the server with its world and backups. Its payments stay in
-the admin panel. A server isn't deleted while its owner is in the middle of paying, and paying (or
+the admin panel. A server isn't deleted for 7 days after anyone ordered something for it, even if the
+order wasn't paid in time (a transfer before a long weekend arrives days later), and paying (or
 adding free days in the admin panel) before then brings it back as it was.
+
+Free servers nobody uses for 30 days are deleted too, at the end of the day named in the email sent
+3 days before. Playing, a start (also one that failed) and anything the owner or a friend does in the
+panel count as using it; so does a player turned away because the machine was full. Orders keep a free
+server as above, and so do the days left of the AI assistant, console joining or an own domain. If a
+machine can't tell whether anyone was there, its servers wait. The rule is in `src/lib/idle.ts`
+(`npm test` checks it).
 
 ## Terms and privacy
 
@@ -241,8 +259,14 @@ still fit in the overbooked limit and the machine really has its memory free wit
 otherwise it waits ("all free slots are taken, try again in a few minutes") until another falls
 asleep. Paid servers always start.
 
-The bet is that not every server uses all of its memory at the same moment. If they ever do, the
-system stops the biggest one and Docker starts it again. The admin panel shows the machine's real
+Every machine keeps about 8% of its memory free. When less is left, the agent puts free servers to
+sleep (world saved, a join wakes them), the emptiest first; with none left and under 4%, it restarts
+a paid Java server that nobody is on, so Java gives back what it grew into. If the machine runs out
+anyway, the kernel kills free servers first, then small plans, and the biggest last
+(`docker compose logs agent | grep "memory guard"` shows what it did).
+
+The bet is that not every server uses all of its memory at the same moment. If they ever do,
+servers are stopped in the order above. The admin panel shows the machine's real
 RAM use; when it stays high, lower `MEMORY_OVERBOOK` or move to a bigger machine. `MEMORY_OVERBOOK=1`
 turns overbooking off: paid servers then keep their memory even when switched off, so their owners
 can always start them.
@@ -259,7 +283,10 @@ Java router stay on the main one, which reaches it through an encrypted WireGuar
 1. Buy a VPS with Ubuntu 24.04 and note its IP, user (`root` at Hetzner, `ubuntu` at OVH) and password.
 2. On the main machine: `cd ~/mc-host && git pull && cd deploy && ./add-node.sh n2 root@<its IP>`
    It asks for the new machine's password, sets everything up there and adds it to the site.
-3. In your DNS, add an A record `n2` pointing at the new machine's IP.
+3. In your DNS, add an A record `n2` pointing at the new machine's IP. `add-node.sh` and
+   `update-nodes.sh` say `WRONG DNS` when a machine's record leads elsewhere: Bedrock, voice chat and
+   web maps on that machine don't work until it's right (after a mistake is fixed, rebuild its Bedrock
+   and crossplay servers in Admin > Przegląd > Narzędzia).
 
 New servers go to the machine with the most room. Java players still type `name.mchosting.pl`: the
 main machine's router passes them on through the tunnel, so a server on the second machine sees
@@ -298,6 +325,14 @@ server's disk use and lists the ones over their limit. `df -h /` shows the machi
 
 Plugins are picked from Modrinth in the panel and downloaded by the server itself when it starts.
 
+## Films for TikTok and YouTube
+
+Metricool publishes a film only from a public link, so our own films are put on the site for a short
+while: `PUT /api/filmy?publish=<date and time>` with `Authorization: Bearer <PROMO_FILES_KEY>` and an
+mp4, png or jpg as the body answers with a link under `/filmy/`. Each file is deleted a day after its
+publication date. At most 400 MB a file and 3 GB together, and never when less than 5 GB of disk would
+be left. `setup.sh` makes the key; `grep PROMO_FILES_KEY .env` shows it.
+
 ## Admin panel
 
 Sign up on the site with your own email, then make that account an admin:
@@ -309,9 +344,20 @@ cd ~/mc-host/deploy && ./admin.sh you@example.com
 An **Admin panel** button then appears under My servers (or go to `/admin`). It shows the machine's
 memory, disk and CPU load, every server, user and payment, and what needs attention (crashed servers,
 plans ending soon, suspended servers). From a server's admin page you can open its normal panel
-(console, files, settings, as if you were the owner), add free days to a paid plan, or delete it.
+(console, files, settings, as if you were the owner), add free days to a paid plan, make
+`mchosting.pl` itself the address of a Java server (one at a time; it needs no DNS change, since the
+domain already points at the router), or delete it.
 `./admin.sh --remove you@example.com` takes admin away again. Nobody can become an admin from the
 site itself.
+
+## Claude's diagnostics access
+
+`/admin/claude` makes a key with which a Claude cloud session reads the state of the machines and
+servers (`GET /api/diag`, `src/lib/diag.ts`): load, memory, Docker, kernel kills, logs, consoles,
+where a server's files are. It only reads, answers without IPs, passwords and keys, and every call
+is listed on that page. Save the key as a network secret for `www.mchosting.pl` in the Claude
+environment (one secret works per host, and `mchosting.pl` has the films' one). The agent needs the
+machine's processes (`pid: host`) and `/dev/kmsg` for it; both are in the compose files.
 
 ## Updating
 

@@ -32,7 +32,7 @@ export default async function DeleteAccountPage() {
   );
   return (
     <main className="stack">
-      <Link className="back" href="/dashboard/haslo">← {all.auth.changeTitle}</Link>
+      <Link className="back" href="/dashboard/haslo">← {all.auth.securityTitle}</Link>
       <header className="page-head">
         <div>
           <h1>{t.title}</h1>

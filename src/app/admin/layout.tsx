@@ -6,6 +6,7 @@ import { getMessages } from "@/i18n/server";
 import AdminNav from "./AdminNav";
 import SupportWatch from "./SupportWatch";
 import { openReportCount } from "@/lib/lobby";
+import { waitingCount } from "@/lib/support";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).admin.title, robots: { index: false } };
@@ -16,13 +17,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   await requireAdmin();
   const [t, waiting, unchecked, reports] = await Promise.all([
     getMessages().then((all) => all.admin),
-    db.supportChat.count({ where: { staffUnread: { gt: 0 } } }),
+    waitingCount(),
     db.review.count({ where: { checkedAt: null } }),
     openReportCount(),
   ]);
   return (
     <main className="stack admin">
-      <h1>{t.title}</h1>
+      <header className="admin-head">
+        <h1>{t.title}</h1>
+        <form action="/admin/search" role="search">
+          <input name="q" type="search" placeholder={t.quickSearch.placeholder} aria-label={t.search} />
+        </form>
+      </header>
       <SupportWatch />
       <AdminNav labels={t.nav} counts={{ support: waiting, reviews: unchecked, chat: reports }} />
       {stripeTestMode() && <p className="notice warn">{t.testMode}</p>}

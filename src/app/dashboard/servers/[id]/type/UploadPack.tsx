@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { format, type Messages } from "@/i18n/messages";
 import { PACK_HAND_MODS_DIR, PACK_UPLOAD_DIR } from "@/lib/modpacks";
-import { uploadPackAction, type UploadPackState } from "./actions";
+import { useServerJob } from "../JobProvider";
+import { checkPackUploadAction, uploadPackAction, type UploadPackState } from "./actions";
 
 // The agent's per-file upload limit (UPLOAD_MAX_MB).
 const MAX_FILE_MB = 1024;
@@ -17,6 +18,9 @@ type Props = { id: string; t: Messages["serverType"]; server: Messages["server"]
  */
 export default function UploadPack({ id, t, server, currentPack }: Props) {
   const u = t.uploadPack;
+  const { ask, watch } = useServerJob();
+  // Whether to back up first, as answered before the upload.
+  const backup = useRef(true);
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState("");
   const [progress, setProgress] = useState<string | null>(null);
@@ -49,9 +53,18 @@ export default function UploadPack({ id, t, server, currentPack }: Props) {
     e.preventDefault();
     if (!file || progress) return;
     if (file.size > MAX_FILE_MB << 20) return setState({ tooBig: true });
+    // What doesn't need the file itself (wrong link, wrong file, a pack servers can't run) shows now, not after the upload.
+    setState({});
+    setPercent(null);
+    setProgress(u.precheck);
+    const early = await checkPackUploadAction(id, link, file.size).catch((): UploadPackState => ({}));
+    setProgress(null);
+    if (early.error) return setState(early);
     // A newer zip of the pack the server already runs keeps the world (uploadPackAction).
     const samePack = !!currentPack && link.includes(`/modpacks/${currentPack}`);
-    if (!confirm(samePack ? u.confirmUpdate : u.confirm)) return;
+    const go = await ask({ title: u.confirmTitle, text: samePack ? u.confirmUpdate : u.confirm, submit: u.submit });
+    if (!go) return;
+    backup.current = go.backup;
     setState({});
     const random = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const path = `${PACK_UPLOAD_DIR}/upload-${random}.zip`;
@@ -66,10 +79,11 @@ export default function UploadPack({ id, t, server, currentPack }: Props) {
   async function check(path: string) {
     setPercent(null);
     setProgress(u.checking);
-    // Success moves on to the server's page; only an error comes back.
-    const result = await uploadPackAction(id, path, link);
+    const result = await uploadPackAction(id, path, link, backup.current);
     setProgress(null);
-    if (result) setState(result);
+    setState(result);
+    // The pack is fine: the change's window takes over from here.
+    if (result.started) watch();
   }
 
   /**
@@ -124,7 +138,7 @@ export default function UploadPack({ id, t, server, currentPack }: Props) {
           {/* No value: the bar keeps moving, so a long check doesn't look stuck. */}
           {percent === null ? <progress className="upload-progress" /> : <progress className="upload-progress" value={percent} max={100} />}
           <p className="muted small">{progress}</p>
-          {percent === null && <p className="muted small">{u.checkingSlow}</p>}
+          {progress === u.checking && <p className="muted small">{u.checkingSlow}</p>}
         </div>
       )}
       {errorText && <p className="error">{errorText}</p>}

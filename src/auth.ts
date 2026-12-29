@@ -26,6 +26,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const keys = loginKeys(email, ip);
         if (!user || !ok) {
           hit(keys.email);
+          hit(keys.account);
           hit(keys.ip);
           return null;
         }

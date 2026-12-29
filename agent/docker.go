@@ -13,12 +13,14 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 )
 
 // Docker is a minimal client for the Docker Engine API over its unix socket.
 // We only need a handful of endpoints, so this avoids pulling in the full SDK.
 type Docker struct {
-	http *http.Client
+	http    *http.Client
+	changes atomic.Int64 // server containers made or removed (servercache.go)
 }
 
 var errNotFound = errors.New("not found")
@@ -118,6 +120,7 @@ func (d *Docker) PullImage(ctx context.Context, image string) error {
 }
 
 func (d *Docker) CreateContainer(ctx context.Context, name string, spec map[string]any) error {
+	defer d.changed(name)
 	return d.call(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, spec, nil)
 }
 
@@ -158,6 +161,7 @@ func (d *Docker) KillContainer(ctx context.Context, name string) error {
 // for (Terraria's images declare a few the servers don't use); the named
 // volume holding a server's world stays.
 func (d *Docker) RemoveContainer(ctx context.Context, name string) error {
+	defer d.changed(name)
 	return d.call(ctx, http.MethodDelete, "/containers/"+name, url.Values{"force": {"true"}, "v": {"true"}}, nil, nil)
 }
 
@@ -219,6 +223,7 @@ type ContainerInfo struct {
 		Env    []string          `json:"Env"`
 	} `json:"Config"`
 	HostConfig struct {
+		Memory       int64 `json:"Memory"` // bytes
 		NanoCpus     int64 `json:"NanoCpus"`
 		PortBindings map[string][]struct {
 			HostPort string `json:"HostPort"`
@@ -304,11 +309,20 @@ func (d *Docker) Logs(ctx context.Context, name string, opts LogOptions, fn func
 
 // Exec runs cmd inside the container and returns its combined output.
 func (d *Docker) Exec(ctx context.Context, name string, cmd []string) (string, error) {
+	return d.exec(ctx, name, "", cmd)
+}
+
+// ExecRoot is Exec as root, whatever user the image runs as.
+func (d *Docker) ExecRoot(ctx context.Context, name string, cmd []string) (string, error) {
+	return d.exec(ctx, name, "0", cmd)
+}
+
+func (d *Docker) exec(ctx context.Context, name, user string, cmd []string) (string, error) {
 	var created struct {
 		ID string `json:"Id"`
 	}
 	err := d.call(ctx, http.MethodPost, "/containers/"+name+"/exec", nil, map[string]any{
-		"Cmd": cmd, "AttachStdout": true, "AttachStderr": true,
+		"Cmd": cmd, "User": user, "AttachStdout": true, "AttachStderr": true,
 	}, &created)
 	if err != nil {
 		return "", err
@@ -339,4 +353,13 @@ func demux(r io.Reader, w io.Writer) error {
 			return err
 		}
 	}
+}
+
+// changed notes that a container was made or removed. The helpers that
+// pack backups don't matter.
+func (d *Docker) changed(name string) {
+	if strings.HasPrefix(name, "mcb-") {
+		return
+	}
+	d.changes.Add(1)
 }

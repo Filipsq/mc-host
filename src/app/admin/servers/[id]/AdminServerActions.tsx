@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { KeyRound, Trash2 } from "lucide-react";
-import { adminAddonsAction, adminChangePlanAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, moveServerAdminAction, playerSlotsAction, type AddonsState, type DeployKeyState, type GiftState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
+import { Copy, Globe, KeyRound, Trash2 } from "lucide-react";
+import { adminAddonsAction, adminChangePlanAction, aiLimitAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, mainAddressAction, moveServerAdminAction, playerSlotsAction, testCopyAction, type AddonsState, type AiLimitState, type DeployKeyState, type GiftState, type MainAddressState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 import type { AddonId } from "@/lib/addons";
+import type { TestCopyError } from "@/lib/testCopy";
 
 export function GiftForm({ id, t }: { id: string; t: Messages["admin"]["gift"] }) {
   const [state, action, pending] = useActionState<GiftState, FormData>(giftDaysAction.bind(null, id), {});
@@ -89,6 +90,23 @@ export function SlotsForm({ id, slots, t }: { id: string; slots: number | null; 
   );
 }
 
+export function AiLimitForm({ id, t }: { id: string; t: Messages["admin"]["aiLimit"] }) {
+  const [state, action, pending] = useActionState<AiLimitState, FormData>(aiLimitAction.bind(null, id), {});
+  return (
+    <form action={action} className="stack">
+      <div className="row gift-row">
+        <label>
+          {t.percent}
+          <input name="percent" type="number" min={1} max={500} defaultValue={50} required />
+        </label>
+        <button disabled={pending}>{t.submit}</button>
+      </div>
+      {state.error && <p className="error">{t.invalid}</p>}
+      {state.percent !== undefined && <p className="notice success">{format(t.done, { percent: state.percent })}</p>}
+    </form>
+  );
+}
+
 export function AddonsForm({
   id,
   addons,
@@ -162,6 +180,31 @@ export function MoveForm({ id, nodes, t }: { id: string; nodes: { id: string; la
   );
 }
 
+/** Makes the server's test copy or fills it anew (src/lib/testCopy.ts), then opens the copy's panel. */
+export function TestCopyForm({ id, exists, onlyBackup, t }: { id: string; exists: boolean; onlyBackup: boolean; t: Messages["admin"]["testCopy"] }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<TestCopyError | null>(null);
+  return (
+    <div className="stack">
+      <div>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            // The copy is made from a new backup, which pushes out the oldest one.
+            const ask = [exists ? t.confirm : t.confirmFirst, onlyBackup ? t.onlyBackup : t.oldestBackup].join("\n\n");
+            if (!confirm(ask)) return;
+            startTransition(async () => setError((await testCopyAction(id))?.error ?? null));
+          }}
+        >
+          <Copy size={16} aria-hidden /> {exists ? t.refresh : t.create}
+        </button>
+      </div>
+      {error && <p className="notice warn">{t.errors[error]}</p>}
+    </div>
+  );
+}
+
 /** Deploy key (src/lib/deployKey.ts): make one, shown once to copy into a script, or take it away. */
 export function DeployKeyForm({ id, hasKey, t }: { id: string; hasKey: boolean; t: Messages["admin"]["deployKey"] }) {
   const [pending, startTransition] = useTransition();
@@ -203,6 +246,33 @@ export function DeployKeyForm({ id, hasKey, t }: { id: string; hasKey: boolean; 
         </div>
       )}
       {state.error && <p className="notice warn">{t.failed}</p>}
+    </div>
+  );
+}
+
+/** Our own domain (mchosting.pl) as this server's address: one server at a time has it. */
+export function MainAddressForm({ id, name, domain, on, t }: { id: string; name: string; domain: string; on: boolean; t: Messages["admin"]["mainAddress"] }) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<MainAddressState>({});
+  const has = state.on ?? on;
+  return (
+    <div className="stack">
+      <p className="small">{format(has ? t.on : t.off, { domain })}</p>
+      <div>
+        <button
+          type="button"
+          className={has ? "secondary" : undefined}
+          disabled={pending}
+          onClick={() => {
+            if (!confirm(format(has ? t.confirmRemove : t.confirmSet, { domain, name }))) return;
+            startTransition(async () => setState(await mainAddressAction(id, !has).catch(() => ({ error: "failed" as const }))));
+          }}
+        >
+          <Globe size={16} aria-hidden /> {format(has ? t.remove : t.set, { domain })}
+        </button>
+      </div>
+      {state.error && <p className="notice warn">{t.errors[state.error]}</p>}
+      {state.on !== undefined && <p className="notice success">{format(state.on ? t.done : t.removed, { domain })}</p>}
     </div>
   );
 }

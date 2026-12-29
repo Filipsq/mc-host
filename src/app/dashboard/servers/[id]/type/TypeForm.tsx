@@ -1,13 +1,14 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import type { Plan } from "@prisma/client";
 import { format, type Messages } from "@/i18n/messages";
-import { CURATED_PACKS, LOADER_NAMES, isModLoader, planAtLeast, planForRam, type ModLoader } from "@/lib/modpacks";
+import { CURATED_PACKS, LOADER_NAMES, isModLoader, planAtLeast, type ModLoader } from "@/lib/modpacks";
 import { MOD_DEFAULT_VERSION } from "@/lib/settings";
 import { SERVER_TYPES, minPlanFor, ramFor, typeGame, type ServerType } from "@/lib/serverType";
 import { LoaderFields, PackFields, pickedCurseforge, type CurseforgeOption } from "@/app/dashboard/new/ModFields";
+import { useServerJob } from "../JobProvider";
 import { changeTypeAction } from "./actions";
 
 type Props = {
@@ -32,6 +33,10 @@ type Props = {
 
 export default function TypeForm({ id, current, plan, planNames, planRam, packIcons, locale, notes, curseforge, cfPacks, pickedMods, loaderVersions, modsLatest, t, server, modpackOnly }: Props) {
   const [state, action, pending] = useActionState(changeTypeAction.bind(null, id), {});
+  const { ask, watch } = useServerJob();
+  useEffect(() => {
+    if (state.started) watch();
+  }, [state, watch]);
   const v = state.values ?? {};
   // Starts on something other than what the server runs, since that's what the page is for.
   const [type, setType] = useState<ServerType>(
@@ -43,7 +48,7 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
 
   const curated = CURATED_PACKS.find((p) => p.slug === pack);
   const cfPack = type === "modpack" ? pickedCurseforge(pack, cfPacks) : undefined;
-  const minPlan = cfPack ? planForRam(cfPack.ramGb) : minPlanFor(type, pack);
+  const minPlan = minPlanFor(type);
   const tooSmall = !planAtLeast(plan, minPlan);
   const wanted = cfPack?.ramGb ?? ramFor(type, pack);
   const ramLow = !tooSmall && wanted > planRam[plan];
@@ -55,11 +60,13 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
       className="card stack"
       // `action` only serves a submit made before the page's script has loaded.
       action={action}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         // Submitted by hand rather than through `action`, which would reset the choices after an error.
         e.preventDefault();
-        if (!confirm(format(t.confirm, { type: name }))) return;
         const data = new FormData(e.currentTarget);
+        const go = await ask({ title: format(t.confirmTitle, { type: name }), text: t.confirm, submit: modpackOnly?.submit ?? t.submit });
+        if (!go) return;
+        data.set("backup", go.backup ? "on" : "off");
         startTransition(() => action(data));
       }}
     >
@@ -108,7 +115,7 @@ export default function TypeForm({ id, current, plan, planNames, planRam, packIc
           </Link>
         </div>
       ) : (
-        ramLow && <p className="notice warn">{format(server.ramLow, { game: name, gb: wanted, plan: planRam[plan] })}</p>
+        ramLow && <p className="notice warn">{format(type === "modpack" ? t.packRamLow : server.ramLow, { game: name, gb: wanted, plan: planRam[plan] })}</p>
       )}
       <ul className="muted small type-notes">
         {notes.backup && <li>{t.backupNote}</li>}

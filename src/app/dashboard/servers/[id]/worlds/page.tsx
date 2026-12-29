@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import PanelTitle from "../PanelTitle";
 import DroppedDialog from "../DroppedDialog";
 import Link from "next/link";
 import { Download, Globe, Map as MapIcon, Scissors } from "lucide-react";
@@ -19,8 +20,11 @@ import { DeleteWorldButton, NewWorldForm, PlayWorldButton, UploadWorld, type Mor
 import { isMinecraft } from "@/lib/otherGames";
 import { shownVersion } from "@/lib/serverType";
 import { latestVersionNumber, newWorldVersions } from "@/lib/addonVersions";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ switched?: string; uploaded?: string; deleted?: string; dropped?: string; seed?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.worlds.title);
 
 export default async function WorldsPage({ params, searchParams }: Props) {
   const session = await getSession();
@@ -42,7 +46,7 @@ export default async function WorldsPage({ params, searchParams }: Props) {
   if (!listing || listing === "unavailable") {
     return (
       <div className="wide-form stack">
-        <h2>{t.title}</h2>
+        <PanelTitle page="worlds">{t.title}</PanelTitle>
         <p className={listing ? "notice warn" : "notice"}>{listing ? t.errors.unavailable : t.errors.notOnHost}</p>
       </div>
     );
@@ -54,7 +58,7 @@ export default async function WorldsPage({ params, searchParams }: Props) {
   const gameMode = server.kind === "skyblock" || server.kind === "oneblock";
   const worlds = [...listing.worlds].sort((a, b) => Number(b.name === active) - Number(a.name === active));
   const made = worlds.some((w) => w.name === active);
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Warsaw" });
   const java = server.edition === "JAVA";
   // Room for an upload, as the agent last measured, and the ways to get more:
   // a paid plan for a free server, a bigger plan or the disk add-on for a paid one.
@@ -84,7 +88,7 @@ export default async function WorldsPage({ params, searchParams }: Props) {
   return (
     <div className="wide-form stack">
       <header className="stack-tight">
-        <h2>{t.title}</h2>
+        <PanelTitle page="worlds">{t.title}</PanelTitle>
         <p className="muted">{t.intro}</p>
       </header>
       {notice && <p className="notice">{notice}</p>}

@@ -117,6 +117,7 @@ func (a *agent) startServer(ctx context.Context, id string) error {
 	a.fixOwners(ctx, id)
 	a.fixCrossplay(ctx, id)
 	a.fixHubLink(ctx, id)
+	a.noteRealIP(ctx, id) // before fixLogin, which lets AuthMe's sessions stay on with real addresses
 	a.fixLogin(ctx, id)
 	a.refreshMinigames(ctx, id)
 	if err := a.startContainer(ctx, id); err != nil {
@@ -267,9 +268,16 @@ func memoryAvailableMb() (int64, bool) {
 }
 
 func readMeminfo() (totalMb, availableMb int64, ok bool) {
+	m, ok := readMemory()
+	return m.totalMb, m.availableMb, ok
+}
+
+type machineMemory struct{ totalMb, availableMb, swapMb int64 }
+
+func readMemory() (m machineMemory, ok bool) {
 	f, err := os.Open(meminfoPath)
 	if err != nil {
-		return 0, 0, false
+		return m, false
 	}
 	defer f.Close()
 	found := 0
@@ -285,12 +293,14 @@ func readMeminfo() (totalMb, availableMb int64, ok bool) {
 		}
 		switch fields[0] {
 		case "MemTotal:":
-			totalMb = kb >> 10
+			m.totalMb = kb >> 10
 			found++
 		case "MemAvailable:":
-			availableMb = kb >> 10
+			m.availableMb = kb >> 10
 			found++
+		case "SwapTotal:":
+			m.swapMb = kb >> 10
 		}
 	}
-	return totalMb, availableMb, found == 2
+	return m, found == 2
 }

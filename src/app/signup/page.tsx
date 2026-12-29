@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import AuthForm from "../AuthForm";
 import GoogleButton from "../GoogleButton";
@@ -9,6 +10,10 @@ import { format } from "@/i18n/messages";
 import { Gift, Sparkles } from "lucide-react";
 import { cookies } from "next/headers";
 import { REFERRAL_COOKIE, REFERRAL_DAYS, REFERRAL_MIN_DAYS } from "@/lib/referrals";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).auth.signUpTitle };
+}
 
 type Props = { searchParams: Promise<{ opis?: string }> };
 

@@ -29,7 +29,7 @@ import StickyCta from "@/components/StickyCta";
 import { getPackArt } from "@/lib/modrinth";
 import { topCurseforgePacks } from "@/lib/curseforge";
 import { DESCRIPTION_MAX, aiEnabled } from "@/lib/ai";
-import { ASSISTANT_DAYS, ASSISTANT_PRICE } from "@/lib/assistant";
+import { ASSISTANT_DAYS, ASSISTANT_LEVELS } from "@/lib/assistant";
 import AiHeroDialog from "@/components/AiHeroDialog";
 import { halloweenOn } from "@/lib/halloween";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn, salePrice } from "@/lib/blackFriday";
@@ -107,7 +107,7 @@ export default async function Home() {
                 <AiHeroDialog
                   t={t.ai}
                   action={session?.user ? "/dashboard/new" : "/signup"}
-                  price={formatPrice(ASSISTANT_PRICE[currency], currency, locale)}
+                  price={formatPrice(ASSISTANT_LEVELS[0].price[currency], currency, locale)}
                   days={ASSISTANT_DAYS}
                   maxLength={DESCRIPTION_MAX}
                 />
@@ -356,7 +356,7 @@ export default async function Home() {
                       {p.backupsKept === 0 ? t.plans.noBackups : format(t.plans.backups, { n: p.backupsKept })}
                     </li>
                   </ul>
-                  <Link className={`button${recommended ? "" : " secondary"}`} href={start}>
+                  <Link className={`button${recommended ? "" : " secondary"}`} href={`/graj?plan=${p.id}`} prefetch={false}>
                     {p.id === "FREE" ? h.startFree : h.choosePlan}
                   </Link>
                 </li>
@@ -374,7 +374,6 @@ export default async function Home() {
             planNames={t.plans}
             prices={Object.fromEntries(plans.map((p) => [p.id, formatPrice(p.price[currency], currency, locale)])) as Record<Plan, string>}
             locale={locale}
-            start={start}
           />
         </div>
       </section>

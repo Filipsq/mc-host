@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { openFile } from "@/lib/agent";
-import { PACK_FILE, isUploadedPack } from "@/lib/resourcePack";
+import { isUploadedPack, servedPackPath } from "@/lib/resourcePack";
 
 // Where players' games download a resource pack the owner uploaded
 // (src/lib/resourcePack.ts). Public: Minecraft fetches it without signing in.
@@ -11,10 +11,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id, file } = await params;
   const sha1 = /^([0-9a-f]{40})\.zip$/.exec(file)?.[1];
   if (!sha1 || id.length > 64) return new Response("Not found", { status: 404 });
-  const server = await db.server.findUnique({ where: { id }, select: { id: true, resourcePack: true, resourcePackSha1: true } });
+  const server = await db.server.findUnique({ where: { id }, select: { id: true, resourcePack: true, resourcePackSha1: true, resourcePacks: true } });
   if (!server || server.resourcePackSha1 !== sha1 || !isUploadedPack(server.resourcePack)) return new Response("Not found", { status: 404 });
   try {
-    const upstream = await openFile(server.id, PACK_FILE, { signal: req.signal });
+    const upstream = await openFile(server.id, servedPackPath(server), { signal: req.signal });
     const headers = new Headers({
       "Content-Type": "application/zip",
       "Content-Disposition": 'attachment; filename="resourcepack.zip"',

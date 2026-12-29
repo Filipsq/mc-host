@@ -5,9 +5,13 @@ import { getMessages, getPreferences } from "@/i18n/server";
 import { getServerFor } from "@/lib/access";
 import { getMonthSummary } from "@/lib/agent";
 import { isMonth, monthName, monthOf, previousMonth } from "@/lib/monthSummary";
+import PanelTitle from "../PanelTitle";
 import ShareSummary from "./ShareSummary";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ month?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.summary.nav);
 
 // "Podsumowanie miesiąca": the month's players as a picture to save and share
 // (src/app/api/servers/[id]/summary-image), counted by the agent (agent/monthstats.go).
@@ -28,7 +32,7 @@ export default async function SummaryPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="summary">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
       <div className="row-inline summary-months" role="tablist">
         {[thisMonth, lastMonth].map((m) => (

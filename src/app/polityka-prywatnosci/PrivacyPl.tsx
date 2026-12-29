@@ -62,7 +62,7 @@ export default function PrivacyPl({ site }: { site: string }) {
               <td>art. 6 ust. 1 lit. b – wykonanie umowy</td>
             </tr>
             <tr>
-              <td>Płatności: Plan, kwota, waluta, status, identyfikator płatności Stripe</td>
+              <td>Płatności: Plan, kwota, waluta, status, identyfikator płatności Stripe lub CashBill</td>
               <td>Rozliczenie płatności i obowiązki podatkowe</td>
               <td>art. 6 ust. 1 lit. b i c – umowa i obowiązek prawny</td>
             </tr>
@@ -72,7 +72,7 @@ export default function PrivacyPl({ site }: { site: string }) {
               <td>art. 6 ust. 1 lit. f – prawnie uzasadniony interes</td>
             </tr>
             <tr>
-              <td>Treść wiadomości e-mail, wiadomości z czatu w panelu (także wysłane zdjęcia), reklamacji i odstąpień</td>
+              <td>Treść wiadomości e-mail, wiadomości z czatu w panelu (także wysłane zdjęcia i pliki), reklamacji i odstąpień</td>
               <td>Odpowiedź na wiadomość, obsługa reklamacji i odstąpień</td>
               <td>art. 6 ust. 1 lit. b, c i f</td>
             </tr>
@@ -107,6 +107,13 @@ export default function PrivacyPl({ site }: { site: string }) {
           gry; dane są przechowywane w Niemczech.
         </li>
         <li>
+          <strong>netcup GmbH</strong> (Niemcy) – dostawca serwerów, na których działa część Serwerów gier.
+        </li>
+        <li>
+          <strong>CashBill S.A.</strong> (Polska) – obsługa płatności BLIK-iem, przelewem i paysafecard. Przekazujemy jej kwotę, tytuł
+          płatności i adres e-mail płacącego.
+        </li>
+        <li>
           <strong>Stripe Payments Europe, Ltd.</strong> (Irlandia) – obsługa płatności. Stripe może przekazywać dane
           do Stripe, Inc. w USA na podstawie decyzji Komisji Europejskiej w sprawie EU-US Data Privacy Framework lub
           standardowych klauzul umownych.
@@ -119,6 +126,12 @@ export default function PrivacyPl({ site }: { site: string }) {
           <strong>Google Ireland Limited</strong> (Irlandia) – tylko gdy logujesz się przez Google. Google potwierdza
           Twoją tożsamość i przekazuje nam Twój adres e-mail i identyfikator konta Google; hasła do Google nie
           poznajemy.
+        </li>
+        <li>
+          <strong>Google Ireland Limited</strong> (Irlandia), usługa Google AdSense – reklamy na publicznych stronach
+          Serwisu. Twoja przeglądarka łączy się wtedy z Google, które otrzymuje m.in. Twój adres IP, dane przeglądarki i
+          adres odwiedzanej strony (zob. punkt 7). Nie przekazujemy Google Twojego adresu e-mail ani danych serwera w
+          celach reklamowych. Google może przekazywać dane do Google LLC w USA na podstawie EU-US Data Privacy Framework.
         </li>
         <li>
           <strong>Microsoft Ireland Operations Limited</strong> (Irlandia), usługa Xbox Live – tylko gdy właściciel serwera
@@ -164,7 +177,7 @@ export default function PrivacyPl({ site }: { site: string }) {
         <li>Dane płatności – 5 lat od końca roku, w którym nastąpiła płatność (przepisy podatkowe).</li>
         <li>Logi techniczne – na bieżąco zastępowane nowszymi wpisami; usuwamy je najpóźniej z usunięciem Serwera.</li>
         <li>Korespondencja – przez czas obsługi sprawy, a potem do upływu terminu przedawnienia roszczeń.</li>
-        <li>Wiadomości z czatu w panelu, razem z wysłanymi zdjęciami – do usunięcia Konta albo usunięcia wiadomości przez administratora.</li>
+        <li>Wiadomości z czatu w panelu, razem z wysłanymi zdjęciami i plikami – do usunięcia Konta albo usunięcia wiadomości przez administratora.</li>
         <li>
           Czat graczy – wiadomości i zgłoszenia do 90 dni od wysłania, krócej, jeśli administrator usunie
           wiadomość albo Użytkownik usunie Konto. Wiadomości widzą wszyscy zalogowani Użytkownicy, ale tylko z
@@ -184,7 +197,7 @@ export default function PrivacyPl({ site }: { site: string }) {
       </p>
 
       <h2>7. Pliki cookies</h2>
-      <p>Używamy wyłącznie plików cookies niezbędnych do działania Serwisu:</p>
+      <p>Nasze własne pliki cookies są niezbędne do działania Serwisu:</p>
       <ul>
         <li><code>authjs.session-token</code> – utrzymuje zalogowanie (do 30 dni);</li>
         <li><code>authjs.csrf-token</code>, <code>authjs.callback-url</code>, <code>authjs.pkce.code_verifier</code> – zabezpieczają logowanie (także przez Google);</li>
@@ -192,9 +205,32 @@ export default function PrivacyPl({ site }: { site: string }) {
         <li><code>push</code> – gdy włączysz powiadomienia: wskazuje, które urządzenie przestaje je dostawać po wylogowaniu (1 rok).</li>
       </ul>
       <p>
-        Nie używamy cookies analitycznych ani reklamowych. Strona płatności Stripe ustawia własne cookies, opisane w
-        polityce prywatności Stripe.
+        Nie używamy cookies analitycznych. Strona płatności Stripe ustawia własne cookies, opisane w polityce
+        prywatności Stripe.
       </p>
+      <p>
+        <strong>Reklamy Google.</strong> Serwis korzysta z Google AdSense. Zewnętrzni dostawcy, w tym Google, używają
+        plików cookies (i podobnych technologii) do wyświetlania reklam na podstawie wcześniejszych wizyt użytkownika w
+        tym Serwisie lub na innych stronach. Dzięki reklamowym plikom cookies Google i jego partnerzy mogą dobierać
+        reklamy, ograniczać liczbę ich wyświetleń, mierzyć ich skuteczność i wykrywać nadużycia. Podstawą jest Twoja
+        zgoda (art. 6 ust. 1 lit. a RODO), jeśli przepisy jej wymagają. Możesz jej nie udzielić albo ją wycofać, a
+        Serwis działa wtedy tak samo.
+      </p>
+      <ul>
+        <li>
+          Reklamy spersonalizowane wyłączysz w{" "}
+          <a href="https://adssettings.google.com" target="_blank" rel="noreferrer">Ustawieniach reklam Google</a>, a
+          reklamy innych dostawców na stronie{" "}
+          <a href="https://www.youronlinechoices.com/pl/" target="_blank" rel="noreferrer">youronlinechoices.com</a>.
+        </li>
+        <li>
+          Jak Google wykorzystuje te dane:{" "}
+          <a href="https://policies.google.com/technologies/partner-sites?hl=pl" target="_blank" rel="noreferrer">
+            policies.google.com/technologies/partner-sites
+          </a>.
+        </li>
+        <li>Pliki cookies możesz też usunąć albo zablokować w ustawieniach przeglądarki.</li>
+      </ul>
 
       <h2>8. Gracze na serwerach</h2>
       <p>

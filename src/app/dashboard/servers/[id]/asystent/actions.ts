@@ -5,19 +5,19 @@ import { getSession } from "@/lib/session";
 import { getServerFor } from "@/lib/access";
 import { db } from "@/lib/db";
 import { getPreferences } from "@/i18n/server";
-import { ASK_MAX, runAssistant, type AssistantReply } from "./run";
+import type { Brain } from "@/lib/assistant";
+import { answerConsent, isWorking, stopWork } from "@/lib/assistantWork";
+import { ASK_MAX, startAssistant, type AssistantReply } from "./run";
 
-/** The owner's request to the assistant (typed or said). */
-export async function askAssistantAction(id: string, ask: string): Promise<AssistantReply> {
+/** The owner's request to the assistant (typed or said), with the model they picked; one their level lacks isn't used (run.ts). */
+export async function askAssistantAction(id: string, ask: string, brain?: Brain): Promise<AssistantReply> {
   const session = await getSession();
   if (!session?.user?.id) return { error: "failed" };
   const server = await getServerFor(id, session.user.id, "owner");
   const text = ask.trim().slice(0, ASK_MAX);
   if (!server || !text) return { error: "failed" };
   const { locale } = await getPreferences();
-  const reply = await runAssistant(server, session.user.id, text, locale);
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  return reply;
+  return startAssistant(server, session.user.id, text, locale, brain);
 }
 
 /**
@@ -33,11 +33,24 @@ export async function startAiTaskAction(id: string): Promise<AssistantReply> {
   const claimed = await db.server.updateMany({ where: { id: server.id, aiTask: server.aiTask }, data: { aiTask: null } });
   if (!claimed.count) return { error: "busy" };
   const { locale } = await getPreferences();
-  const reply = await runAssistant(server, session.user.id, task, locale, true);
+  const reply = await startAssistant(server, session.user.id, task, locale, undefined, true);
   // Not done (e.g. another request was running): kept for the next visit.
-  if ("error" in reply && reply.error !== "failed") await db.server.updateMany({ where: { id: server.id, aiTask: null }, data: { aiTask: server.aiTask } });
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
+  if ("error" in reply) await db.server.updateMany({ where: { id: server.id, aiTask: null }, data: { aiTask: server.aiTask } });
   return reply;
+}
+
+/** The owner's Stop button: the assistant ends after the step it's on. */
+export async function stopAssistantAction(id: string) {
+  const session = await getSession();
+  if (!session?.user?.id) return;
+  if (await getServerFor(id, session.user.id, "owner")) stopWork(id);
+}
+
+/** The owner's "Pozwól" or "Odrzuć" to a step the assistant asked about. */
+export async function answerConsentAction(id: string, consentId: string, yes: boolean) {
+  const session = await getSession();
+  if (!session?.user?.id) return;
+  if (await getServerFor(id, session.user.id, "owner")) answerConsent(id, String(consentId), yes === true);
 }
 
 /** Clears the chat (not the budget or days). */
@@ -45,7 +58,7 @@ export async function clearAssistantAction(id: string) {
   const session = await getSession();
   if (!session?.user?.id) return;
   const server = await getServerFor(id, session.user.id, "owner");
-  if (!server) return;
+  if (!server || isWorking(server.id)) return;
   await db.aiMessage.deleteMany({ where: { serverId: server.id } });
   revalidatePath(`/dashboard/servers/${id}/asystent`);
 }

@@ -14,9 +14,10 @@ type Props = {
   legal?: Messages["legal"]; // sign-up only: accept the terms
   forgot?: boolean; // log-in only: link to resetting the password
   opis?: string; // a server description from the home page's AI box, kept for after signing in
+  next?: string; // the panel page to go to after signing in
 };
 
-export default function AuthForm({ action, submitLabel, t, legal, forgot, opis }: Props) {
+export default function AuthForm({ action, submitLabel, t, legal, forgot, opis, next }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   // Counts submits that came back with an error, so the password field shakes each time.
   const [errors, setErrors] = useState(0);
@@ -28,6 +29,7 @@ export default function AuthForm({ action, submitLabel, t, legal, forgot, opis }
   return (
     <form action={formAction} className="stack auth-form">
       {opis && <input type="hidden" name="opis" value={opis} />}
+      {next && <input type="hidden" name="next" value={next} />}
       <label>
         {t.email}
         <input name="email" type="email" required autoComplete="email" defaultValue={state.email} key={state.email} />

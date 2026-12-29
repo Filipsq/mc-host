@@ -784,16 +784,15 @@ export async function readUploadedManifest(size: number, read: (from: number, to
 }
 
 /**
- * Checks an uploaded pack zip against CurseForge: the pack the link names must
- * have a file of exactly this size (the zip is really that pack, not something
- * else under its name), and each mod in the manifest is looked up, so the ones
- * the image can't download are named before the server tries.
+ * Finds the CurseForge file an uploaded zip of `size` bytes is: the pack the
+ * link names must have a file of exactly this size (the zip is really that
+ * pack, not something else under its name). Needs only the link and the size,
+ * so the panel asks this before the upload starts.
  */
-export async function resolveUploadedPack(
+export async function findUploadedPackFile(
   ref: { slug: string; fileId?: number },
   size: number,
-  manifest: Manifest,
-): Promise<UploadedPack | UploadedPackError> {
+): Promise<{ mod: Mod; file: File; gameVersion: string; loader: string } | UploadedPackError> {
   if (!curseforgeEnabled() || !SLUG.test(ref.slug)) return "modpackNotFound";
   try {
     const params = new URLSearchParams({ gameId: String(MINECRAFT), classId: String(MODPACKS), slug: ref.slug });
@@ -814,21 +813,41 @@ export async function resolveUploadedPack(
     const gameVersion = file.gameVersions.filter((v) => GAME_VERSION.test(v)).sort(compareVersions).at(-1);
     const loader = file.gameVersions.map((v) => v.toLowerCase()).find((v) => LOADERS.includes(v));
     if (!gameVersion || !loader) return "modpackNotForServers";
+    return { mod, file, gameVersion, loader };
+  } catch (err) {
+    console.error("uploaded curseforge pack lookup failed", ref, err);
+    return "curseforgeUnavailable";
+  }
+}
 
+/**
+ * Checks an uploaded pack zip against CurseForge (findUploadedPackFile), and
+ * looks up each mod in its manifest, so the ones the image can't download are
+ * named before the server tries. A pack bigger than the server's plan is the
+ * owner's call (Fiq 2026-12-21), so its size never refuses it.
+ */
+export async function resolveUploadedPack(
+  ref: { slug: string; fileId?: number },
+  size: number,
+  manifest: Manifest,
+): Promise<UploadedPack | UploadedPackError> {
+  const found = await findUploadedPackFile(ref, size);
+  if (typeof found === "string") return found;
+  const { mod, file, gameVersion, loader } = found;
+  try {
     const required = (manifest.files ?? []).filter((f) => f.required !== false && Number.isInteger(f.fileID));
     const ids = [...new Set(required.map((f) => f.fileID))];
     const handMods: UploadedPack["handMods"] = [];
     for (let i = 0; i < ids.length; i += 500) {
       const asked = ids.slice(i, i + 500);
-      const found = (await call<{ data: File[] }>("/v1/mods/files", { fileIds: asked }))?.data ?? [];
-      for (const f of found) {
+      const files = (await call<{ data: File[] }>("/v1/mods/files", { fileIds: asked }))?.data ?? [];
+      for (const f of files) {
         const clientOnly = f.gameVersions.includes("Client") && !f.gameVersions.includes("Server");
         if (!f.downloadUrl && !clientOnly) handMods.push({ name: f.displayName.slice(0, 80), fileName: (f.fileName ?? f.displayName).slice(0, 120) });
       }
     }
     const mods = new Set(required.map((f) => f.projectID)).size;
     const ramGb = ramForMods(mods);
-    if (ramGb > MAX_RAM_GB) return "modpackTooBig";
     return { id: mod.id, slug: mod.slug, title: mod.name.slice(0, 80), fileId: file.id, fileName: file.displayName.slice(0, 64), gameVersion, loader, mods, ramGb, handMods };
   } catch (err) {
     console.error("uploaded curseforge pack lookup failed", ref, err);

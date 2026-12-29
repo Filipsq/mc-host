@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import * as agent from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 import { applyToHost, onHost, worldTooNew } from "@/lib/servers";
-import { planById } from "@/lib/plans";
+import { startJob, wantsBackup } from "@/lib/serverJob";
 import { planAtLeast } from "@/lib/modpacks";
 import { fitAddonsToVersion } from "@/lib/addonVersions";
 import { minPlanFor, typeOfKind } from "@/lib/serverType";
@@ -21,9 +21,11 @@ export type UndoResult = "done" | "gone" | "notOnHost" | "needsPlan" | "worldToo
  * "Cofnij zmianę": puts the server back to what it ran before its last type or
  * version change (src/lib/undoChange.ts): type, version, pack, plugins and mods
  * list, non-premium and the world. The world played since stays in Worlds, and
- * the mods the change moved aside come back into the mods folder.
+ * the mods the change moved aside come back into the mods folder. Paid plans get
+ * a backup first unless the owner skips it. The work goes on after the answer
+ * (src/lib/serverJob.ts).
  */
-export async function undoChangeAction(id: string) {
+export async function undoChangeAction(id: string, backup: boolean): Promise<void> {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
   const server = await getServerFor(id, session.user.id, "owner");
@@ -32,15 +34,12 @@ export async function undoChangeAction(id: string) {
   const back = undoChange(server);
   if (!back) redirect(done("gone"));
   if (!onHost(server)) redirect(done("notOnHost"));
-  // The plan may have gone down since, below what the old mod pack needs.
-  if (!planAtLeast(server.plan, minPlanFor(typeOfKind(back.kind), back.modpack ?? undefined))) redirect(done("needsPlan"));
+  // The plan may have gone down to free since, which takes no mod pack.
+  if (!planAtLeast(server.plan, minPlanFor(typeOfKind(back.kind)))) redirect(done("needsPlan"));
   // A world a 26.x version has opened can't go back to 1.x.
   if (await worldTooNew(server, back.level, back.version)) redirect(done("worldTooNew"));
 
-  try {
-    if (planById(server.plan).backupsKept > 0) {
-      await agent.createBackup(server.id).catch((err) => console.error("pre-undo backup failed", server.id, err));
-    }
+  await startJob(server.id, "undo", { backup: wantsBackup(server, backup), steps: ["files", "rebuild"] }, async (next) => {
     if (back.modsFolder) {
       const { entries } = await agent.listFiles(server.id, ".");
       const names = entries.map((e) => e.name);
@@ -86,12 +85,10 @@ export async function undoChangeAction(id: string) {
         undoChange: Prisma.DbNull,
       },
     });
+    next("rebuild");
     await applyToHost(updated);
     await logServerEvent(server, "undo", change(kindText(server), kindText(updated)));
-  } catch (err) {
-    console.error("undo change failed", server.id, err);
-    redirect(done("failed"));
-  }
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  redirect(done("done"));
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return done("done");
+  });
 }

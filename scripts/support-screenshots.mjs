@@ -53,9 +53,14 @@ for (const shot of shots) {
   await page.goto(`${base}/dashboard/servers/${server}/${shot.path}`, { timeout: 90_000 });
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(800);
-  // Nothing that isn't the panel: the help bubble, cookie notes, dev overlays, and whatever the shot hides.
+  // Nothing that isn't the panel: the help bubble, a new account's quests, dev overlays, and whatever the shot hides.
   await page.addStyleTag({
-    content: `.help-fab,.help-sleep,.help-tip,.help-panel,nextjs-portal,[data-nextjs-toast]{display:none!important} ${(shot.hide ?? []).join(",") || "x-none"}{display:none!important}`,
+    content: `.help-fab,.help-sleep,.help-tip,.help-panel,.quest-book,nextjs-portal,[data-nextjs-toast]{display:none!important} ${(shot.hide ?? []).join(",") || "x-none"}{display:none!important}`,
+  });
+  // Nor the holiday look: the picture is used long after the holiday.
+  await page.evaluate(() => {
+    document.body.classList.remove("winter", "halloween");
+    document.querySelectorAll(".winter-edges, .halloween-decor").forEach((el) => el.remove());
   });
   const target = page.locator(shot.highlight).first();
   try {
@@ -68,8 +73,11 @@ for (const shot of shots) {
     // A menu item: a taller picture from the top of the page, so the whole menu and the tab both show.
     await page.evaluate(() => window.scrollTo(0, 0));
   } else {
-    await target.scrollIntoViewIfNeeded();
-    await page.evaluate(() => window.scrollBy(0, -160));
+    // Something low on the page comes to the middle, with what is around it.
+    await target.evaluate((el) => {
+      if (el.getBoundingClientRect().bottom > innerHeight - 100) el.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    await page.waitForTimeout(200);
   }
   const box = await target.boundingBox();
   if (!box) continue;

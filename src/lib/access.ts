@@ -8,6 +8,7 @@ import { defaultLocale, isLocale } from "@/i18n/config";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
 import { siteUrl } from "./site";
+import { hit, isLimited } from "./rateLimit";
 
 // Who may open a server's panel: its owner, the admins, and friends the owner
 // let in. A friend always sees the server and may start and stop it; anything
@@ -62,6 +63,19 @@ export function sharedServers(userId: string) {
   });
 }
 
+/** Friends' servers shared with this account or its address; `userId` is null while one waits for the address to be confirmed. */
+export function membershipsOf(user: { id: string; email: string }) {
+  return db.serverMember.findMany({
+    where: { OR: [{ userId: user.id }, { email: user.email, userId: null }] },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      userId: true,
+      server: { select: { id: true, name: true, subdomain: true, owner: { select: { id: true, email: true } } } },
+    },
+  });
+}
+
 /** Gives an account the servers its email was invited to, once the address is confirmed (src/lib/emailVerify.ts). */
 export async function linkInvites(userId: string, email: string) {
   await db.serverMember.updateMany({ where: { email, userId: null }, data: { userId } });
@@ -91,13 +105,16 @@ export async function inviteFriend(
     db.user.findUnique({ where: { email }, select: { id: true, locale: true, emailVerifiedAt: true } }),
   ]);
   if (count >= MEMBERS_MAX) return "tooMany";
-  if (today >= INVITES_PER_DAY) return "tooManyToday";
+  // The list alone would forget friends taken off again, so what was sent is counted too.
+  const sent = `invite:${server.ownerId}`;
+  if (today >= INVITES_PER_DAY || isLimited(sent, INVITES_PER_DAY, 24 * 60 * 60 * 1000)) return "tooManyToday";
   try {
     await db.serverMember.create({ data: { serverId: server.id, email, userId: user?.emailVerifiedAt ? user.id : undefined, perms } });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return "already";
     throw err;
   }
+  hit(sent);
   after(() => sendInvite(server, owner.email, email, user, fallbackLocale));
   return null;
 }

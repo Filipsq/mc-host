@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -64,7 +65,8 @@ const oldAuthMeConfig = "settings:\n  messagesLanguage: pl\n"
 // from the same address: a limit of accounts per address would let only
 // the first player register, a session would log anyone in under the last
 // player's nick, and a temporary ban would lock everyone out. They're kept
-// off before every start, even if the owner turned them on.
+// off before every start, even if the owner turned them on; only sessions
+// may stay on where the server sees real addresses (realip.go).
 var loginOverrides = map[string]string{
 	"settings.restrictions.maxRegPerIp":   "0",
 	"settings.restrictions.maxLoginPerIp": "0",
@@ -217,7 +219,7 @@ func (a *agent) prepareLogin(ctx context.Context, id, addon string) {
 		}
 	}
 	if _, err := s.root.Lstat(c.path); err == nil {
-		s.fixLogin()
+		s.fixLogin(a.hasRealIP(id))
 		return
 	}
 	if _, err := s.writeFile(c.path, strings.NewReader(c.text)); err != nil {
@@ -235,15 +237,24 @@ func (a *agent) fixLogin(ctx context.Context, id string) {
 		return // no files to fix; starting goes on as before
 	}
 	defer s.Close()
-	s.fixLogin()
+	s.fixLogin(a.hasRealIP(id))
 }
 
-func (s *serverFiles) fixLogin() {
+// fixLogin keeps the address-based login settings off (loginOverrides),
+// except AuthMe's sessions on a server that sees players' real addresses
+// (realip.go): there a session only lets a player back in from the same
+// computer, which is what sessions are for.
+func (s *serverFiles) fixLogin(realIP bool) {
+	overrides := loginOverrides
+	if realIP {
+		overrides = maps.Clone(loginOverrides)
+		delete(overrides, "settings.sessions.enabled")
+	}
 	s.fixConfig(authMeConfigPath, func(text string) string {
 		if text == oldAuthMeConfig {
 			return authMeConfig
 		}
-		return setYAMLValues(text, loginOverrides)
+		return setYAMLValues(text, overrides)
 	})
 	s.fixConfig(easyAuthConfigPath, func(text string) string { return setFlatValues(text, easyAuthOverrides) })
 	s.fixConfig(easyAuthExtendedPath, allowVoiceChat)
@@ -297,12 +308,36 @@ func setFlatValues(text string, values map[string]string) string {
 // already has them, leaving every other line (comments included) as it is.
 // It reads only the block-style mappings AuthMe writes, not all of YAML.
 func setYAMLValues(text string, values map[string]string) string {
+	lines := strings.Split(text, "\n")
+	walkYAML(lines, func(i, indent int, key, path, value string) {
+		if want, ok := values[path]; ok && value != want {
+			lines[i] = lines[i][:indent] + key + ": " + want
+		}
+	})
+	return strings.Join(lines, "\n")
+}
+
+// yamlValue is the plain value of a dotted key in text, or "" if it has none.
+// It reads the block-style mappings Paper and AuthMe write, as setYAMLValues does.
+func yamlValue(text, path string) string {
+	found := ""
+	walkYAML(strings.Split(text, "\n"), func(_, _ int, _, p, value string) {
+		if p == path && found == "" {
+			found = strings.Trim(value, `"'`)
+		}
+	})
+	return found
+}
+
+// walkYAML calls fn for every line of block-style YAML that sets a plain
+// value, with the line's index and indent, its key, the key's dotted path
+// and the value (comments after it included).
+func walkYAML(lines []string, fn func(i, indent int, key, path, value string)) {
 	type level struct {
 		indent int
 		key    string
 	}
 	var stack []level
-	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		trimmed := strings.TrimLeft(line, " ")
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "-") {
@@ -326,11 +361,8 @@ func setYAMLValues(text string, values map[string]string) string {
 			stack = append(stack, level{indent, path})
 			continue
 		}
-		if want, ok := values[path]; ok && value != want {
-			lines[i] = line[:indent] + key + ": " + want
-		}
+		fn(i, indent, key, path, value)
 	}
-	return strings.Join(lines, "\n")
 }
 
 // fabricAPI is the library EasyAuth runs on; nearly every Fabric pack has it already.

@@ -36,12 +36,12 @@ type hostStats struct {
 	MemoryAvailableMb int64      `json:"memoryAvailableMb"`
 	DiskTotalMb       int64      `json:"diskTotalMb"`
 	DiskFreeMb        int64      `json:"diskFreeMb"`
+	BackupsSkipped    int        `json:"backupsSkipped"` // servers whose backups don't fit on the disk (see backup.go)
 }
 
 func (a *agent) stats(w http.ResponseWriter, r *http.Request) {
-	var list []containerSummary
-	query := url.Values{"all": {"1"}, "filters": {`{"label":["mchost.server"]}`}}
-	if a.handleDockerErr(w, a.docker.call(r.Context(), http.MethodGet, "/containers/json", query, nil, &list)) {
+	list, err := a.listServers(r.Context())
+	if a.handleDockerErr(w, err) {
 		return
 	}
 	servers := make([]serverStats, len(list))
@@ -122,7 +122,7 @@ func memoryUsed(usage int64, stats map[string]int64) int64 {
 }
 
 func (a *agent) hostStats() hostStats {
-	h := hostStats{CPUs: runtime.NumCPU()}
+	h := hostStats{CPUs: runtime.NumCPU(), BackupsSkipped: a.skippedBackups()}
 	// /proc isn't namespaced for these: inside the agent's container they describe the machine.
 	h.MemoryTotalMb, h.MemoryAvailableMb, _ = readMeminfo()
 	if b, err := os.ReadFile("/proc/loadavg"); err == nil {

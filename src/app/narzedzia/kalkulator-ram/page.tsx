@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { Plan } from "@prisma/client";
-import { auth } from "@/auth";
 import RamCalculator from "@/components/RamCalculator";
 import ToolFooter from "@/components/ToolFooter";
 import { getMessages, getPreferences } from "@/i18n/server";
@@ -15,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RamPage() {
-  const [{ locale, currency }, t, session] = await Promise.all([getPreferences(), getMessages(), auth()]);
+  const [{ locale, currency }, t] = await Promise.all([getPreferences(), getMessages()]);
   return (
     <main className="legal guide" lang="pl">
       <p className="guide-crumbs muted small">
@@ -30,7 +29,6 @@ export default async function RamPage() {
         planNames={t.plans}
         prices={Object.fromEntries(plans.map((p) => [p.id, formatPrice(p.price[currency], currency, locale)])) as Record<Plan, string>}
         locale={locale}
-        start={session?.user ? "/dashboard/new" : "/signup"}
       />
       <h2>Skąd te liczby?</h2>
       <ul>

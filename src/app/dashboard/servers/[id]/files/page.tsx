@@ -9,17 +9,21 @@ import { diskLimitMb, formatMb } from "@/lib/disk";
 import { format } from "@/i18n/messages";
 import { listFiles, searchFiles, type FileEntry, type FileHit } from "@/lib/agent";
 import { SearchArea, SearchForm, SearchResults } from "@/components/LiveSearch";
-import { Download, File, FileArchive, FileText, Folder } from "lucide-react";
+import { HardDrive, Trash2 } from "lucide-react";
 import { canChangeFiles, EDIT_MAX_BYTES, type FileError } from "@/lib/files";
 import { supportsPlugins } from "@/lib/plugins";
+import PanelTitle from "../PanelTitle";
 import FileBrowser, { type FileRow } from "./FileBrowser";
+import { panelTitle } from "@/lib/panelTitle";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ path?: string; zip?: string; q?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ path?: string; zip?: string; q?: string; show?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.files.title);
 
 export default async function FilesPage({ params, searchParams }: Props) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login");
-  const [{ id }, { path = "", zip, q = "" }] = await Promise.all([params, searchParams]);
+  const [{ id }, { path = "", zip, q = "", show }] = await Promise.all([params, searchParams]);
   const server = await getServerFor(id, session.user.id, "files");
   if (!server) notFound();
 
@@ -39,7 +43,7 @@ export default async function FilesPage({ params, searchParams }: Props) {
 
   return (
     <div className="stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="files">{t.title}</PanelTitle>
       {server.status === "AWAITING_PAYMENT" ? (
         <p className="notice">{t.notYet}</p>
       ) : query ? (
@@ -60,7 +64,21 @@ export default async function FilesPage({ params, searchParams }: Props) {
             {!found || found instanceof Error ? (
               <p className="notice warn">{t.searchFailed}</p>
             ) : (
-              <SearchHits id={server.id} query={query} hits={found.hits} truncated={found.truncated} partial={!!found.partial} locale={locale} t={t} />
+              <>
+                {found.hits.length > 0 && <p className="muted small">{format(t.searchFound, { n: found.hits.length })}</p>}
+                <FileBrowser
+                  key={query}
+                  id={server.id}
+                  dir=""
+                  query={query}
+                  rows={hitRows(found.hits, locale)}
+                  truncated={found.truncated}
+                  canChange={canChangeFiles(server)}
+                  zipError={zipError}
+                  t={t}
+                />
+                {found.partial && <p className="muted small">{t.searchPartial}</p>}
+              </>
             )}
           </SearchResults>
         </SearchArea>
@@ -99,8 +117,18 @@ export default async function FilesPage({ params, searchParams }: Props) {
               </span>
             ))}
           </nav>
+          <p className="row wrap">
+            <Link className="button secondary small" href={`/dashboard/servers/${server.id}/files/disk${dir === "." ? "" : `?path=${encodeURIComponent(dir)}`}`}>
+              <HardDrive size={15} aria-hidden /> {dir === "." ? t.disk.button : t.disk.folderButton}
+            </Link>
+            <Link className="button secondary small" href={`/dashboard/servers/${server.id}/files/kosz`}>
+              <Trash2 size={15} aria-hidden /> {t.trash.title}
+            </Link>
+          </p>
           <FileBrowser
+            key={show}
             id={server.id}
+            show={show}
             dir={dir === "." ? "" : dir}
             rows={fileRows(listing.entries, dir, locale)}
             truncated={listing.truncated}
@@ -113,7 +141,8 @@ export default async function FilesPage({ params, searchParams }: Props) {
           </p>
           {agent?.diskMb !== undefined && (
             <p className="muted small">
-              {format(t.usage, { used: formatMb(agent.diskMb, locale), limit: formatMb(diskLimitMb(server), locale) })}
+              {format(t.usage, { used: formatMb(agent.diskMb, locale), limit: formatMb(diskLimitMb(server), locale) })}{" "}
+              <Link href={`/dashboard/servers/${server.id}/files/disk`}>{t.disk.button}</Link>
             </p>
           )}
         </>
@@ -122,87 +151,12 @@ export default async function FilesPage({ params, searchParams }: Props) {
   );
 }
 
-type FilesText = Awaited<ReturnType<typeof getMessages>>["files"];
-
-/** Search results: each with the folder it's in, opening straight in the editor where it can. */
-function SearchHits(props: { id: string; query: string; hits: FileHit[]; truncated: boolean; partial: boolean; locale: string; t: FilesText }) {
-  const { id, query, hits, truncated, partial, locale, t } = props;
-  const base = `/dashboard/servers/${id}/files`;
-  const folder = (p: string) => (p ? `${base}?path=${encodeURIComponent(p)}` : base);
-  const words = query.toLowerCase().split(/\s+/).filter((w) => w && !w.includes("/"));
-  const rows = hits.map((h) => {
-    const parent = h.path.includes("/") ? h.path.slice(0, h.path.lastIndexOf("/")) : "";
-    const [row] = fileRows([{ name: h.path.slice(parent ? parent.length + 1 : 0), type: h.type, size: h.size, modified: h.modified }], parent || ".", locale);
-    return { ...row, parent };
+/** Search results as rows: each path is split into its folder and name. */
+function hitRows(hits: FileHit[], locale: string): FileRow[] {
+  return hits.flatMap((h) => {
+    const cut = h.path.lastIndexOf("/");
+    return fileRows([{ name: h.path.slice(cut + 1), type: h.type, size: h.size, modified: h.modified }], cut < 0 ? "." : h.path.slice(0, cut), locale);
   });
-  if (rows.length === 0) return <p className="muted">{format(t.searchNone, { q: query })}</p>;
-  return (
-    <>
-      <p className="muted small">{format(t.searchFound, { n: rows.length })}</p>
-      <div className="card file-card">
-        <ul className="file-list">
-          {rows.map((r) => (
-            <li key={r.path}>
-              <span className="file-name">
-                {r.dir ? (
-                  <Folder size={18} aria-hidden className="file-icon dir" />
-                ) : r.zip ? (
-                  <FileArchive size={18} aria-hidden className="file-icon" />
-                ) : r.editable ? (
-                  <FileText size={18} aria-hidden className="file-icon" />
-                ) : (
-                  <File size={18} aria-hidden className="file-icon" />
-                )}
-                <span className="file-hit">
-                  <Link href={r.dir ? folder(r.path) : r.editable ? `${base}/edit?path=${encodeURIComponent(r.path)}` : folder(r.parent)}>
-                    <Marked text={r.name} words={words} />
-                  </Link>
-                  <Link className="muted small file-hit-dir" href={folder(r.parent)} title={t.searchShowIn}>
-                    {r.parent ? `${r.parent}/` : t.searchTop}
-                  </Link>
-                </span>
-              </span>
-              <span className="file-meta muted small">
-                {r.size && `${r.size} · `}
-                {r.modified}
-              </span>
-              {r.file && (
-                <span className="file-actions">
-                  <a
-                    className="button secondary small"
-                    href={`/api/servers/${id}/files?path=${encodeURIComponent(r.path)}`}
-                    download
-                    title={t.download}
-                    aria-label={`${t.download}: ${r.name}`}
-                  >
-                    <Download size={15} aria-hidden />
-                  </a>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {truncated && <p className="muted small">{t.searchMore}</p>}
-      {partial && <p className="muted small">{t.searchPartial}</p>}
-    </>
-  );
-}
-
-/** The name with the typed words highlighted. */
-function Marked({ text, words }: { text: string; words: string[] }) {
-  const lower = text.toLowerCase();
-  const on = new Array<boolean>(text.length).fill(false);
-  for (const w of words) {
-    for (let i = lower.indexOf(w); i >= 0; i = lower.indexOf(w, i + 1)) on.fill(true, i, i + w.length);
-  }
-  const parts: { s: string; m: boolean }[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const last = parts[parts.length - 1];
-    if (last && last.m === on[i]) last.s += text[i];
-    else parts.push({ s: text[i], m: on[i] });
-  }
-  return <>{parts.map((p, i) => (p.m ? <mark key={i}>{p.s}</mark> : p.s))}</>;
 }
 
 // Text files the editor opens; others can still be downloaded.

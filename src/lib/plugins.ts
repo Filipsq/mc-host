@@ -126,8 +126,23 @@ export const ourLoginRuns = (s: Pick<Server, "edition" | "kind" | "version"> & {
   return !!loader && LOGIN_MODS[loader].versions.includes(s.version);
 };
 
-/** Bedrock players get in through the Geyser plugin, so crossplay is for Paper servers too. */
-export const canCrossplay = supportsPlugins;
+/** The oldest Minecraft version crossplay works on with a mod loader. */
+export const MOD_CROSSPLAY_FROM = "26.3";
+
+/**
+ * Bedrock players get in through Geyser: a plugin on Paper, a mod on Fabric and NeoForge.
+ * On Paper ViaVersion lets the newest Geyser into any version. The Geyser mod only runs on
+ * the version it's built for, and its builds before 26.3 don't know today's Bedrock.
+ * 26.4 never got a build (26.4.1 did). Forge and mod packs don't have it.
+ */
+export function canCrossplay(s: Pick<Server, "edition" | "kind" | "version">) {
+  if (supportsPlugins(s)) return true;
+  if (s.edition !== "JAVA" || (s.kind !== "fabric" && s.kind !== "neoforge")) return false;
+  if (s.version === "LATEST") return true;
+  const [year, drop] = s.version.split(".").map(Number);
+  const [fromYear, fromDrop] = MOD_CROSSPLAY_FROM.split(".").map(Number);
+  return s.version !== "26.4" && (year > fromYear || (year === fromYear && drop >= fromDrop));
+}
 
 /** A plain Java server, which lists mods too (it can't run them; picking them leads to a switch to Fabric). */
 export const offersModPicker = (s: Pick<Server, "edition" | "kind">) => s.edition === "JAVA" && s.kind === "vanilla";

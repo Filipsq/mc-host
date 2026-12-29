@@ -42,7 +42,7 @@ function clean(line: string) {
  * slow first start (a big plugin set can take minutes) visibly moves instead of
  * looking stuck and being clicked again (which starts it over).
  */
-export default function StartSteps({ id, t }: { id: string; t: T }) {
+export default function StartSteps({ id, note, t }: { id: string; note?: string; t: T }) {
   const [step, setStep] = useState(0);
   const [last, setLast] = useState("");
   useEffect(() => {
@@ -66,6 +66,7 @@ export default function StartSteps({ id, t }: { id: string; t: T }) {
   return (
     <div className="card start-steps" role="status" aria-live="polite">
       <b>{t.title}</b>
+      {note && <p className="small">{note}</p>}
       <ol>
         {t.steps.map((label, i) => {
           // The last step ("ready") is done as soon as it is reached.

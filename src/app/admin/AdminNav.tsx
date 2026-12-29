@@ -14,6 +14,7 @@ const LINKS = [
   ["/admin/announcement", "announcement"],
   ["/admin/reviews", "reviews"],
   ["/admin/hytale", "hytale"],
+  ["/admin/claude", "claude"],
 ] as const;
 
 type Props = { labels: Messages["admin"]["nav"]; counts: Partial<Record<(typeof LINKS)[number][1], number>> };

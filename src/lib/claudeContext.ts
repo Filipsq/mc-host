@@ -1,6 +1,7 @@
 import "server-only";
 import type { Server } from "@prisma/client";
 import { db } from "./db";
+import { membershipsOf } from "./access";
 import { readLogTail } from "./agent";
 import { getLiveDetails } from "./servers";
 import { getPluginInfos } from "./modrinth";
@@ -13,7 +14,7 @@ import { historyText, serverHistory } from "./serverEvents";
 // facts, live state, plugins, console and the chat) as text, so Fiq pastes it into
 // his Claude project instead of copying each part from the panel by hand.
 
-const ANSI = /\u001b?\[[0-9;]*m/g;
+export const ANSI = /\u001b?\[[0-9;]*m/g;
 const CHAT_MESSAGES = 20;
 const CONSOLE_LINES = 150;
 
@@ -80,24 +81,28 @@ async function chatLines(userId: string, take: number) {
     where: { chatId: userId, deletedAt: null },
     orderBy: { createdAt: "desc" },
     take,
-    select: { fromStaff: true, bot: true, body: true, createdAt: true, log: true, logServer: true, image: { select: { id: true } } },
+    select: { fromStaff: true, bot: true, body: true, createdAt: true, log: true, logServer: true, image: { select: { id: true } }, file: { select: { name: true } } },
   });
   return recent.reverse();
 }
 
 const chatText = (messages: Awaited<ReturnType<typeof chatLines>>) =>
   messages
-    .map((m) => `[${time(m.createdAt)}] ${m.bot ? "Bot" : m.fromStaff ? "Admin" : "Klient"}: ${m.body}${m.image ? " [wysłał zdjęcie]" : ""}${m.log ? ` [dołączył konsolę serwera ${m.logServer}]` : ""}`)
+    .map((m) => `[${time(m.createdAt)}] ${m.bot ? "Bot" : m.fromStaff ? "Admin" : "Klient"}: ${m.body}${m.image ? " [wysłał zdjęcie]" : ""}${m.file ? ` [wysłał plik ${m.file.name}]` : ""}${m.log ? ` [dołączył konsolę serwera ${m.logServer}]` : ""}`)
     .join("\n");
 
 /** The text for a customer's chat: who they are, their servers (consoles of those that are down) and the chat. */
 export async function chatContextText(userId: string): Promise<string | null> {
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { email: true, locale: true, createdAt: true, servers: { orderBy: { createdAt: "desc" }, take: 6, select: SERVER_FIELDS } },
+    select: { id: true, email: true, emailVerifiedAt: true, locale: true, createdAt: true, servers: { orderBy: { createdAt: "desc" }, take: 6, select: SERVER_FIELDS } },
   });
   if (!user) return null;
-  const [servers, messages] = await Promise.all([Promise.all(user.servers.map(describeServer)), chatLines(userId, CHAT_MESSAGES)]);
+  const [servers, messages, shared] = await Promise.all([
+    Promise.all(user.servers.map(describeServer)),
+    chatLines(userId, CHAT_MESSAGES),
+    membershipsOf(user),
+  ]);
   // Most chats are about a server that won't start, so the consoles of those that are down or starting go too.
   const down: ServerFacts[] = [];
   for (const s of user.servers) {
@@ -109,7 +114,10 @@ export async function chatContextText(userId: string): Promise<string | null> {
   const sentLog = [...messages].reverse().find((m) => m.log && !m.fromStaff);
   return [
     `Pomóż mi odpisać klientowi na czacie pomocy ${BRAND_NAME}. Dane z panelu (${time(new Date())}):`,
-    `Klient: ${user.email}, konto od ${day(user.createdAt)}, język ${user.locale}.`,
+    `Klient: ${user.email}, konto od ${day(user.createdAt)}, język ${user.locale}, e-mail ${user.emailVerifiedAt ? "potwierdzony" : "niepotwierdzony"}.`,
+    shared.length
+      ? `Serwery znajomych, do których dodano ten adres:\n${shared.map((m) => `- „${m.server.name}” (id ${m.server.id}${m.server.subdomain ? `, ${m.server.subdomain}.mchosting.pl` : ""}): ${m.userId ? "klient go widzi" : "klient go nie widzi, bo nie potwierdził e-maila"}`).join("\n")}`
+      : "Serwery znajomych: nikt nie dodał tego adresu do swojego serwera.",
     servers.length ? servers.join("\n\n") : "Klient nie ma jeszcze serwerów.",
     ...consoles,
     sentLog?.log ? `Konsola, którą klient wysłał na czacie (serwer ${sentLog.logServer}):\n\`\`\`\n${sentLog.log.split("\n").slice(-CONSOLE_LINES).join("\n")}\n\`\`\`` : "",

@@ -6,12 +6,14 @@ import { defaultLocale, isLocale, type Currency, type Locale } from "@/i18n/conf
 import { db } from "./db";
 import { stripe, stripeTestMode } from "./stripe";
 import { cashbillEnabled, createCashbillPayment } from "./cashbill";
+import { claimPayment } from "./claimPayment";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
 import { sendPush } from "./push";
 import { planById } from "./plans";
 import { canSellMemory, heldMemoryMb } from "./capacity";
 import { addonList } from "./addons";
+import { logRefusal } from "./refusals";
 import { fulfillPayment, priceFor } from "./billing";
 import type { PeriodDays } from "./periods";
 
@@ -119,8 +121,7 @@ export async function fulfillGiftPurchase(paymentId: string): Promise<boolean> {
   const gift = await db.giftCode.findUnique({ where: { paymentId } });
   if (!gift) return false;
   const now = new Date();
-  const claimed = await db.payment.updateMany({ where: { id: paymentId, status: "PENDING" }, data: { status: "PAID", paidAt: now } });
-  if (claimed.count === 0) return true;
+  if (!(await claimPayment(paymentId, now))) return true;
   const paid = await db.giftCode.update({
     where: { id: gift.id },
     data: { paidAt: now, expiresAt: new Date(now.getTime() + GIFT_VALID_DAYS * DAY) },
@@ -183,6 +184,8 @@ export async function redeemGift(
     // As when paying: the extra memory on its machine, or the whole plan on one it can move to.
     const planMb = planById(gift.plan).ramGb * 1024;
     if (!(await canSellMemory(planMb - heldMemoryMb(server), planMb, server.node)) && !(await canSellMemory(planMb))) {
+      // The billing job doesn't delete a server someone has just tried to pay for.
+      await logRefusal("upgradeSoldOut", { plan: gift.plan, userId, serverId: server.id, node: server.node });
       return { error: "soldOut" };
     }
   }

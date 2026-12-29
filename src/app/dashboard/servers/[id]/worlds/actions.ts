@@ -28,10 +28,10 @@ import { fitAddonsToVersion, newWorldVersions } from "@/lib/addonVersions";
 import { undoSnapshot } from "@/lib/undoChange";
 import type { Messages } from "@/i18n/messages";
 import { isMinecraft } from "@/lib/otherGames";
-import { backupsFor } from "@/lib/addons";
+import { startJob, wantsBackup } from "@/lib/serverJob";
 
 export type WorldError = keyof Messages["worlds"]["errors"] | FileError;
-export type WorldState = { error?: WorldError; values?: Record<string, string> };
+export type WorldState = { started?: boolean; error?: WorldError; values?: Record<string, string> };
 
 /** The server, if the user may change its files and it's on the game host. */
 async function worldServer(id: string): Promise<Server | WorldError> {
@@ -85,13 +85,16 @@ export async function switchWorldAction(id: string, name: string): Promise<World
     const world = worlds.find((w) => w.name === name);
     if (!world) return { error: "notFound" };
     if (server.edition === "JAVA" && worldNeedsNewer(world, server.version)) return { error: "worldTooNew" };
-    await playWorld(server, name);
   } catch (err) {
     return { error: worldError(err) };
   }
-  await logServerEvent(server, "worldSwitch", name);
-  revalidatePath(`/dashboard/servers/${id}`);
-  redirect(`/dashboard/servers/${id}/worlds?switched=${encodeURIComponent(name)}`);
+  await startJob(server.id, "world", { steps: ["rebuild"] }, async () => {
+    await playWorld(server, name);
+    await logServerEvent(server, "worldSwitch", name);
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    return `/dashboard/servers/${id}/worlds?switched=${encodeURIComponent(name)}`;
+  });
+  return { started: true };
 }
 
 export async function newWorldAction(id: string, _: WorldState, form: FormData): Promise<WorldState> {
@@ -107,17 +110,15 @@ export async function newWorldAction(id: string, _: WorldState, form: FormData):
   // A new world is made by the version it starts on, and one made by 26.x can't go back
   // to 1.x, so the version is picked here. Mod loaders change it in Settings (mods follow it).
   const version = (await newWorldVersions(server)).find((v) => v === values.version);
-  let dropped: string[];
-  try {
+  await startJob(server.id, "world", { steps: ["rebuild"] }, async () => {
     // An empty seed is made up here: a seed left unset would keep the last world's.
-    dropped = await playWorld(server, name, { seed: seed || randomSeed(), type, version });
-  } catch (err) {
-    return { error: worldError(err), values };
-  }
-  await logServerEvent(server, "worldNew", `${name}${version && version !== server.version ? `, wersja ${server.version} → ${version}` : ""}${seed ? `, seed ${seed}` : ""}`);
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  const params = new URLSearchParams({ switched: name, ...(dropped.length && { dropped: dropped.join(", ").slice(0, 300) }) });
-  redirect(`/dashboard/servers/${id}/worlds?${params}`);
+    const dropped = await playWorld(server, name, { seed: seed || randomSeed(), type, version });
+    await logServerEvent(server, "worldNew", `${name}${version && version !== server.version ? `, wersja ${server.version} → ${version}` : ""}${seed ? `, seed ${seed}` : ""}`);
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    const params = new URLSearchParams({ switched: name, ...(dropped.length && { dropped: dropped.join(", ").slice(0, 300) }) });
+    return `/dashboard/servers/${id}/worlds?${params}`;
+  });
+  return { started: true, values };
 }
 
 export async function importWorldAction(id: string, upload: string, name: string, play: boolean): Promise<WorldState> {
@@ -165,7 +166,8 @@ export async function deleteWorldAction(id: string, name: string): Promise<World
 /**
  * Deletes the Java world's land farther than the chosen distance from the
  * middle (agent/trim.go), after a backup when the plan has them and the owner
- * kept it ticked. The server must be off.
+ * kept it ticked. The server must be off. The work goes on after the answer
+ * (src/lib/serverJob.ts).
  */
 export async function trimWorldAction(id: string, _: WorldState, form: FormData): Promise<WorldState> {
   const values = Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)]));
@@ -180,26 +182,20 @@ export async function trimWorldAction(id: string, _: WorldState, form: FormData)
   if (!Number.isInteger(radius) || radius < TRIM_MIN_RADIUS || radius > TRIM_MAX_RADIUS || Math.abs(x) > TRIM_MAX_RADIUS || Math.abs(z) > TRIM_MAX_RADIUS)
     return { error: "badRadius", values };
   if (values.confirm !== "on") return { error: "confirm", values };
-  const backup = values.backup === "on" && backupsFor(server) > 0;
-  let result: { files: number; bytes: number };
+  const backup = values.backup === "on" && wantsBackup(server, true);
   try {
     // Checked first, so a running server isn't backed up for nothing.
     const state = await agent.getServerState(server.id);
     if (state.state === "running" || state.state === "restarting") return { error: "running", values };
-    if (backup) {
-      try {
-        await agent.createBackup(server.id);
-      } catch (err) {
-        console.error("pre-trim backup failed", server.id, err);
-        return { error: "backupFailed", values };
-      }
-    }
-    result = await agent.trimWorld(server.id, name, { x, z, radius });
   } catch (err) {
     return { error: worldError(err), values };
   }
-  await logServerEvent(server, "worldTrim", `${name}, promień ${radius} wokół ${x},${z}, usunięto ${result.files} plików`);
-  revalidatePath(`/dashboard/servers/${id}`, "layout");
-  const params = new URLSearchParams({ world: name, x: String(x), z: String(z), done: `${result.files}.${result.bytes}.${radius}`, ...(backup && { backup: "1" }) });
-  redirect(`/dashboard/servers/${id}/worlds/trim?${params}`);
+  await startJob(server.id, "trim", { backup, steps: ["files"] }, async () => {
+    const result = await agent.trimWorld(server.id, name, { x, z, radius });
+    await logServerEvent(server, "worldTrim", `${name}, promień ${radius} wokół ${x},${z}, usunięto ${result.files} plików`);
+    revalidatePath(`/dashboard/servers/${id}`, "layout");
+    const params = new URLSearchParams({ world: name, x: String(x), z: String(z), done: `${result.files}.${result.bytes}.${radius}`, ...(backup && { backup: "1" }) });
+    return `/dashboard/servers/${id}/worlds/trim?${params}`;
+  });
+  return { started: true, values };
 }

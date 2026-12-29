@@ -34,6 +34,7 @@ var (
 
 type diskUse struct {
 	bytes int64
+	trash int64 // how much of it is the trash (trash.go)
 	at    time.Time
 }
 
@@ -124,23 +125,29 @@ func (a *agent) diskUsed(ctx context.Context, id string, maxAge time.Duration) (
 	return a.measureDisk(ctx, id)
 }
 
-// measureDisk adds up the space the server's files take on disk (links aren't followed).
+// measureDisk adds up the space the server's files take on disk (links aren't
+// followed). What has been in the trash long enough goes first, and all of the
+// trash when the server is over its limit with it.
 func (a *agent) measureDisk(ctx context.Context, id string) (int64, error) {
 	s, err := a.openFiles(ctx, id)
 	if err != nil {
 		return 0, err
 	}
 	defer s.Close()
-	var total int64
-	err = fs.WalkDir(s.root.FS(), ".", func(_ string, d fs.DirEntry, err error) error {
+	s.purgeTrash(time.Now())
+	var total, trash int64
+	err = fs.WalkDir(s.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // removed while we looked; the game changes files all the time
 		}
 		if fi, err := d.Info(); err == nil {
+			size := fi.Size()
 			if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-				total += st.Blocks * 512
-			} else {
-				total += fi.Size()
+				size = st.Blocks * 512
+			}
+			total += size
+			if topDir(p) == trashDir {
+				trash += size
 			}
 		}
 		return ctx.Err()
@@ -148,7 +155,13 @@ func (a *agent) measureDisk(ctx context.Context, id string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	a.diskUsage.Store(id, diskUse{bytes: total, at: time.Now()})
+	if limit := a.diskLimit(id); limit > 0 && total > limit && trash > 0 {
+		if err := s.root.RemoveAll(trashDir); err == nil {
+			log.Printf("trash: %s emptied, %d MB to fit its limit", id, trash>>20)
+			total, trash = total-trash, 0
+		}
+	}
+	a.diskUsage.Store(id, diskUse{bytes: total, trash: trash, at: time.Now()})
 	return total, nil
 }
 
@@ -185,6 +198,10 @@ func (a *agent) quotaRoom(ctx context.Context, s *serverFiles, name string) (int
 	used, err := a.measureDisk(ctx, s.id)
 	if err != nil {
 		return 0, err
+	}
+	// The trash makes room: the measurement after the upload empties it if it must.
+	if u, ok := a.cachedDiskUse(s.id); ok {
+		used -= u.trash
 	}
 	var old int64
 	if name != "" {

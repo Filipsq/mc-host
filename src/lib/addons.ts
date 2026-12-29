@@ -80,6 +80,15 @@ export function domainUntilAfter(s: Pick<Server, "domainUntil">, days: number, n
 export const hasOwnDomain = (s: Pick<Server, "plan" | "addons" | "edition" | "domainUntil">, now = new Date()) =>
   s.edition === "JAVA" && (serverAddons(s).includes("domain") || domainPaidFor(s, now));
 
+/**
+ * The site's own domain by itself (mchosting.pl) as a server's address: its
+ * players reach our router anyway, so an admin can lead them to one server of
+ * ours (mainAddressAction). It's kept in customDomain like an own domain, but
+ * nobody buys it, so it needs no add-on and never runs out.
+ */
+export const MAIN_ADDRESS = (process.env.GAME_DOMAIN ?? "localhost").toLowerCase();
+export const hasMainAddress = (s: Pick<Server, "edition" | "customDomain">) => s.edition === "JAVA" && s.customDomain === MAIN_ADDRESS;
+
 // The smallest amount Stripe takes in each currency.
 export const STRIPE_MINIMUM: Record<Currency, number> = { PLN: 2, EUR: 0.5, USD: 0.5, GBP: 0.3 };
 

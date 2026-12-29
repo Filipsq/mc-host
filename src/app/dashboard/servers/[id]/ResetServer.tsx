@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { RotateCcw, TriangleAlert } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { RESET_KINDS, type ResetKind } from "@/lib/serverReset";
 import { resetServerAction } from "./reset/actions";
 import NoticeDialog from "./NoticeDialog";
+import { useServerJob } from "./JobProvider";
 
 type Props = {
   id: string;
@@ -14,15 +15,17 @@ type Props = {
   versions: Record<ResetKind, string[]>;
   /** Whether the plan makes a backup before the reset. */
   backup: boolean;
+  /** A small button, for a card's title row. */
+  small?: boolean;
   t: Messages["serverReset"];
 };
 
 /**
- * "Resetuj serwer" beside "Zmień ustawienia": a window to pick Paper or a mod
+ * "Resetuj serwer" on the overview, beside the settings: a window to pick Paper or a mod
  * loader and a version, then a second step that says what goes and asks the
  * owner to tick that they understand before the red button works.
  */
-export default function ResetServer({ id, current, versions, backup, t }: Props) {
+export default function ResetServer({ id, current, versions, backup, small, t }: Props) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"pick" | "confirm">("pick");
   const startKind = (RESET_KINDS as readonly string[]).includes(current.kind) ? (current.kind as ResetKind) : "vanilla";
@@ -31,6 +34,12 @@ export default function ResetServer({ id, current, versions, backup, t }: Props)
   const [keepWorlds, setKeepWorlds] = useState(false);
   const [sure, setSure] = useState(false);
   const [state, action, pending] = useActionState(resetServerAction.bind(null, id), {});
+  const { watch } = useServerJob();
+  useEffect(() => {
+    if (!state.started) return;
+    setOpen(false);
+    watch();
+  }, [state, watch]);
 
   const pickKind = (k: ResetKind) => {
     setKind(k);
@@ -46,7 +55,7 @@ export default function ResetServer({ id, current, versions, backup, t }: Props)
 
   return (
     <>
-      <button type="button" className="secondary" onClick={() => setOpen(true)}>
+      <button type="button" className={small ? "secondary small" : "secondary"} onClick={() => setOpen(true)}>
         {t.button}
       </button>
       <NoticeDialog
@@ -129,7 +138,6 @@ export default function ResetServer({ id, current, versions, backup, t }: Props)
                   <strong>{t.sure}</strong>
                 </span>
               </label>
-              {pending && <p className="muted small">{t.slow}</p>}
               {state.error && !pending && <p className="error">{t.errors[state.error]}</p>}
             </>
           )}

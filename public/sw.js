@@ -43,8 +43,9 @@ self.addEventListener("push", (event) => {
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-96.png",
       data: { url: data.url || "/dashboard" },
-      // A newer notice about the same page replaces the older one.
+      // A newer notice about the same page replaces the older one, and still makes a sound.
       tag: data.url || "mchosting",
+      renotify: true,
     }),
   );
 });

@@ -3,30 +3,35 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { getServerState, AgentError } from "@/lib/agent";
-import { addressLabel, liveStateFrom } from "@/lib/servers";
+import { addressLabel, javaHost, liveStateFrom } from "@/lib/servers";
 import { isServerKind } from "@/lib/modpacks";
 import { diskLimitMb } from "@/lib/disk";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { formats } from "../../format";
+import { format } from "@/i18n/messages";
 import { EDITION_NAMES } from "@/lib/editions";
 import PaymentTable from "../../PaymentTable";
-import { AddonsForm, DeleteButton, DeployKeyForm, GiftForm, MoveForm, PlanChangeForm, SlotsForm } from "./AdminServerActions";
+import { AddonsForm, AiLimitForm, DeleteButton, DeployKeyForm, GiftForm, MainAddressForm, MoveForm, PlanChangeForm, SlotsForm, TestCopyForm } from "./AdminServerActions";
+import { creditPercent } from "@/lib/assistant";
 import { nodes } from "@/lib/nodes";
 import { plans } from "@/lib/plans";
-import { ADDONS, addonFits } from "@/lib/addons";
+import { ADDONS, MAIN_ADDRESS, addonFits, backupsFor, hasMainAddress } from "@/lib/addons";
 import CopyForClaude from "@/components/CopyForClaude";
 import { HistoryList } from "../../ServerInfoCards";
 import { serverHistory } from "@/lib/serverEvents";
+import { canTestCopy } from "@/lib/testCopy";
 
 type Props = { params: Promise<{ id: string }> };
 
 export default async function AdminServer({ params }: Props) {
-  await requireAdmin();
+  const session = await requireAdmin();
   const { id } = await params;
   const server = await db.server.findUnique({
     where: { id },
     include: {
       owner: { select: { id: true, email: true } },
+      testCopyOf: { select: { id: true, name: true } },
+      testCopy: { select: { id: true, name: true, testCopyAt: true, testCopyUnfinished: true } },
       members: { orderBy: { createdAt: "asc" }, select: { email: true, userId: true } },
       payments: {
         orderBy: { createdAt: "desc" },
@@ -75,6 +80,9 @@ export default async function AdminServer({ params }: Props) {
     [t.columns.paidUntil, server.plan !== "FREE" && server.paidUntil ? f.dateTime(server.paidUntil) : "–"],
     [t.reminderSent, server.reminderSentFor ? f.dateTime(server.reminderSentFor) : "–"],
     [t.columns.created, f.dateTime(server.createdAt)],
+    ...(server.testCopyOf
+      ? [[t.testCopy.copyOf, <Link key="t" href={`/admin/servers/${server.testCopyOf.id}`}>{server.testCopyOf.name}</Link>] as [string, React.ReactNode]]
+      : []),
     ["ID", <span key="i" className="mono">{server.id}</span>],
     ["Port", server.port ?? "–"],
     [t.move.machine, <span key="n" className="mono">{server.node}</span>],
@@ -143,6 +151,35 @@ export default async function AdminServer({ params }: Props) {
             <h3>{t.slots.title}</h3>
             <p className="muted small">{t.slots.hint}</p>
             <SlotsForm id={server.id} slots={server.playerSlots} t={t.slots} />
+          </section>
+        )}
+        <section className="card stack">
+          <h3>{t.aiLimit.title}</h3>
+          <p className="muted small">{t.aiLimit.hint}</p>
+          {server.aiUntil && (
+            <p className="small">{format(t.aiLimit.left, { percent: creditPercent(server), level: all.assistant.levels[server.aiLevel].name, date: f.dateTime(server.aiUntil) })}</p>
+          )}
+          <AiLimitForm id={server.id} t={t.aiLimit} />
+        </section>
+        {server.edition === "JAVA" && server.subdomain && (
+          <section className="card stack">
+            <h3>{format(t.mainAddress.title, { domain: MAIN_ADDRESS })}</h3>
+            <p className="muted small">{format(t.mainAddress.hint, { domain: MAIN_ADDRESS, address: javaHost(server) })}</p>
+            <MainAddressForm id={server.id} name={server.name} domain={MAIN_ADDRESS} on={hasMainAddress(server)} t={t.mainAddress} />
+          </section>
+        )}
+        {canTestCopy(server, session.user.id) && (
+          <section className="card stack">
+            <h3>{t.testCopy.title}</h3>
+            <p className="muted small">{t.testCopy.hint}</p>
+            {server.testCopy && (
+              <p className="small">
+                <Link href={`/admin/servers/${server.testCopy.id}`}>{server.testCopy.name}</Link>
+                {": "}
+                {server.testCopy.testCopyAt && !server.testCopy.testCopyUnfinished ? format(t.testCopy.filled, { date: f.dateTime(server.testCopy.testCopyAt) }) : t.testCopy.unfinished}
+              </p>
+            )}
+            <TestCopyForm id={server.id} exists={server.testCopy !== null} onlyBackup={backupsFor(server) === 1} t={t.testCopy} />
           </section>
         )}
         {server.edition === "JAVA" && (

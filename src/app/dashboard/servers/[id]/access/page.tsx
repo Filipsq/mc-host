@@ -6,8 +6,13 @@ import { format } from "@/i18n/messages";
 import { MEMBERS_MAX, SERVER_PERMS, getServerFor, isPerm } from "@/lib/access";
 import { addonType } from "@/lib/plugins";
 import { planById } from "@/lib/plans";
+import PanelTitle from "../PanelTitle";
 import InviteForm from "./InviteForm";
+import StartLinkCard from "./StartLinkCard";
 import FriendRow from "./FriendRow";
+import { panelTitle } from "@/lib/panelTitle";
+
+export const generateMetadata = panelTitle((t) => t.access.title);
 
 export default async function AccessPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -28,11 +33,13 @@ export default async function AccessPage({ params }: { params: Promise<{ id: str
   return (
     <div className="wide-form stack">
       <header className="stack-tight">
-        <h2>{t.title}</h2>
+        <PanelTitle page="access">{t.title}</PanelTitle>
         <p className="muted">{t.intro}</p>
       </header>
 
       <InviteForm id={server.id} perms={perms} full={friends.length >= MEMBERS_MAX} t={t} />
+
+      <StartLinkCard server={server} all={all} />
 
       <section className="stack">
         <h2>

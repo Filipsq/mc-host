@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -88,6 +89,8 @@ var (
 	kinds = map[string]bool{"vanilla": true, "skyblock": true, "skymap": true, "halloween": true, "minigames": true, "oneblock": true, "modpack": true, "fabric": true, "forge": true, "neoforge": true}
 	// The image's TYPE for each mod loader.
 	loaderTypes = map[string]string{"fabric": "FABRIC", "forge": "FORGE", "neoforge": "NEOFORGE"}
+	// Where the image takes the loader's build from.
+	loaderVersionEnv = map[string]string{"fabric": "FABRIC_LOADER_VERSION", "forge": "FORGE_VERSION", "neoforge": "NEOFORGE_VERSION"}
 	// The plugins (from Modrinth) each game mode needs on Paper.
 	gameModePlugins = map[string]string{"skyblock": "bentobox,bskyblock", "oneblock": "bentobox,aoneblock"}
 	// Kinds that run on Paper, so they take plugins (AuthMe among them, for non-premium).
@@ -109,6 +112,20 @@ const authMe = "9js4IEHC"
 // ViaVersion (on Modrinth) lets it into a server running an older one.
 
 const viaVersion = "viaversion"
+
+// On Fabric and NeoForge they're mods, which are on Modrinth, so the image
+// installs them with the owner's (by ID, so one the owner added too isn't listed
+// twice). There's no ViaVersion for them: a build runs on one Minecraft version
+// only, and the panel offers crossplay where it knows today's Bedrock.
+const (
+	geyserMod    = "wKkoqHrH"
+	floodgateMod = "bWrNNfkb"
+)
+
+// crossplayKind is whether a Java server of kind can take Bedrock players.
+func crossplayKind(kind string) bool {
+	return paperKinds[kind] || kind == "fabric" || kind == "neoforge"
+}
 
 // The port Geyser listens on inside the container (Bedrock's usual one).
 const geyserPort = "19132/udp"
@@ -138,9 +155,12 @@ func pluginEnv(kind, version string, plugins []string, pins map[string]string, l
 	if login {
 		projects = append(projects, loginAddon(kind, version))
 	}
-	if crossplay {
+	if crossplay && paperKinds[kind] {
 		// Optional: a server already on the newest version doesn't need it.
 		projects = append(projects, viaVersion+"?")
+	} else if crossplay {
+		// Optional too: with no build for the version yet, Java players still get in.
+		projects = append(projects, geyserMod+"?", floodgateMod+"?")
 	}
 	var curseforge []string
 	for _, p := range plugins {
@@ -248,6 +268,7 @@ type agent struct {
 	terrariaUp sync.Map // Terraria server id -> time.Time it was last seen still loading (see idle.go)
 	autostops  sync.Map // server id -> autostopExit, whether its last nonzero exit was going to sleep
 	readyLogs  sync.Map // server id -> readyCheck, whether this run's log has reached "Done (" (see ready.go)
+	noBackup   sync.Map // server id -> true while its backups are skipped for lack of disk space (see backup.go)
 	repairs    sync.Map // server id -> *repairState, starts after crashes (see autorepair.go)
 
 	repairStart func(context.Context, string) error // tests: what auto-repair calls instead of startServer
@@ -257,11 +278,14 @@ type agent struct {
 	progress   startProgressCache // last start step read per server, for the server list (startprogress.go)
 	starts     *startQueue        // at most this many servers start at once (startqueue.go); nil: no limit
 	serverList serverList         // the server containers, asked of Docker once for everyone (servercache.go)
+	memGuard   memGuard           // keeps some memory free on the machine (memguard.go)
 	restoreMu  sync.Mutex         //
 	restoring  map[string]bool    // paid servers being brought back after a restart (startqueue.go)
 	repairSeen sync.Map           // container ID -> true: a stop auto-repair has looked at and left (autorepair.go)
 	udpPorts   sync.Map           // container ID -> the Bedrock port it publishes, 0 for none (bedrock.go)
 	boundPorts sync.Map           // container ID -> the host ports it publishes (ports.go)
+	realIP     sync.Map           // server ID -> whether it reads players' real addresses (realip.go)
+	kernel     kernelLog          // what the kernel killed or complained about (kernellog.go)
 }
 
 func main() {
@@ -325,6 +349,11 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	if own, err := newRotatingLog(filepath.Join(a.stateDir, "agent.log")); err == nil {
+		log.SetOutput(io.MultiWriter(os.Stderr, own)) // for the diagnostics (diaglog.go)
+	} else {
+		log.Printf("agent log file: %v", err)
+	}
 	a.loadDiskLimits()
 	a.loadPeerRoutes()
 	a.loadHostAliases()
@@ -356,6 +385,8 @@ func main() {
 	go a.watchMetrics(context.Background())
 	go a.watchCrashes(context.Background())
 	go a.watchBedrockPorts(context.Background())
+	go a.watchMemory(context.Background())
+	go a.watchKernel()
 	go a.warmCrossplay()
 
 	gameAddr := envOr("GAME_ADDR", ":25565")
@@ -363,7 +394,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("game listener: %v", err)
 	}
-	rt := &router{lookup: a.lookupRoute, wake: a.wake, dial: dialTCP, progress: a.startProgress}
+	rt := &router{lookup: a.lookupRoute, wake: a.wake, dial: dialTCP, progress: a.startProgress,
+		peerHeader: os.Getenv("PEER_REAL_IP") == "on"}
 	go func() { log.Fatal(rt.serve(ln)) }()
 	log.Printf("routing Java players on %s", gameAddr)
 
@@ -378,6 +410,7 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("GET /stats", a.stats)
 	// The machine alone, without asking Docker about every server: quick enough to ask before a start.
 	mux.HandleFunc("GET /host", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, a.hostStats()) })
+	a.diagRoutes(mux) // read-only looks for the site's diagnostics (diag.go)
 	mux.HandleFunc("GET /containers", a.containersList)
 	mux.HandleFunc("GET /ports", a.ports)
 	mux.HandleFunc("PUT /disk-limits", a.putDiskLimits)
@@ -404,16 +437,24 @@ func (a *agent) routes() http.Handler {
 	mux.HandleFunc("GET /servers/{id}/backups/{file}", a.backupDownload)
 	mux.HandleFunc("POST /servers/{id}/backups/{file}/restore", a.backupRestore)
 	mux.HandleFunc("PUT /servers/{id}/backups/{file}", a.backupUpload)
+	mux.HandleFunc("DELETE /servers/{id}/backups/{file}", a.backupDelete)
 	mux.HandleFunc("GET /servers/{id}/export", a.exportFiles)
 	mux.HandleFunc("PUT /servers/{id}/import", a.importFiles)
+	mux.HandleFunc("PUT /servers/{id}/backups/{file}/keep", a.backupKeep)
+	mux.HandleFunc("DELETE /servers/{id}/backups/{file}/keep", a.backupKeep)
+	mux.HandleFunc("GET /servers/{id}/trash", a.trashList)
+	mux.HandleFunc("DELETE /servers/{id}/trash", a.trashEmpty)
+	mux.HandleFunc("POST /servers/{id}/trash/{item}/restore", a.trashRestore)
 	mux.HandleFunc("GET /servers/{id}/files", a.filesList)
 	mux.HandleFunc("DELETE /servers/{id}/files", a.filesDelete)
 	mux.HandleFunc("GET /servers/{id}/files/content", a.filesRead)
 	mux.HandleFunc("PUT /servers/{id}/files/content", a.filesWrite)
+	mux.HandleFunc("PUT /servers/{id}/files/part", a.filesWritePart)
 	mux.HandleFunc("POST /servers/{id}/files/mkdir", a.filesMkdir)
 	mux.HandleFunc("POST /servers/{id}/files/rename", a.filesRename)
 	mux.HandleFunc("POST /servers/{id}/files/unzip", a.filesUnzip)
 	mux.HandleFunc("POST /servers/{id}/files/zip", a.filesZip)
+	mux.HandleFunc("POST /servers/{id}/resourcepack/merge", a.packMerge)
 	mux.HandleFunc("GET /servers/{id}/files/search", a.filesSearch)
 	mux.HandleFunc("GET /servers/{id}/bedrock-packs", a.bedrockPacksList)
 	mux.HandleFunc("POST /servers/{id}/bedrock-packs/import", a.bedrockPacksImport)
@@ -512,6 +553,9 @@ type createRequest struct {
 	ModpackVersion string `json:"modpackVersion"`
 	// The pack's mod loader (fabric, forge, neoforge or quilt), so a non-premium pack gets the right login mod.
 	ModpackLoader string `json:"modpackLoader"`
+	// The build of Fabric, Forge or NeoForge the owner picked, for a mod loader
+	// server or a CurseForge pack; the image's own choice if empty.
+	LoaderVersion string `json:"loaderVersion"`
 	// A CurseForge pack's official server pack (its file ID) and the mods the image
 	// may not download, which the agent takes from it (serverpack.go).
 	ModpackServerPack string   `json:"modpackServerPack"`
@@ -536,8 +580,10 @@ type createRequest struct {
 
 var (
 	validVersion = regexp.MustCompile(`^(LATEST|\d+\.\d+(\.\d+)?)$`)
-	validPlayer  = regexp.MustCompile(`^[\p{L}\p{N} _-]{1,32}$`)
-	validSeed    = regexp.MustCompile(`^[\p{L}\p{N} _-]{0,32}$`)
+	// "21.1.77", "21.11.0-beta", "0.16.9" (src/lib/loaderVersions.ts BUILD)
+	validLoaderVersion = regexp.MustCompile(`^\d+(\.\d+){1,4}(-beta)?$`)
+	validPlayer        = regexp.MustCompile(`^[\p{L}\p{N} _-]{1,32}$`)
+	validSeed          = regexp.MustCompile(`^[\p{L}\p{N} _-]{0,32}$`)
 	// server.properties names for each world type, which every version since 1.16 understands.
 	javaLevelTypes    = map[string]string{"normal": "default", "flat": "flat", "large_biomes": "largebiomes", "amplified": "amplified"}
 	bedrockLevelTypes = map[string]string{"normal": "DEFAULT", "flat": "FLAT"}
@@ -655,8 +701,10 @@ func (req *createRequest) validate() error {
 		return errors.New("our login addon needs Paper, or a mod loader (or a pack on one) on a version its login mod runs on; send ownLogin otherwise")
 	case req.ModpackLoader != "" && req.Kind != "modpack":
 		return errors.New("modpackLoader is for a modpack server")
-	case req.Crossplay && (req.Edition != "JAVA" || !paperKinds[req.Kind]):
-		return errors.New("only Java servers on Paper can run crossplay")
+	case req.LoaderVersion != "" && (!validLoaderVersion.MatchString(req.LoaderVersion) || (loaderTypes[req.Kind] == "" && !(req.Kind == "modpack" && req.curseforge()))):
+		return errors.New("loaderVersion must be a build number, for a mod loader server or a CurseForge pack")
+	case req.Crossplay && (req.Edition != "JAVA" || !crossplayKind(req.Kind)):
+		return errors.New("only Java servers on Paper, Fabric or NeoForge can run crossplay")
 	case req.HubLink != nil && (req.Edition != "JAVA" || !paperKinds[req.Kind]):
 		return errors.New("only Java servers on Paper can link to the hub")
 	case req.HubLink.valid() != nil:
@@ -823,22 +871,27 @@ func (a *agent) recreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer a.lockServer(req.ID)() // not mid-backup or mid-restore
+	// Finish even if the panel stops waiting (it restarts on an update): the panel has
+	// already saved the change, so the server must not stay in its old container.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), startRunMax)
+	defer cancel()
 	name := containerName(req.ID)
 	// ?start=if-running keeps a stopped or sleeping server off (new settings);
 	// otherwise the server starts (a plan was just paid for).
 	start := true
 	if r.URL.Query().Get("start") == "if-running" {
-		info, err := a.docker.InspectContainer(r.Context(), name)
+		info, err := a.docker.InspectContainer(ctx, name)
 		if err != nil && !errors.Is(err, errNotFound) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		start = err == nil && (info.State.Status == "running" || info.State.Status == "restarting")
 	}
-	if a.handleDockerErr(w, a.rebuild(r.Context(), req, start)) {
+	if a.handleDockerErr(w, a.rebuild(ctx, req, start)) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	// Said back, so the panel can tell a machine whose agent is too old to know the setting.
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "loaderVersion": req.LoaderVersion})
 }
 
 // rebuild replaces the server's container with one made from req, keeping
@@ -859,7 +912,7 @@ func (a *agent) rebuild(ctx context.Context, req createRequest, start bool) erro
 	if err := a.run(ctx, req, start); err != nil {
 		return err
 	}
-	a.pruneBackups(req.ID, req.Backups) // a smaller plan keeps fewer
+	a.pruneBackups(req.ID, req.Backups, req.Backups >= 2) // a smaller plan keeps fewer
 	log.Printf("recreated %s (%d MB, autostop %v, %d backups)", name, req.MemoryMb, req.Autostop, req.Backups)
 	return nil
 }
@@ -939,19 +992,6 @@ func directMemoryMb(req createRequest) int {
 	// a machine holds just as many servers as before.
 	return min(1024, max(512, (javaLimitMb(req)-req.MemoryMb)/2))
 }
-
-// oomScoreAdj is how readily the kernel kills a server's processes when the
-// machine runs out of memory: a free one (autostop) first. On n6 (2026-11-18,
-// 32 GB, no swap) it killed the biggest process, a paid Pro server's Java
-// with 6 GB, though dozens of free servers were running.
-func oomScoreAdj(free bool) int {
-	if free {
-		return freeOOMScoreAdj
-	}
-	return 0
-}
-
-const freeOOMScoreAdj = 500
 
 func javaHeadroomMb(planMb int) int { return max(1024, planMb/4) }
 
@@ -1053,6 +1093,9 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 					env = append(env, "CF_FILE_ID="+req.ModpackVersion)
 					env = append(env, serverPackEnv(&req)...)
 				}
+				if req.LoaderVersion != "" {
+					env = append(env, "CF_MOD_LOADER_VERSION="+req.LoaderVersion)
+				}
 				if a.cfKey != "" {
 					env = append(env, "CF_API_KEY="+a.cfKey)
 				}
@@ -1071,6 +1114,9 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 		case "fabric", "forge", "neoforge":
 			// The image installs the loader for the version; pluginEnv adds the mods.
 			env = append(env, "TYPE="+loaderTypes[req.Kind], "VERSION="+req.Version)
+			if req.LoaderVersion != "" {
+				env = append(env, loaderVersionEnv[req.Kind]+"="+req.LoaderVersion)
+			}
 			if a.cfKey != "" && slices.ContainsFunc(req.Plugins, func(p string) bool { return strings.HasPrefix(p, "cf:") }) {
 				env = append(env, "CF_API_KEY="+a.cfKey) // for the CurseForge mods
 			}
@@ -1144,7 +1190,9 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 			labels[hubLinkLabel] = "true" // startServer puts mchosting-link in (hublink.go)
 		}
 		if req.Crossplay {
-			labels["mchost.crossplay"] = "true" // startServer puts Geyser and Floodgate in (crossplay.go)
+			if paperKinds[req.Kind] {
+				labels["mchost.crossplay"] = "true" // startServer puts Geyser and Floodgate in (crossplay.go)
+			} // else they're mods from Modrinth (pluginEnv)
 			// Bedrock has no hostname to route by, so Geyser gets the server's own
 			// port, open to everyone, over UDP for play and TCP for NetherNet's
 			// first step. That takes the TCP port the Java side is otherwise
@@ -1216,8 +1264,8 @@ func serverSpec(req createRequest, image string, env []string, labels map[string
 			"CpuShares": cpuShares,
 			"PidsLimit": 512,
 			// When the whole machine runs out of memory, the kernel kills free
-			// servers before paid ones (see oomScoreAdj).
-			"OomScoreAdj": oomScoreAdj(req.Autostop),
+			// servers before paid ones, and the biggest plan last (memguard.go).
+			"OomScoreAdj": oomScoreAdj(req.Autostop, limitMb),
 			// Keep only the newest console output: it holds players' IP addresses and would otherwise fill the disk.
 			"LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "10m", "max-file": "3"}},
 			// Docker starts nothing by itself: after a crash auto-repair decides
@@ -1254,6 +1302,12 @@ func (a *agent) status(w http.ResponseWriter, r *http.Request) {
 		"startedAt":    info.State.StartedAt,
 		"exitCode":     info.State.ExitCode,
 		"restartCount": info.RestartCount,
+	}
+	// What the container runs (PAPER, NEOFORGE...), so the panel notices one that isn't what it has saved.
+	for _, e := range info.Config.Env {
+		if t, ok := strings.CutPrefix(e, "TYPE="); ok {
+			resp["type"] = t
+		}
 	}
 	if info.State.Status != "running" && info.State.Status != "restarting" {
 		reason := a.stopReason(id, info)
@@ -1391,6 +1445,7 @@ func (a *agent) remove(w http.ResponseWriter, r *http.Request) {
 	a.dropNext(id)
 	a.dropMonths(id)
 	a.diskUsage.Delete(id)
+	a.noBackup.Delete(id)
 	if err := a.setDiskLimits(map[string]int64{id: 0}, false); err != nil {
 		log.Printf("disk limit %s: %v", id, err)
 	}

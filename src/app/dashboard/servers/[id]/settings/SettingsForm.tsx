@@ -1,11 +1,13 @@
 "use client";
 
-import { startTransition, useActionState, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { Edition } from "@prisma/client";
 import { saveSettingsAction } from "../../actions";
 import { DIFFICULTIES, GAME_MODES, MOTD_MAX, SPAWN_PROTECTION_MAX, VIEW_DISTANCE_MIN, isDowngrade } from "@/lib/settings";
 import { format, type Messages } from "@/i18n/messages";
 import { MOTD_RAW_MAX, motdVisible } from "@/lib/motd";
+import { useServerJob } from "../JobProvider";
+import { useFormDirty } from "./useFormDirty";
 import MotdPalette from "./MotdPalette";
 import MotdPreview from "./MotdPreview";
 
@@ -50,6 +52,11 @@ type Props = {
 
 export default function SettingsForm({ serverId, edition, name, versions, latestLabel, versionNote, versionHint, playerLimit, viewDistance, nonPremium, crossplay, hubLink, modLoader, alphaMods, initial, t }: Props) {
   const [state, action, pending] = useActionState(saveSettingsAction.bind(null, serverId), {});
+  const { ask, watch } = useServerJob();
+  useEffect(() => {
+    if (state.started) watch();
+  }, [state, watch]);
+  const { form, dirty, check } = useFormDirty(state.started && state, t.unsavedLeave);
   const [version, setVersion] = useState(initial.version);
   const [whitelist, setWhitelist] = useState(initial.whitelist);
   const [motd, setMotd] = useState(initial.motd);
@@ -62,18 +69,22 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
 
   return (
     <form
+      ref={form}
+      onChange={check}
       className="card stack"
       // `action` only serves a submit made before the page's script has loaded.
       action={action}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         // Submitted by hand rather than through `action`, which would reset every field after an error.
         e.preventDefault();
-        if (modLoader && version !== initial.version) {
-          if (!confirm(t.modsVersionConfirm.replace("{version}", label(version)))) return;
-        } else if (isDowngrade(initial.version, version) && !confirm(t.downgradeConfirm.replace("{version}", label(version)))) {
-          return;
-        }
         const data = new FormData(e.currentTarget);
+        // Another version changes the whole server: asked first, with the backup to choose.
+        if (version !== initial.version) {
+          const text = modLoader ? t.modsVersionConfirm : isDowngrade(initial.version, version) ? t.downgradeConfirm : t.versionConfirm;
+          const go = await ask({ title: t.versionConfirmTitle.replace("{version}", label(version)), text, submit: t.versionConfirmSubmit });
+          if (!go) return;
+          data.set("backup", go.backup ? "on" : "off");
+        }
         startTransition(() => action(data));
       }}
     >
@@ -217,11 +228,11 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
         </p>
       )}
       {crossplay?.offered && (
-        <label className="check">
+        <label className="check" id="crossplay">
           <input type="checkbox" name="crossplay" defaultChecked={crossplay.on} />
           <span className="stack-tight">
             <span>{t.crossplay}</span>
-            <span className="muted small">{format(t.crossplayHint, { host: crossplay.host, port: crossplay.port })}</span>
+            <span className="muted small">{format(t.crossplayHint, { host: crossplay.host, port: crossplay.port })} {alphaMods !== undefined && t.crossplayMods}</span>
           </span>
         </label>
       )}
@@ -258,9 +269,12 @@ export default function SettingsForm({ serverId, edition, name, versions, latest
       <p className="muted small">{t.opHint}</p>
       <p className="muted small">{t.restartNote}</p>
       {state.error && <p className="error">{t.errors[state.error].replace("{player}", state.player ?? "")}</p>}
-      <button type="submit" disabled={pending}>
-        {pending ? t.saving : t.save}
-      </button>
+      <div className={dirty ? "save-bar dirty" : "save-bar"}>
+        {dirty && !pending && <span className="small">{t.unsaved}</span>}
+        <button type="submit" disabled={pending}>
+          {pending ? t.saving : t.save}
+        </button>
+      </div>
     </form>
   );
 }

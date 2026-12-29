@@ -17,7 +17,7 @@ export default function AboutPage() {
       <p className="lead">
         {BRAND_NAME} to polski hosting serwerów Minecraft (Java i Bedrock) oraz Terrarii. Działamy od jesieni 2026 roku i robimy hosting
         taki, jakiego sami szukaliśmy, gdy chcieliśmy pograć ze znajomymi: z prawdziwie darmowym planem, prostym panelem po polsku i
-        uczciwymi cenami bez promocji „na pierwszy miesiąc”.
+        uczciwymi cenami.
       </p>
 
       <section>
@@ -40,7 +40,7 @@ export default function AboutPage() {
       <section>
         <h2>Jak działa hosting</h2>
         <ul>
-          <li>Darmowy plan bez karty i bez limitu czasu. Serwer usypia, gdy nikt nie gra, i budzi się, gdy ktoś wchodzi.</li>
+          <li>Darmowy plan bez karty. Serwer usypia, gdy nikt nie gra, i budzi się, gdy ktoś wchodzi.</li>
           <li>Płatne plany z serwerem działającym całą dobę, codziennymi kopiami zapasowymi i większą pamięcią.</li>
           <li>Płatność z góry za wybrany okres, bez ukrytej subskrypcji. BLIK, karta i szybkie przelewy.</li>
           <li>Panel w przeglądarce i w telefonie: konsola, pliki, światy, pluginy, mody i ustawienia.</li>

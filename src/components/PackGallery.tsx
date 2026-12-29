@@ -5,6 +5,7 @@ import { format, type Messages } from "@/i18n/messages";
 import { CURATED_PACKS, planForRam } from "@/lib/modpacks";
 import type { PackArt } from "@/lib/modrinth";
 import type { CurseforgePack } from "@/lib/curseforge";
+import TilePicture from "./TilePicture";
 
 type Props = {
   t: Messages["server"];
@@ -49,10 +50,7 @@ export default function PackGallery({ t, cta, planNames, art, cf }: Props) {
           <li key={p.key}>
             <Link className="pack-tile gallery-tile" href={p.href} prefetch={false}>
               <span className="pack-art-frame">
-                <span
-                  className={`pack-art${p.image ? "" : p.icon ? " pack-art-blur" : " pack-art-empty"}`}
-                  style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
-                />
+                <TilePicture image={backdrop} className={`pack-art${p.image ? "" : p.icon ? " pack-art-blur" : " pack-art-empty"}`} />
               </span>
               <span className="pack-body">
                 <span className="pack-icon">

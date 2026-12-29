@@ -4,6 +4,7 @@ import { logServerEvent } from "@/lib/serverEvents";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/session";
+import { newStartToken } from "@/lib/startLink";
 import { db } from "@/lib/db";
 import { getPreferences } from "@/i18n/server";
 import { credentialsSchema } from "@/lib/credentials";
@@ -58,4 +59,11 @@ export async function removeFriendAction(id: string, memberId: string) {
 export async function leaveServerAction(id: string) {
   await db.serverMember.deleteMany({ where: { serverId: id, userId: await userId() } });
   redirect("/dashboard");
+}
+
+/** Turns the start link on, or off: the old link then stops working for good. */
+export async function setStartLinkAction(id: string, on: boolean) {
+  const server = await managedServer(id);
+  if (on !== !!server.startToken) await db.server.update({ where: { id: server.id }, data: { startToken: on ? newStartToken() : null } });
+  revalidatePath(`/dashboard/servers/${id}/access`);
 }

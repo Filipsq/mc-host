@@ -7,7 +7,7 @@ import { findValidReset } from "@/lib/passwordReset";
 
 export async function generateMetadata(): Promise<Metadata> {
   // The token is in this page's URL: don't pass it on to other sites.
-  return { title: (await getMessages()).auth.newPasswordTitle, referrer: "no-referrer" };
+  return { title: (await getMessages()).auth.newPasswordTitle, referrer: "no-referrer", robots: { index: false } };
 }
 
 type Props = { searchParams: Promise<{ token?: string }> };

@@ -121,7 +121,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
         {
           heading: "Ograniczenia crossplay",
           body: [
-            "- Mody działają tylko na Javie. Serwer z modami (Fabric, Forge, NeoForge, paczki modów) nie przyjmie graczy z Bedrocka.",
+            "- Mody działają tylko na Javie. Na Fabricu i NeoForge od Minecrafta 26.3 (bez 26.4) crossplay da się włączyć, ale gracze z Bedrocka wejdą tylko wtedy, gdy mody działają po stronie serwera i gracze nie muszą ich mieć. Forge i paczki modów nie przyjmą graczy z Bedrocka.",
             "- Geyser zawsze obsługuje najnowszą wersję Bedrocka. Gracz Bedrock musi mieć aktualną grę, a serwer Java może mieć starszą wersję (pomaga w tym dodatek ViaVersion).",
             "- Niektóre rzeczy wyglądają inaczej: menu z pluginów (GUI ze skrzynek) działają, ale własne tekstury z paczki zasobów Java nie przenoszą się na Bedrocka.",
             "- Pluginy sprawdzające nicki muszą znać kropkę przed nickiem Bedrock. Przy białej liście dopisz gracza razem z kropką.",
@@ -137,7 +137,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
       faq: [
         {
           q: "Czy crossplay kosztuje coś dodatkowo?",
-          a: `Nie. Crossplay działa w każdym planie, także w darmowym planie z ${free.ramGb} GB RAM.`,
+          a: `Nie. Crossplay z telefonami i Windows 10/11 działa w każdym planie, także w darmowym planie z ${free.ramGb} GB RAM. Tylko wejście z konsol (Xbox, PlayStation, Switch) to płatny dodatek.`,
         },
         {
           q: "Czy na serwer z modami wejdę z telefonu?",
@@ -168,7 +168,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
             "- Javę albo Bedrock, crossplay, pluginy, własne mody na Fabricu, Forge i NeoForge oraz gotowe tryby: Skyblock, OneBlock i minigry.",
             "- Panel w przeglądarce i w telefonie: konsola, pliki, światy, ustawienia.",
             "- Ochronę przed atakami DDoS.",
-            "Nie podajesz karty, a serwer nie wygasa po kilku dniach. Na jednym koncie możesz mieć jeden darmowy serwer.",
+            "Nie podajesz karty, a serwer zostaje, dopóki ktoś zagra na nim choć raz na 30 dni. Na jednym koncie możesz mieć jeden darmowy serwer.",
           ],
         },
         {
@@ -190,7 +190,7 @@ export function startGuides({ free, starter }: GuidePlans): Guide[] {
         {
           heading: "Kiedy darmowy serwer jest usuwany",
           body: [
-            "Darmowy serwer, na który nikt nie wszedł przez 30 dni, jest usuwany, żeby zwolnić miejsce dla aktywnych graczy. Kilka dni wcześniej wysyłamy maila z ostrzeżeniem. Wystarczy wtedy wejść na serwer albo go uruchomić, a licznik zaczyna się od nowa.",
+            "Darmowy serwer, na który nikt nie wszedł przez 30 dni, jest usuwany, żeby zwolnić miejsce dla aktywnych graczy. Kilka dni wcześniej wysyłamy maila z ostrzeżeniem. Wystarczy wtedy wejść na serwer i chwilę pograć, a licznik zaczyna się od nowa.",
             "Jeśli chcesz zachować świat na później, pobierz go w zakładce Światy. Darmowy plan nie ma kopii zapasowych, więc to Twoja jedyna kopia.",
           ],
         },

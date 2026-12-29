@@ -11,7 +11,7 @@ export type RamUse = (typeof RAM_USES)[number];
 export const PLAYER_GROUPS = [5, 10, 20, 40, 100] as const;
 export type PlayerGroup = (typeof PLAYER_GROUPS)[number];
 
-const BASE_GB: Record<RamUse, number> = { vanilla: 1.5, plugins: 2, mods: 3, bigmods: 6 };
+const BASE_GB: Record<RamUse, number> = { vanilla: 1.5, plugins: 2, mods: 3, bigmods: 8 };
 const PLAYERS_GB: Record<PlayerGroup, number> = { 5: 0, 10: 0.5, 20: 1, 40: 2, 100: 4 };
 
 /** The players slider on the new server form: up to how many play at once, and the label. */

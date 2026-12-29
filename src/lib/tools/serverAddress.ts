@@ -60,13 +60,12 @@ export function isPublicIp(ip: string): boolean {
       return ((n & mask) >>> 0) === ((v4ToInt(base) & mask) >>> 0);
     });
   }
+  // Only global unicast 2000::/3 is on the internet. That leaves out ::1, private fc00::/7,
+  // link-local fe80::/10 and every way of writing an IPv4 address inside ::/3 (::ffff:7f00:1).
   const v6 = ip.toLowerCase();
-  const mapped = /^::ffff:(\d{1,3}(\.\d{1,3}){3})$/.exec(v6);
-  if (mapped) return isPublicIp(mapped[1]);
-  if (v6 === "::" || v6 === "::1") return false;
-  // Unique local fc00::/7, link-local fe80::/10, multicast ff00::/8.
-  if (/^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith("ff")) return false;
-  return v6.includes(":");
+  if (!/^[23][0-9a-f]{3}:/.test(v6)) return false;
+  // 6to4 (2002::/16) and Teredo (2001::/32) carry an IPv4 address too.
+  return !v6.startsWith("2002:") && !/^2001:(0{1,4})?:/.test(v6);
 }
 
 export const DEFAULT_PORT: Record<Edition, number> = { java: 25565, bedrock: 19132 };

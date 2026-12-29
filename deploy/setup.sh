@@ -9,6 +9,12 @@ if ! command -v docker >/dev/null; then
   curl -fsSL https://get.docker.com | sh
 fi
 
+# Docker itself weighs as much as one server when the processor is busy, so on a
+# full machine it took 19 s to answer (n4, 2026-12-28). Give it ten times that.
+# Takes effect at once, without restarting Docker or the servers.
+systemctl set-property docker.service CPUWeight=1000 || true
+systemctl set-property containerd.service CPUWeight=1000 || true
+
 echo "Configuring the firewall..."
 apt-get install -y -qq ufw >/dev/null
 ufw default deny incoming >/dev/null
@@ -159,12 +165,30 @@ CASHBILL_SECRET=
 ENV
 fi
 
+# The Discord bot (src/lib/discord.ts); see deploy/README.md.
+if ! grep -q '^DISCORD_APP_ID=' .env; then
+  cat >> .env <<'ENV'
+# From discord.com/developers/applications. Without them the bot is off.
+DISCORD_APP_ID=
+DISCORD_PUBLIC_KEY=
+DISCORD_BOT_TOKEN=
+ENV
+fi
+
 # Mcoins sold on /mcoiny (src/lib/mcoins.ts): the own network's core plugin takes
 # them with this key (its plugins/MchostingCore/config.yml, mcoins.key). Made once.
 if ! grep -qE '^MCOIN_SERVER_KEY=.+' .env; then
   sed -i '/^MCOIN_SERVER_KEY=/d' .env
   echo "MCOIN_SERVER_KEY=$(openssl rand -hex 24)" >> .env
   echo "Made the mcoin key: copy it from deploy/.env (MCOIN_SERVER_KEY) into the network's MchostingCore config.yml."
+fi
+
+# Films for TikTok and YouTube are put on the site for a short while with this key,
+# so Metricool can fetch them (src/lib/promoFiles.ts). Made once.
+if ! grep -qE '^PROMO_FILES_KEY=.+' .env; then
+  sed -i '/^PROMO_FILES_KEY=/d' .env
+  echo "PROMO_FILES_KEY=$(openssl rand -hex 32)" >> .env
+  echo "Made the key for uploading films (PROMO_FILES_KEY in deploy/.env); see deploy/README.md."
 fi
 
 # Phone notifications from the installed app (Web Push) are signed with this

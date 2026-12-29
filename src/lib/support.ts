@@ -1,17 +1,19 @@
 import "server-only";
 import { after } from "next/server";
-import type { SupportChat } from "@prisma/client";
 import { db } from "./db";
-import { messages, format } from "@/i18n/messages";
-import { defaultLocale, isLocale } from "@/i18n/config";
-import { BRAND_NAME } from "./brand";
-import { buttonMail, sendMail } from "./mail";
-import { sendPush } from "./push";
+import { fileSize } from "./fileSize";
 import { botActive, BOT_PAUSE_MS } from "./supportBotState";
+import { onlyThanks } from "./onlyThanks";
+import { tellSoon } from "./supportTell";
 
 // The "Help" chat: each user has one conversation with the admins. The pages
-// poll /api/support for new messages while they're open and visible, and
-// whoever isn't looking gets an email about the first unread message of a run.
+// poll /api/support for new messages while they're open and visible, and whoever
+// isn't looking gets an email and a phone notification (src/lib/supportTell.ts).
+//
+// SupportChat.waitingSince marks the chats waiting for a person's answer, which the
+// admin panel lists first and counts in its menu. Only an admin's answer or their
+// "Załatwione" button ends the waiting, or the bot's late answer to those very
+// questions; nothing else the bot or the site sends does.
 
 /** Who is looking at a chat: its user, or an admin answering them. */
 export type Side = "user" | "staff";
@@ -25,13 +27,35 @@ export const RATE_MINUTES = 10;
 /** Pictures: the biggest file accepted, and how many a user may send per RATE_MINUTES. */
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const IMAGE_RATE_COUNT = 10;
+/** Other files: the biggest accepted, and how many a user may send per RATE_MINUTES. */
+export const FILE_MAX_BYTES = 15 * 1024 * 1024;
+export const FILE_RATE_COUNT = 10;
+/** Files live in the database on the small main machine, so a user's may add up to this much per FILE_TOTAL_DAYS. */
+export const FILE_TOTAL_BYTES = 150 * 1024 * 1024;
+export const FILE_TOTAL_DAYS = 30;
 /** The limits the chat window tells people about. */
-export type ChatRate = { count: number; minutes: number; images: number; imageMb: number };
-export const CHAT_RATE: ChatRate = { count: RATE_COUNT, minutes: RATE_MINUTES, images: IMAGE_RATE_COUNT, imageMb: IMAGE_MAX_BYTES / 1024 / 1024 };
+export type ChatRate = {
+  count: number;
+  minutes: number;
+  images: number;
+  imageMb: number;
+  files: number;
+  fileMb: number;
+  fileTotalMb: number;
+  fileDays: number;
+};
+export const CHAT_RATE: ChatRate = {
+  count: RATE_COUNT,
+  minutes: RATE_MINUTES,
+  images: IMAGE_RATE_COUNT,
+  imageMb: IMAGE_MAX_BYTES / 1024 / 1024,
+  files: FILE_RATE_COUNT,
+  fileMb: FILE_MAX_BYTES / 1024 / 1024,
+  fileTotalMb: FILE_TOTAL_BYTES / 1024 / 1024,
+  fileDays: FILE_TOTAL_DAYS,
+};
 /** How many of the latest messages a chat shows. */
 export const SHOWN = 200;
-/** Someone who polled the chat this recently is reading it, so they get no email. */
-const READING_MS = 60_000;
 
 export type ChatMessage = {
   id: string;
@@ -45,6 +69,8 @@ export type ChatMessage = {
   time: string;
   /** Where the attached picture loads from, if there is one. */
   image?: string;
+  /** Another attached file, to download. `size` is as people read it. */
+  file?: { url: string; name: string; size: string };
   /** A server console the user sent from its console page. */
   log?: { text: string; server: string };
 };
@@ -60,6 +86,26 @@ export type BotState = { on: boolean; waiting: boolean; /** The bot is on, but a
 
 export const imageUrl = (id: string) => `/api/support/image/${id}`;
 
+/** What a message shows of its file (everything but the bytes). */
+const FILE_FIELDS = { id: true, name: true, size: true } as const;
+const fileLink = (f: { id: string; name: string; size: number }, locale: string) => ({
+  url: `/api/support/file/${f.id}`,
+  name: f.name,
+  size: fileSize(f.size, locale),
+});
+
+/**
+ * A sent file's name, safe to show and to save under: no folders, control
+ * characters or invisible marks that turn text around (which could make an
+ * .exe look like a .txt), and at most 120 characters with the ending kept.
+ */
+export function safeFileName(name: string) {
+  const base = (name.split(/[\\/]/).pop() ?? "").toWellFormed().replace(/[\p{Cc}\p{Cf}\u2028\u2029<>:"|?*]/gu, "").trim();
+  const chars = [...base];
+  if (/^\.*$/.test(base)) return "plik";
+  return chars.length <= 120 ? base : `${chars.slice(0, 90).join("")}…${chars.slice(-29).join("")}`;
+}
+
 /**
  * The picture's type from its first bytes, so a file that only claims to be an
  * image (an SVG or an HTML page, say) is refused. Only formats browsers show
@@ -72,6 +118,12 @@ export function imageType(data: Uint8Array): string | null {
   if (at(0, 0x47, 0x49, 0x46, 0x38)) return "image/gif";
   if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
   return null;
+}
+
+/** The time of the newest message a sender's open chat had, as it came from the browser. */
+export function seenTime(value: unknown): Date | undefined {
+  const time = typeof value === "string" ? new Date(value) : undefined;
+  return time && !isNaN(time.getTime()) ? time : undefined;
 }
 
 /** Times like "10:25" today and "12 paź, 10:25" before, formatted on the server so pages hydrate cleanly. */
@@ -92,40 +144,49 @@ export function timeFormat(locale: string) {
 
 /** How often an open chat's poll refreshes its read time while there's nothing new to mark read. */
 const READ_REFRESH_MS = 20_000;
+/** A poll also gets messages this much older than what it has: a slowly saved one can turn up late, behind a newer one. */
+const LATE_MS = 10_000;
 
 /**
- * The chat's messages (the latest SHOWN, or those from `since` on) and when
- * the other side last looked at it, which shows as "Seen". Looking marks the
- * chat read for this side, unless `peek` is set (the help bubble loading the
- * chat ahead of a click).
+ * The chat's messages (the latest SHOWN, or those from `since` on) and when the other
+ * side last looked at it, which shows as "Seen". `since` is the newest message the open
+ * chat got from here before, so a poll with nothing newer from the other side proves they
+ * have everything: only that marks the chat read. A page that never arrives, or closes
+ * before its next poll, leaves it unread, and the email still goes out.
  */
-export async function readChat(userId: string, side: Side, locale: string, since?: Date, peek = false): Promise<ChatState> {
-  const [rows, gone, chat] = await Promise.all([
+export async function readChat(userId: string, side: Side, locale: string, since?: Date): Promise<ChatState> {
+  // First, so that a message saved meanwhile is among the rows or changes lastMessageAt.
+  // There's no chat until its first message.
+  const chat = await db.supportChat.findUnique({ where: { userId } });
+  const [rows, gone] = await Promise.all([
     db.supportMessage.findMany({
-      where: { chatId: userId, deletedAt: null, ...(since ? { createdAt: { gte: since } } : {}) },
+      where: { chatId: userId, deletedAt: null, ...(since ? { createdAt: { gte: new Date(since.getTime() - LATE_MS) } } : {}) },
       orderBy: { createdAt: "desc" },
       take: SHOWN,
-      include: { image: { select: { id: true } } },
+      include: { image: { select: { id: true } }, file: { select: FILE_FIELDS } },
     }),
     // Deleted after the poller's newest message, so it may still be showing it.
     since
-      ? db.supportMessage.findMany({ where: { chatId: userId, deletedAt: { gte: since } }, select: { id: true } })
+      ? db.supportMessage.findMany({ where: { chatId: userId, deletedAt: { gte: new Date(since.getTime() - LATE_MS) } }, select: { id: true } })
       : [],
-    // There's no chat until its first message.
-    db.supportChat.findUnique({ where: { userId } }),
   ]);
-  if (chat && !peek) {
+  const got = !!since && !rows.some((m) => m.fromStaff === (side === "user") && m.createdAt > since);
+  if (chat && got) {
     // Writes are what's slow on a busy machine, so a poll only writes when it has
-    // something to mark read, and otherwise refreshes the read time (which stops
-    // emails to someone reading) every READ_REFRESH_MS, after answering.
-    const unread = side === "user" ? chat.userUnread : chat.staffUnread;
+    // something to mark read, and otherwise refreshes the read time every
+    // READ_REFRESH_MS, after answering.
+    const unread = side === "user" ? chat.userUnread > 0 || chat.userTellFrom : chat.staffUnread > 0 || chat.staffTellFrom;
     const readAt = side === "user" ? chat.userReadAt : chat.staffReadAt;
     const mark = () =>
-      db.supportChat.update({
-        where: { userId },
-        data: side === "user" ? { userUnread: 0, userReadAt: new Date() } : { staffUnread: 0, staffReadAt: new Date() },
+      db.supportChat.updateMany({
+        // Not once there's a message this answer doesn't have.
+        where: { userId, lastMessageAt: chat.lastMessageAt },
+        data:
+          side === "user"
+            ? { userUnread: 0, userReadAt: new Date(), userTellFrom: null }
+            : { staffUnread: 0, staffReadAt: new Date(), staffTellFrom: null },
       });
-    if (unread > 0) await mark();
+    if (unread) await mark();
     else if (!readAt || Date.now() - readAt.getTime() > READ_REFRESH_MS) after(() => mark().then(() => {}, () => {}));
   }
   const when = timeFormat(locale);
@@ -140,6 +201,7 @@ export async function readChat(userId: string, side: Side, locale: string, since
       at: m.createdAt.toISOString(),
       time: when(m.createdAt),
       ...(m.image ? { image: imageUrl(m.image.id) } : {}),
+      ...(m.file ? { file: fileLink(m.file, locale) } : {}),
       ...(m.log && m.logServer ? { log: { text: m.log, server: m.logServer } } : {}),
     })),
     seenAt: seen?.toISOString() ?? null,
@@ -156,12 +218,37 @@ export async function readChat(userId: string, side: Side, locale: string, since
   };
 }
 
-export type SendError = "empty" | "tooLong" | "tooMany" | "imageTooBig" | "imageType" | "imageTooMany";
+export type SendError = "empty" | "tooLong" | "tooMany" | "imageTooBig" | "imageType" | "imageTooMany" | "fileTooBig" | "fileEmpty" | "fileTooMany" | "fileTotal";
 export type SendResult = { ok: true; message: ChatMessage } | { ok: false; error: SendError };
 
+/** Whether the user may send another file of `size` bytes now, or which limit stops them. */
+export async function fileLimit(userId: string, size: number): Promise<SendError | null> {
+  if (size > FILE_MAX_BYTES) return "fileTooBig";
+  const sentSince = (ms: number) => ({ message: { chatId: userId, fromStaff: false, createdAt: { gte: new Date(Date.now() - ms) } } });
+  const [recent, month] = await Promise.all([
+    db.supportFile.count({ where: sentSince(RATE_MINUTES * 60_000) }),
+    db.supportFile.aggregate({ where: sentSince(FILE_TOTAL_DAYS * 86_400_000), _sum: { size: true } }),
+  ]);
+  if (recent >= FILE_RATE_COUNT) return "fileTooMany";
+  return (month._sum.size ?? 0) + size > FILE_TOTAL_BYTES ? "fileTotal" : null;
+}
+
+type Extra = {
+  picture?: Uint8Array;
+  log?: { text: string; server: string };
+  file?: { name: string; data: Uint8Array };
+  /** The newest message the writer's open chat had. Without it, what they had when they last looked. */
+  seen?: Date;
+  /**
+   * A question the site sends in the admin's name (paymentHelp.ts), with an email of its own.
+   * Nobody read the chat or answered in it, so the user keeps waiting for what they asked.
+   */
+  quiet?: boolean;
+};
+
 /**
- * Adds a message from `side` to the user's chat, with an optional picture,
- * and emails the other side if they aren't reading it.
+ * Adds a message from `side` to the user's chat, with an optional picture or file,
+ * and tells the other side by email if they don't see it (src/lib/supportTell.ts).
  */
 export async function postMessage(
   userId: string,
@@ -170,17 +257,16 @@ export async function postMessage(
   authorId: string | null,
   text: string,
   locale: string,
-  picture?: Uint8Array,
-  log?: { text: string; server: string },
-  // The caller tells the other side itself (paymentHelp.ts), so no "new message" email.
-  quiet = false,
+  { picture, log, file, seen, quiet = false }: Extra = {},
 ): Promise<SendResult> {
   const body = text.replace(/\r\n?/g, "\n").trim();
-  if (!body && !picture) return { ok: false, error: "empty" };
+  if (!body && !picture && !file) return { ok: false, error: "empty" };
   if (body.length > MAX_LENGTH) return { ok: false, error: "tooLong" };
   const type = picture ? imageType(picture) : null;
   if (picture && picture.byteLength > IMAGE_MAX_BYTES) return { ok: false, error: "imageTooBig" };
   if (picture && !type) return { ok: false, error: "imageType" };
+  if (file && file.data.byteLength > FILE_MAX_BYTES) return { ok: false, error: "fileTooBig" };
+  if (file && file.data.byteLength === 0) return { ok: false, error: "fileEmpty" };
   if (side === "user") {
     const recentWhere = { chatId: userId, fromStaff: false, createdAt: { gte: new Date(Date.now() - RATE_MINUTES * 60_000) } };
     const recent = await db.supportMessage.count({ where: recentWhere });
@@ -188,19 +274,52 @@ export async function postMessage(
     if (picture && (await db.supportMessage.count({ where: { ...recentWhere, image: { isNot: null } } })) >= IMAGE_RATE_COUNT) {
       return { ok: false, error: "imageTooMany" };
     }
+    const limit = file ? await fileLimit(userId, file.data.byteLength) : null;
+    if (limit) return { ok: false, error: limit };
   }
 
   const now = new Date();
   const staff = side === "staff";
-  // Writing counts as reading: the writer has seen everything before it.
-  const mine = staff ? { staffUnread: 0, staffReadAt: now } : { userUnread: 0, userReadAt: now };
-  // An admin answering takes the chat over from the support bot for a while.
-  const takeOver = staff ? { botWaitingSince: null, botPausedUntil: new Date(now.getTime() + BOT_PAUSE_MS) } : {};
-  const [chat, message] = await db.$transaction([
+  const chat = await db.supportChat.findUnique({ where: { userId } });
+  // Answering means having read everything before it, except what came while they were
+  // writing and their screen didn't show yet: that stays unread, and a user's message waiting.
+  const missed = await db.supportMessage.findFirst({
+    where: { chatId: userId, fromStaff: !staff, deletedAt: null, createdAt: { gt: seen ?? (staff ? chat?.staffReadAt : chat?.userReadAt) ?? undefined } },
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+  });
+  // The support bot gets the user's question first; the admins hear about it only if
+  // the bot hands it over or doesn't answer (src/lib/supportBot.ts), or if the user is
+  // already waiting for one of them.
+  const toBot = !staff && (await botActive()) && !(chat?.botPausedUntil && chat.botPausedUntil > now);
+  const thanks = !picture && !file && !log && onlyThanks(body);
+  const data = {
+    lastMessageAt: now,
+    lastFromStaff: staff,
+    // An admin writing takes the chat over from the support bot for a while.
+    ...(staff ? { botPausedUntil: new Date(now.getTime() + BOT_PAUSE_MS) } : toBot ? { botWaitingSince: now } : {}),
+  };
+  const [, , message] = await db.$transaction([
+    db.supportChat.updateMany({
+      // Not when something came in since `chat` was read above: it's still unread, and may wait for an answer.
+      where: { userId, lastMessageAt: chat?.lastMessageAt ?? now },
+      data: {
+        ...(staff && !quiet
+          ? {
+              botWaitingSince: null,
+              // Nobody waited before this: what they missed was only thanks, or the bot has answered it.
+              waitingSince: missed && (chat?.waitingSince || chat?.botWaitingSince) ? missed.createdAt : null,
+              // The bot had it, so the admins haven't been told.
+              ...(missed && chat?.botWaitingSince ? { staffTellFrom: chat.staffTellFrom ?? missed.createdAt } : {}),
+            }
+          : {}),
+        ...(missed || quiet ? {} : staff ? { staffUnread: 0, staffReadAt: now, staffTellFrom: null } : { userUnread: 0, userReadAt: now, userTellFrom: null }),
+      },
+    }),
     db.supportChat.upsert({
       where: { userId },
-      create: { userId, lastMessageAt: now, lastFromStaff: staff, ...mine, ...takeOver, ...(staff ? { userUnread: 1 } : { staffUnread: 1 }) },
-      update: { lastMessageAt: now, lastFromStaff: staff, ...mine, ...takeOver, ...(staff ? { userUnread: { increment: 1 } } : { staffUnread: { increment: 1 } }) },
+      create: { userId, ...data, ...(staff ? { userUnread: 1 } : { staffUnread: 1 }) },
+      update: { ...data, ...(staff ? { userUnread: { increment: 1 } } : { staffUnread: { increment: 1 } }) },
     }),
     db.supportMessage.create({
       data: {
@@ -210,19 +329,26 @@ export async function postMessage(
         body,
         createdAt: now,
         ...(picture && type ? { image: { create: { type, size: picture.byteLength, data: picture } } } : {}),
+        ...(file ? { file: { create: { name: safeFileName(file.name), size: file.data.byteLength, data: file.data } } } : {}),
         ...(log ? { log: log.text.slice(-LOG_MAX), logServer: log.server } : {}),
       },
-      include: { image: { select: { id: true } } },
+      include: { image: { select: { id: true } }, file: { select: FILE_FIELDS } },
     }),
+    // The first message of a run sets these; later ones leave them.
+    ...(staff
+      ? quiet
+        ? []
+        : [db.supportChat.updateMany({ where: { userId, userTellFrom: null }, data: { userTellFrom: now } })]
+      : [
+          ...(toBot || thanks ? [] : [db.supportChat.updateMany({ where: { userId, waitingSince: null }, data: { waitingSince: now } })]),
+          db.supportChat.updateMany({ where: { userId, staffTellFrom: null, ...(toBot ? { waitingSince: { not: null } } : {}) }, data: { staffTellFrom: now } }),
+        ]),
   ]);
 
+  if (!quiet) tellSoon(userId, staff ? "user" : "staff");
   // An admin answered while the bot was still thinking: for the bot's report.
-  if (staff) await db.supportBotCase.updateMany({ where: { userId, result: null }, data: { result: "admin" } }).catch(() => {});
-  // The support bot gets the user's question first; the admins hear about it
-  // only if the bot hands it over or doesn't answer (src/lib/supportBot.ts).
-  const toBot = !staff && !quiet && (await botActive()) && !(chat.botPausedUntil && chat.botPausedUntil > now);
+  if (staff && !quiet) await db.supportBotCase.updateMany({ where: { userId, result: null }, data: { result: "admin" } }).catch(() => {});
   if (toBot) after(async () => (await import("./supportBot")).askBot(userId, message.id));
-  else if (!quiet && shouldEmail(chat, side, now)) after(() => notify(userId, side, body, !!picture));
   return {
     ok: true,
     message: {
@@ -232,13 +358,14 @@ export async function postMessage(
       at: now.toISOString(),
       time: timeFormat(locale)(now),
       ...(message.image ? { image: imageUrl(message.image.id) } : {}),
+      ...(message.file ? { file: fileLink(message.file, locale) } : {}),
       ...(message.log && message.logServer ? { log: { text: message.log, server: message.logServer } } : {}),
     },
   };
 }
 
 /**
- * An admin removes a message from a chat: its text and picture are erased and
+ * An admin removes a message from a chat: its text, picture and file are erased and
  * it disappears from both sides. Returns false if there was no such message.
  */
 export async function deleteMessage(userId: string, messageId: string) {
@@ -251,19 +378,60 @@ export async function deleteMessage(userId: string, messageId: string) {
   const counter = message.fromStaff ? "userUnread" : "staffUnread";
   await db.$transaction([
     db.supportImage.deleteMany({ where: { messageId } }),
+    db.supportFile.deleteMany({ where: { messageId } }),
     db.supportMessage.update({ where: { id: messageId }, data: { body: "", log: null, deletedAt: new Date() } }),
     ...(unread && chat && chat[counter] > 0
       ? [db.supportChat.update({ where: { userId }, data: { [counter]: { decrement: 1 } } })]
       : []),
   ]);
-  // The chat waits for an answer only if what's left ends with the user's message.
-  const latest = await db.supportMessage.findFirst({
-    where: { chatId: userId, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: { fromStaff: true },
-  });
-  await db.supportChat.update({ where: { userId }, data: { lastFromStaff: latest?.fromStaff ?? true } }).catch(() => {});
+  if (message.fromStaff && !message.bot) await waitForDeletedAnswer(userId, message.createdAt);
+  else if (!message.fromStaff && chat?.waitingSince) {
+    // Nothing is left of what the user was waiting for an answer to.
+    const left = await db.supportMessage.count({
+      where: { chatId: userId, deletedAt: null, fromStaff: false, createdAt: { gte: chat.waitingSince } },
+    });
+    if (left === 0) await db.supportChat.updateMany({ where: { userId, waitingSince: chat.waitingSince }, data: { waitingSince: null } });
+  }
   return true;
+}
+
+/** An admin took back the answer they sent at `at`: the user's question before it waits again, unless someone else answered it. */
+async function waitForDeletedAnswer(userId: string, at: Date) {
+  const before = await db.supportMessage.findMany({
+    where: { chatId: userId, fromStaff: false, deletedAt: null, createdAt: { lt: at } },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    select: { createdAt: true, body: true },
+  });
+  const question = before.find((m) => !onlyThanks(m.body));
+  if (!question) return;
+  const [byAdmin, byBot] = await Promise.all([
+    db.supportMessage.count({ where: { chatId: userId, fromStaff: true, bot: false, deletedAt: null, createdAt: { gt: question.createdAt } } }),
+    db.supportBotCase.count({ where: { userId, result: "answered", personAfter: false, askedAt: { gte: question.createdAt } } }),
+  ]);
+  if (byAdmin + byBot === 0) await db.supportChat.updateMany({ where: { userId, waitingSince: null }, data: { waitingSince: question.createdAt } });
+}
+
+/**
+ * The admin's "Załatwione": the chat needs no answer. The user isn't told. `lastMessageAt`
+ * is what the admin's page showed: if something came since, the chat keeps waiting.
+ */
+export async function settleChat(userId: string, lastMessageAt: Date) {
+  await db.supportChat.updateMany({
+    where: { userId, lastMessageAt },
+    // staffToldAt goes too, so the admins hear about the user's next message without a wait.
+    data: { waitingSince: null, staffUnread: 0, staffTellFrom: null, staffToldAt: null },
+  });
+}
+
+/** The admin's "Jednak czeka", taking "Załatwione" back: the user's latest message waits for an answer. */
+export async function unsettleChat(userId: string) {
+  const latest = await db.supportMessage.findFirst({
+    where: { chatId: userId, fromStaff: false, deletedAt: null },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  if (latest) await db.supportChat.updateMany({ where: { userId, waitingSince: null }, data: { waitingSince: latest.createdAt } });
 }
 
 /** A picture, for someone allowed to see it: the chat's user or an admin. */
@@ -273,49 +441,9 @@ export async function readImage(id: string, viewerId: string, admin: boolean) {
   return image;
 }
 
-/** Only the first unread message of a run sends an email, and only to someone not looking at the chat right now. */
-function shouldEmail(chat: SupportChat, from: Side, now: Date) {
-  const unread = from === "user" ? chat.staffUnread : chat.userUnread;
-  const readAt = from === "user" ? chat.staffReadAt : chat.userReadAt;
-  return unread === 1 && (!readAt || now.getTime() - readAt.getTime() > READING_MS);
-}
-
-/** Why the support bot handed a chat to the admins, which their email and phone notification say. */
-export type HandoverReason = "timeout" | "failed" | "bot" | "asked";
-
-export async function notify(userId: string, from: Side, body: string, picture: boolean, handover?: HandoverReason) {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, locale: true } });
-  if (!user) return;
-  const recipients =
-    from === "user"
-      ? await db.user.findMany({ where: { admin: true }, select: { id: true, email: true, locale: true } })
-      : [user];
-  const app = process.env.APP_URL ?? "http://localhost:3000";
-  const preview = (body.length > 600 ? `${body.slice(0, 600)}…` : body)
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  for (const to of recipients) {
-    const all = messages[isLocale(to.locale) ? to.locale : defaultLocale];
-    const t = from === "user" ? all.support.mail.toStaff : all.support.mail.toUser;
-    const vars = { email: user.email, brand: BRAND_NAME };
-    const lines = picture ? [...preview, all.support.photo] : preview;
-    const url = from === "user" ? `${app}/admin/support/${userId}` : `${app}/dashboard/support`;
-    const mail = buttonMail({
-      to: to.email,
-      subject: format(from === "user" && handover ? all.support.mail.handover[handover] : t.subject, vars),
-      paragraphs: [format(t.intro, vars), ...lines],
-      button: t.button,
-      url,
-      footer: format(all.planMail.footer, { brand: BRAND_NAME, contact: `${app}/kontakt` }),
-    });
-    await sendPush([to.id], { title: mail.subject, body: lines.join(" ").slice(0, 160), url });
-    try {
-      await sendMail(mail);
-    } catch (err) {
-      console.error(`[mail] support chat email to ${from === "user" ? "admin" : "user"} for chat ${userId} failed:`, err);
-    }
-  }
+/** A file with its bytes, for someone allowed to have it: the chat's user or an admin. */
+export async function readChatFile(id: string, viewerId: string, admin: boolean) {
+  return db.supportFile.findFirst({ where: { id, ...(admin ? {} : { message: { chatId: viewerId } }) } });
 }
 
 /** When the newest message in any chat was sent, so the admin pages can tell something new came in. */
@@ -324,9 +452,12 @@ export async function latestMessageAt() {
   return _max.lastMessageAt?.toISOString() ?? null;
 }
 
+/** How many chats wait for a person's answer, opened or not. */
+export const waitingCount = () => db.supportChat.count({ where: { waitingSince: { not: null } } });
+
 /** The badge in the top bar: unread replies for a user, or the number of chats waiting for an admin. */
 export async function unreadCount(userId: string, admin: boolean) {
-  if (admin) return db.supportChat.count({ where: { staffUnread: { gt: 0 } } });
+  if (admin) return waitingCount();
   const chat = await db.supportChat.findUnique({ where: { userId }, select: { userUnread: true } });
   return chat?.userUnread ?? 0;
 }

@@ -4,6 +4,7 @@ import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 import { isRemovablePayment, isTestPayment } from "@/lib/billing";
 import type { Formats } from "./format";
+import { describePayment } from "./revenueDays";
 import { DeletePaymentButton, PaymentHelpButton } from "./PaymentActions";
 import SortableTable from "./SortableTable";
 import { sortable } from "./sortable";
@@ -58,11 +59,8 @@ export default function PaymentTable({ rows, all, f, showUser = true, showServer
         value: (p) => `${all.plans[p.plan]} ${String(p.days).padStart(4, "0")}`,
         cell: (p) => (
           <td className="nowrap">
-            {p.mcoinOrder
-              ? all.mcoins.nav
-              : p.upgradeFrom
-              ? format(t.upgradeRow, { from: all.plans[p.upgradeFrom], plan: all.plans[p.plan] })
-              : format(t.paidDays, { plan: all.plans[p.plan], n: p.days })}
+            {/* An extra for a free server carries the plan FREE: say what it bought instead. */}
+            {p.mcoinOrder ? all.mcoins.nav : describePayment({ ...p, mcoinOrder: null, gift: null }, all)}
             {p.renewal && <span className="chip">{t.renewalTag}</span>}
           </td>
         ),

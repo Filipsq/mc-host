@@ -1,21 +1,29 @@
 "use client";
 
-import { useFormStatus } from "react-dom";
+import { useTransition } from "react";
+import { useServerJob } from "../JobProvider";
+import { enableMinigamesAction, leaveMinigamesAction } from "./actions";
 
-function Submit({ label, pendingLabel }: { label: string; pendingLabel: string }) {
-  const { pending } = useFormStatus();
+/** Turns Minigames on (`text` for the window that asks first) or goes back; the change's window takes over. */
+export default function SwitchButton({ id, on, text, label, pendingLabel }: { id: string; on: boolean; text?: string; label: string; pendingLabel: string }) {
+  const [pending, startTransition] = useTransition();
+  const { ask, watch } = useServerJob();
   return (
-    <button type="submit" disabled={pending}>
-      {pending ? pendingLabel : label}
-    </button>
-  );
-}
-
-/** One button that runs a server action, saying it's working meanwhile (the switch takes a while). */
-export default function SwitchButton({ action, label, pendingLabel }: { action: () => Promise<void>; label: string; pendingLabel: string }) {
-  return (
-    <form action={action}>
-      <Submit label={label} pendingLabel={pendingLabel} />
-    </form>
+    <div>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={async () => {
+          const go = on ? await ask({ title: label, text: text ?? "", submit: label }) : { backup: false };
+          if (!go) return;
+          startTransition(async () => {
+            await (on ? enableMinigamesAction(id, go.backup) : leaveMinigamesAction(id));
+            watch();
+          });
+        }}
+      >
+        {pending ? pendingLabel : label}
+      </button>
+    </div>
   );
 }

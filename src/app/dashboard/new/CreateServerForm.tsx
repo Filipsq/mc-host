@@ -48,6 +48,7 @@ type Props = {
   plans: PlanOption[];
   addonOptions: AddonOption[];
   defaultPlan: Plan;
+  chosenPlan?: Plan; // a paid plan picked in the home page's price list
   domain: string;
   money: { locale: string; currency: string };
   initialGame?: GameId; // a game or pack picked on the home page or the empty panel
@@ -83,7 +84,7 @@ type Props = {
     initialPrompt?: string;
     /** "Utwórz z AI": the creator is shown, and its pick comes with the paid assistant. Otherwise only a link to it. */
     open: boolean;
-    assistant: { price: string; days: number };
+    assistant: { days: number; levels: { id: string; name: string; for: string; price: string }[] };
   };
 };
 
@@ -106,7 +107,7 @@ function slugify(name: string) {
   return toAddress(name).replace(/-+$/, "");
 }
 
-export default function CreateServerForm({ title, t, paidAddons, terraria, gameShort, otherGames, valheimPassword, initialEdition, settings, versions, billing, legal, plans, addonOptions, defaultPlan, domain, money, initialGame, sale, halloween, initialPack, initialPackLink, packIcons, cfPacks, cfPicked, curseforge, admin, forUser, cashbill, creator, gift, ai }: Props) {
+export default function CreateServerForm({ title, t, paidAddons, terraria, gameShort, otherGames, valheimPassword, initialEdition, settings, versions, billing, legal, plans, addonOptions, defaultPlan, chosenPlan, domain, money, initialGame, sale, halloween, initialPack, initialPackLink, packIcons, cfPacks, cfPicked, curseforge, admin, forUser, cashbill, creator, gift, ai }: Props) {
   const [state, action, pending] = useActionState(createServerAction, {});
   const [testing, setTesting] = useState(false);
   const v = state.values ?? {};
@@ -114,6 +115,13 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
   const [subdomain, setSubdomain] = useState(v.subdomain ?? "");
   const [subdomainEdited, setSubdomainEdited] = useState(!!v.subdomain);
   const [plan, setPlan] = useState<Plan>((v.plan as Plan | undefined) ?? defaultPlan);
+  // The plan picked in the home page's price list: the players slider and the game never
+  // go below it, until another plan is picked here.
+  const [wished, setWished] = useState(chosenPlan);
+  function choosePlan(id: Plan) {
+    setWished(undefined);
+    setPlan(id);
+  }
   const [game, setGame] = useState<GameId>(isGameId(v.game) ? v.game : (initialGame ?? "survival"));
   const [pack, setPack] = useState(v.pack ?? initialPack ?? CURATED_PACKS[0].slug);
   const [name, setName] = useState(v.name ?? "");
@@ -127,7 +135,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
   // Bumped by each AI suggestion so the plan picker starts from the suggested plan.
   const [aiRound, setAiRound] = useState(0);
   const [crossplay, setCrossplay] = useState(v.name === undefined || v.crossplay === "on");
-  const [nonPremium, setNonPremium] = useState(v.nonPremium === "on");
+  // On from the start on every new Java server (Fiq asked, 2026-11-21 and 2026-12-26); a form sent back keeps the owner's choice.
+  const [nonPremium, setNonPremium] = useState(v.name === undefined || v.nonPremium === "on");
   const [stage, setStage] = useState(initialGame ? 1 : 0);
   const w = t.wizard;
   function go(next: number) {
@@ -203,7 +212,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
     const pick = plans.find((p) => planAtLeast(p.id, want) && !p.disabledNote)?.id ?? want;
     setStep(i);
     setFloor(want);
-    setPlan(gift && planAtLeast(gift.plan, want) ? gift.plan : pick);
+    const keep = gift?.plan ?? wished;
+    setPlan(keep && planAtLeast(keep, want) ? keep : pick);
   }
   // On a fresh form the slider's starting answer picks the plan too (not over a gift or a form sent back).
   useEffect(() => {
@@ -214,6 +224,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
   // "Utwórz z AI": the description the assistant builds from, and whether it's bought with the server.
   const [aiTask, setAiTask] = useState("");
   const [withAssistant, setWithAssistant] = useState(false);
+  const [levelId, setLevelId] = useState(ai?.assistant.levels[0].id);
+  const assistant = ai && { days: ai.assistant.days, price: (ai.assistant.levels.find((l) => l.id === levelId) ?? ai.assistant.levels[0]).price };
   const assistantFits = edition === "JAVA" || edition === "BEDROCK"; // Minecraft only
   const assistantOn = !!ai?.open && !!aiTask && withAssistant && assistantFits;
 
@@ -229,7 +241,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
     const charged = s.edition === "JAVA" && (s.game === "mods" || s.game === "modpack");
     const minimum = s.game === "modpack" ? packPlan(s.pack ?? pack) : MODPACK_MIN_PLAN;
     const selected = charged && !planAtLeast(s.plan, minimum) ? minimum : s.plan;
-    setPlan(selected === "FREE" && plans.find(p => p.id === "FREE")?.disabledNote ? "STARTER" : selected);
+    choosePlan(selected === "FREE" && plans.find(p => p.id === "FREE")?.disabledNote ? "STARTER" : selected);
     setStep(0);
     setFloor(null);
     setPeriod(DEFAULT_PERIOD);
@@ -249,6 +261,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
     return gb ? planForRam(gb) : MODPACK_MIN_PLAN;
   };
   // tModLoader needs more memory than the free plan has.
+  const crossplayOffered = canCrossplay({ edition: edition as Edition, kind: mods ? loader : gameById(game).kind, version: mods ? modVersion : "LATEST" });
   const tmod = edition === "TERRARIA" && terrariaKind === "tmodloader";
   const other = isOtherGame(edition as Edition) ? (edition as (typeof OTHER_GAMES)[number]) : null;
   const minPlan = other ? OTHER_GAME_MIN_PLAN[other] : modded ? packPlan(pack) : tmod ? TMOD_MIN_PLAN : "FREE";
@@ -309,7 +322,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         <Link className="button secondary" href="?ai=1">
           <Sparkles size={18} aria-hidden /> {ai.t.openCreator}
         </Link>
-        <span className="muted small">{format(ai.t.openCreatorHint, ai.assistant)}</span>
+        <span className="muted small">{format(ai.t.openCreatorHint, { price: ai.assistant.levels[0].price, days: ai.assistant.days })}</span>
       </p>
     )}
     {ai?.open && (
@@ -395,7 +408,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
               <button type="button" key={label} aria-pressed={edition==="BEDROCK"?i===1:crossplay?i===2:i===0}
                 onClick={()=>{
                   const ed=i===1?"BEDROCK":"JAVA";
-                  const nextGame=i===2 && !canCrossplay({edition:"JAVA",kind:gameById(game).kind})?"survival":game;
+                  const nextGame=i===2 && !canCrossplay({edition:"JAVA",kind:game==="mods"?loader:gameById(game).kind,version:game==="mods"?modVersion:"LATEST"})?"survival":game;
                   setGame(nextGame);setEdition(ed);setCrossplay(i===2);applyPlayers(step,{edition:ed,game:nextGame});
                 }}>
                 {label}<span className="muted small">{["Java Edition","Bedrock · Windows 10/11","Java + Bedrock"][i]}</span>
@@ -405,8 +418,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           <details><summary>{w.help}</summary>{t.crossplayHint} {w.console}</details>
         </>}
         {freeOk && !ai?.open && !gift && !forUser && <button className="wizard-fast" type="button" onClick={()=>{
-          setEdition("JAVA");setGame("survival");setCrossplay(true);setNonPremium(false);setPaperVersion("LATEST");
-          setStep(0);setFloor(null);setPlan("FREE");setAddons([]);setAiRound(x=>x+1);go(3);
+          setEdition("JAVA");setGame("survival");setCrossplay(true);setNonPremium(true);setPaperVersion("LATEST");
+          setStep(0);setFloor(null);choosePlan("FREE");setAddons([]);setAiRound(x=>x+1);go(3);
         }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img alt="" src="/art/games/survival.svg" width="48" height="58"/>
@@ -496,7 +509,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           )}
         </div>
       <section className="card wizard-review">
-        {[edition==="JAVA" ? (crossplay && canCrossplay({edition,kind:gameById(game).kind})?"Minecraft Java + Bedrock":"Minecraft Java") : EDITION_NAMES[edition as Edition],
+        {[edition==="JAVA" ? (crossplay && crossplayOffered?"Minecraft Java + Bedrock":"Minecraft Java") : EDITION_NAMES[edition as Edition],
           edition==="JAVA"?t.games[game]:edition==="TERRARIA"?terrariaKind:EDITION_NAMES[edition as Edition],
           planName(plan)+" · "+PLAYER_STEPS[step].label+" "+w.players].map((item,i)=>(
             <div key={i}>{item}<button type="button" className="secondary" onClick={()=>go(i)}>{w.edit}</button></div>
@@ -507,6 +520,13 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         )}
         {gifted && <p>{gift?.label}</p>}
         {rewarded && <p>{format(c.useReward,{days:creator.days})}</p>}
+        {/* Said here too: the quick start skips the step with the checkbox. */}
+        {edition==="JAVA" && nonPremiumOffered && nonPremium && (
+          <p className="stack-tight">
+            <span>{settings.nonPremium}</span>
+            <span className="muted small">{modded ? t.nonPremiumPackHint : t.nonPremiumHint}</span>
+          </p>
+        )}
         {plan==="FREE" && <p className="muted small">{format(t.playersFree,{gb:planById("FREE").ramGb,n:freeMax,plan:planName(plan)})}</p>}
       </section>
       </div>
@@ -634,12 +654,12 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           </span>
         </label>
       )}
-      {edition === "JAVA" && canCrossplay({ edition, kind: gameById(game).kind }) && (
+      {crossplayOffered && (
         <label className="check">
           <input type="checkbox" name="crossplay" checked={crossplay} onChange={(e) => setCrossplay(e.target.checked)} />
           <span className="stack-tight">
             <span>{settings.crossplay}</span>
-            <span className="muted small">{t.crossplayHint}</span>
+            <span className="muted small">{t.crossplayHint} {mods && settings.crossplayMods}</span>
           </span>
         </label>
       )}
@@ -649,7 +669,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
       </div>
       <aside className="wizard-side">
       <div className="wizard-plans stack" hidden={stage!==2}>
-      {freeOk && plan!=="FREE" && !gifted && <button type="button" className="secondary" onClick={()=>setPlan("FREE")}>{w.free}</button>}
+      {freeOk && plan!=="FREE" && !gifted && <button type="button" className="secondary" onClick={()=>choosePlan("FREE")}>{w.free}</button>}
       {/* The free plan has no tile: with none of the paid ones ticked, the form sends this. */}
       {plan === "FREE" && <input type="hidden" name="plan" value="FREE" />}
       {plan === "FREE" && freeOk && (
@@ -668,7 +688,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         periodLabels={{ days: billing.periodDays, off: billing.periodOff }}
         labels={{ plan: plan === "FREE" ? t.paidPlans : t.plan, period: t.period, total: billing.total, perDay: t.perDay }}
         formatMoney={money}
-        onPlanChange={setPlan}
+        onPlanChange={choosePlan}
         defaultDays={period}
         onDaysChange={setPeriod}
         onTotalChange={setTotal}
@@ -751,16 +771,32 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
           <input type="checkbox" name="withAssistant" checked={withAssistant} onChange={(e) => setWithAssistant(e.target.checked)} />
           <span className="stack-tight">
             <span>
-              <Sparkles size={16} aria-hidden /> {format(ai.t.withAssistant, ai.assistant)}
+              <Sparkles size={16} aria-hidden /> {format(ai.t.withAssistant, assistant!)}
             </span>
-            <span className="muted small">{plan === "FREE" ? ai.t.withAssistantFree : format(ai.t.withAssistantHint, ai.assistant)}</span>
+            <span className="muted small">{plan === "FREE" ? ai.t.withAssistantFree : format(ai.t.withAssistantHint, assistant!)}</span>
           </span>
         </label>
+      )}
+      {/* A free server's assistant is bought on its own page, with the levels there. */}
+      {assistantOn && paying && (
+        <div className="stack-tight ai-levels" role="radiogroup" aria-label={ai!.t.withAssistantLevel}>
+          {ai!.assistant.levels.map((l) => (
+            <label key={l.id} className="choice plan-choice">
+              <input type="radio" name="assistantLevel" value={l.id} checked={l.id === levelId} onChange={() => setLevelId(l.id)} />
+              <span className="stack-tight">
+                <strong>
+                  {l.name} · +{l.price}
+                </strong>
+                <span className="muted small">{l.for}</span>
+              </span>
+            </label>
+          ))}
+        </div>
       )}
       {/* Pinned to the bottom of the side card (on phones, of the screen) so it's always in sight. */}
       <div className="new-submit">
         {state.error && <p className="error">{t.errors[state.error]}</p>}
-        {plan === "FREE" && assistantOn && <p className="notice">{format(ai!.t.payPlus,{price:ai!.assistant.price})}</p>}
+        {plan === "FREE" && assistantOn && <p className="notice">{format(ai!.t.payPlus, { price: assistant!.price })}</p>}
         {plan === "FREE" ? (
           <button type="submit" name="plan" value="FREE" formNoValidate disabled={pending} className="free-button">
             {pending && !testing ? t.creating : forUser ? forUser.submit : t.createFree}
@@ -773,7 +809,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
             {paying && total && !pending && (
               <span className="new-submit-total">
                 {total}
-                {assistantOn && ` ${format(ai!.t.payPlus, { price: ai!.assistant.price })}`}
+                {assistantOn && ` ${format(ai!.t.payPlus, { price: assistant!.price })}`}
               </span>
             )}
           </span>
@@ -794,7 +830,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
       </div>
       </aside>
       {(mods || modded || tmod || wanted>planById("FREE").ramGb) && stage<3 && plan!=="FREE" &&
-        <p className="notice" role="status">{modded || tmod?w.required:w.recommend} <strong>{planName(plan)}</strong> · {planById(plan).ramGb} GB RAM. {crossplay && (mods || modded) && w.javaOnly}</p>}
+        <p className="notice" role="status">{modded || tmod?w.required:w.recommend} <strong>{planName(plan)}</strong> · {planById(plan).ramGb} GB RAM. {crossplay && (mods || modded) && !crossplayOffered && w.javaOnly}</p>}
       <div className="wizard-actions">
         {stage>0 && <button type="button" className="secondary" onClick={()=>go(stage-1)}>← {w.back}</button>}
         {stage<3 && <span aria-live="polite">{planName(plan)}<strong>{paying ? total : formatPrice(0,money.currency as Currency,money.locale)}</strong>

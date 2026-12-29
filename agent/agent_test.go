@@ -240,7 +240,7 @@ func TestBackupsListAndPrune(t *testing.T) {
 		t.Fatalf("created at %v", list[0].CreatedAt)
 	}
 
-	a.pruneBackups(id, 2)
+	a.pruneBackups(id, 2, true)
 	left, _ := filepath.Glob(a.backupPath(id, "*"))
 	for i := range left {
 		left[i] = filepath.Base(left[i])
@@ -517,6 +517,9 @@ func TestSettingsEnv(t *testing.T) {
 }
 
 func TestCrossplay(t *testing.T) {
+	realPublic := publicIPv4
+	defer func() { publicIPv4 = realPublic }()
+	publicIPv4 = func() string { return "" }
 	a := &agent{idle: 5 * time.Minute}
 	base := createRequest{ID: "abc12345", Name: "Test", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Version: "1.20.1", Kind: "vanilla"}
 
@@ -561,8 +564,14 @@ func TestCrossplay(t *testing.T) {
 	lookupIPv4 = func(host string) string { return map[string]string{"n3.mchost.pl": "203.0.113.5"}[host] }
 	defer func() { lookupIPv4 = realLookup }()
 	if env := specEnv(a.containerSpec(withHost, images["JAVA"])); !strings.Contains(env, "JVM_OPTS=-DgeyserTransport=nethernet -DgeyserAdvertiseAddresses=203.0.113.5:30007\n") {
-		t.Fatalf("geyser should give the game the machine's address:\n%s", env)
+		t.Fatalf("geyser should give the game the name's address when the machine can't tell its own:\n%s", env)
 	}
+	// The machine knows its own address: a wrong DNS record doesn't matter (n10, 2026-12-29).
+	publicIPv4 = func() string { return "203.0.113.7" }
+	if env := specEnv(a.containerSpec(withHost, images["JAVA"])); !strings.Contains(env, "JVM_OPTS=-DgeyserTransport=nethernet -DgeyserAdvertiseAddresses=203.0.113.7:30007\n") {
+		t.Fatalf("geyser should give the game the machine's own address:\n%s", env)
+	}
+	publicIPv4 = func() string { return "" }
 	if b := a.containerSpec(base, images["JAVA"])["HostConfig"].(map[string]any)["PortBindings"].(map[string]any)["25565/tcp"].([]map[string]string); b[0]["HostIp"] != "127.0.0.1" || b[0]["HostPort"] != "30007" {
 		t.Fatalf("without crossplay the java side stays behind the router: %v", b)
 	}
@@ -576,7 +585,7 @@ func TestCrossplay(t *testing.T) {
 		t.Fatal("no UDP port without crossplay")
 	}
 
-	// Game modes keep their own plugins; mod servers and Bedrock can't have it.
+	// Game modes keep their own plugins; Forge, mod packs and Bedrock can't have it.
 	sky := on
 	sky.Kind, sky.Plugins = "skyblock", nil
 	if env := specEnv(a.containerSpec(sky, images["JAVA"])); !strings.Contains(env, "MODRINTH_PROJECTS=bentobox,bskyblock,viaversion?\n") {
@@ -587,8 +596,31 @@ func TestCrossplay(t *testing.T) {
 	if env := specEnv(a.containerSpec(fabric, images["JAVA"])); strings.Contains(env, "PLUGINS=") {
 		t.Fatalf("mod servers don't take Paper plugins:\n%s", env)
 	}
+	// On Fabric and NeoForge Geyser and Floodgate are mods from Modrinth, also when the owner added one too.
+	for kind, want := range map[string]string{
+		"fabric":   "MODRINTH_PROJECTS=wKkoqHrH?,bWrNNfkb?,gvQqBUqZ?," + fabricAPI + "?\n",
+		"neoforge": "MODRINTH_PROJECTS=wKkoqHrH?,bWrNNfkb?,gvQqBUqZ?\n",
+	} {
+		mod := on
+		mod.Kind, mod.Version, mod.Plugins = kind, "26.3", []string{"gvQqBUqZ", geyserMod}
+		if err := mod.validate(); err != nil {
+			t.Fatal(err)
+		}
+		spec := a.containerSpec(mod, images["JAVA"])
+		if env := specEnv(spec); !strings.Contains(env, want) || !strings.Contains(env, "JVM_OPTS=-DgeyserTransport=nethernet\n") {
+			t.Fatalf("%s crossplay, want %q:\n%s", kind, want, env)
+		}
+		ports := spec["HostConfig"].(map[string]any)["PortBindings"].(map[string]any)
+		if ports["19132/udp"] == nil || ports["19132/tcp"] == nil {
+			t.Fatalf("%s: geyser's port isn't open: %v", kind, ports)
+		}
+		if spec["Labels"].(map[string]string)["mchost.crossplay"] != "" {
+			t.Fatalf("%s: the Paper jars don't belong in a mod server", kind)
+		}
+	}
 	for _, bad := range []createRequest{
-		{ID: "abc12345", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Kind: "fabric", Crossplay: true},
+		{ID: "abc12345", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Kind: "forge", Crossplay: true},
+		{ID: "abc12345", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Kind: "modpack", Modpack: "abc", Crossplay: true},
 		{ID: "abc12345", Edition: "BEDROCK", MemoryMb: 2048, CPUs: 1, Port: 30007, Crossplay: true},
 	} {
 		if err := bad.validate(); err == nil {
@@ -634,7 +666,7 @@ func TestDirectMemoryScalesWithPlan(t *testing.T) {
 	}
 }
 
-func TestBackupsToKeep(t *testing.T) {
+func TestBackupsToDrop(t *testing.T) {
 	gb := int64(1) << 30
 	list := []backupInfo{{Size: 24 * gb}, {Size: 24 * gb}, {Size: 24 * gb}, {Size: 8 * gb}, {Size: 2 * gb}}
 	for _, c := range []struct {
@@ -649,7 +681,7 @@ func TestBackupsToKeep(t *testing.T) {
 		{14, 10 * gb, 1}, // the newest stays even over the budget
 		{0, 10 * gb, 0},
 	} {
-		if got := backupsToKeep(list, c.keep, c.budget); got != c.want {
+		if got := len(list) - len(backupsToDrop(list, c.keep, c.budget, true)); got != c.want {
 			t.Errorf("keep %d budget %d GB: got %d, want %d", c.keep, c.budget/gb, got, c.want)
 		}
 	}
@@ -671,5 +703,23 @@ func TestJVMOptsJava8(t *testing.T) {
 	}
 	if got := jvmOpts("itzg/minecraft-server:java21", 512); got != "JVM_XX_OPTS=-XX:G1PeriodicGCInterval=300000 -XX:MaxDirectMemorySize=512m" {
 		t.Errorf("java21: %s", got)
+	}
+}
+
+// A server whose backup doesn't fit counts in /host until its server is no longer due any.
+func TestSkippedBackups(t *testing.T) {
+	a := &agent{}
+	if n := a.hostStats().BackupsSkipped; n != 0 {
+		t.Fatalf("none skipped yet: %d", n)
+	}
+	a.noBackup.Store("a", true)
+	a.noBackup.Store("b", true)
+	a.noBackup.Store("a", true) // skipped again half an hour later
+	if n := a.hostStats().BackupsSkipped; n != 2 {
+		t.Fatalf("want 2 servers, got %d", n)
+	}
+	a.noBackup.Delete("a")
+	if n := a.hostStats().BackupsSkipped; n != 1 {
+		t.Fatalf("want 1 server after a backup, got %d", n)
 	}
 }

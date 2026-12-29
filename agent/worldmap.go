@@ -476,9 +476,16 @@ func (s *serverFiles) spawnOf(world string) (int, int) {
 	return 0, 0
 }
 
+// regionFolder is where the world's overworld is: 26.1+ keeps it in dimensions/.
+func (s *serverFiles) regionFolder(world string) string {
+	if moved := world + "/dimensions/minecraft/overworld/region"; s.isDir(moved) {
+		return moved
+	}
+	return world + "/region"
+}
+
 func (s *serverFiles) readRegion(world string, rx, rz int) mapRegion {
-	name := fmt.Sprintf("%s/region/r.%d.%d.mca", world, rx, rz)
-	f, err := s.root.Open(name)
+	f, err := s.root.Open(fmt.Sprintf("%s/r.%d.%d.mca", s.regionFolder(world), rx, rz))
 	if err != nil {
 		return nil
 	}
@@ -508,7 +515,7 @@ func (a *agent) worldMap(w http.ResponseWriter, r *http.Request) {
 		writeFileError(w, fs.ErrNotExist)
 		return
 	}
-	if !s.isDir(name + "/region") {
+	if !s.isDir(s.regionFolder(name)) {
 		writeError(w, http.StatusNotFound, errNoRegions.Error())
 		return
 	}

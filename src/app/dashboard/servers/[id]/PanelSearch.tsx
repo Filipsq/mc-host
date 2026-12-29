@@ -2,15 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AtSign, CornerDownLeft, Image as ImageIcon, KeyRound, Pencil, Search, Shapes, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { ICONS } from "./ServerNav";
+import { CornerDownLeft, Image as ImageIcon, KeyRound, Pencil, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { mayLeave } from "@/components/useUnsaved";
+import { PAGE_ICONS } from "./navIcons";
+import { lightUp } from "./lightUp";
 import { format, type Messages } from "@/i18n/messages";
 
 const MORE_ICONS = {
-  ...ICONS,
+  ...PAGE_ICONS,
   option: SlidersHorizontal,
-  type: Shapes,
-  address: AtSign,
   name: Pencil,
   icon: ImageIcon,
   password: KeyRound,
@@ -177,27 +177,11 @@ export default function PanelSearch({ id, items, t, className }: Props) {
   }, [picked]);
 
   const go = (item: SearchItem) => {
-    setOpen(false);
     const target = base + item.path;
+    if (pathname !== target && !mayLeave()) return;
+    setOpen(false);
     if (pathname !== target) router.push(target);
-    if (!item.field && !item.anchor) return;
-    // The page may still be on its way: wait for the field, then bring it to the middle and light it up.
-    const until = Date.now() + 8000;
-    const look = () => {
-      const el = item.anchor ? document.getElementById(item.anchor) : document.getElementsByName(item.field!)[0];
-      const box = el && !item.anchor ? (el.closest("label:not([hidden]), fieldset") as HTMLElement | null) : el;
-      if (box && window.location.pathname === target) {
-        box.scrollIntoView({ behavior: "smooth", block: "center" });
-        box.classList.remove("search-flash");
-        void box.offsetWidth; // restart the glow when the same option is picked twice
-        box.classList.add("search-flash");
-        setTimeout(() => box.classList.remove("search-flash"), 2400);
-        if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) el.focus({ preventScroll: true });
-        return;
-      }
-      if (Date.now() < until) setTimeout(look, 120);
-    };
-    setTimeout(look, 60);
+    if (item.field || item.anchor) lightUp(target, item);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {

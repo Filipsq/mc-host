@@ -1,10 +1,10 @@
-import { getSession } from "@/lib/session";
+import { getApiSession } from "@/lib/session";
 import { getMetrics } from "@/lib/agent";
 import { getServerFor } from "@/lib/access";
 
 // The Statistics card's numbers, for anyone who may see the server.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
+  const session = await getApiSession();
   if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
 
   const { id } = await params;

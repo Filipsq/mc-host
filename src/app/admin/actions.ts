@@ -8,7 +8,7 @@ import { REMOVABLE_PAYMENTS, TEST_PAYMENTS, adminChangePlan, giftDays, syncDiskL
 import { db } from "@/lib/db";
 import { ANNOUNCEMENT_MAX, sayOnAllServers, setAnnouncement } from "@/lib/announcement";
 import { applyToHost, destroyServer, moveServer, onHost, syncHostAliases } from "@/lib/servers";
-import { ADDONS, addonFits, addonList } from "@/lib/addons";
+import { ADDONS, MAIN_ADDRESS, addonFits, addonList, hasMainAddress, hasOwnDomain } from "@/lib/addons";
 import { xboxAllowed } from "@/lib/xbox";
 import * as agent from "@/lib/agent";
 import { nodes } from "@/lib/nodes";
@@ -22,7 +22,9 @@ import { sendPaymentHelp } from "@/lib/paymentHelp";
 import { deleteAccount } from "@/lib/accountDeletion";
 import type { DeleteAccountState } from "@/components/DeleteAccountForm";
 import { startServerAction } from "@/app/dashboard/servers/actions";
+import { creditPercent, giftCredit } from "@/lib/assistant";
 import { newDeployKey } from "@/lib/deployKey";
+import { startTestCopy, type TestCopyError } from "@/lib/testCopy";
 import { PAYMENT_PERIODS, parseDay } from "@/lib/machinePayments";
 
 export type GiftState = { error?: "invalid" | "free" | "soldOut" | "failed"; days?: number; date?: string };
@@ -114,6 +116,23 @@ export async function playerSlotsAction(id: string, _: SlotsState, form: FormDat
   return { saved: true };
 }
 
+export type AiLimitState = { error?: "invalid"; percent?: number };
+
+/** Adds a share of the AI assistant's limit without a payment (Fiq asked 2026-12-25: one plugin ate half of a customer's). */
+export async function aiLimitAction(id: string, _: AiLimitState, form: FormData): Promise<AiLimitState> {
+  await requireAdmin();
+  const percent = Number(form.get("percent"));
+  const before = await db.server.findUnique({ where: { id } });
+  if (!before || !Number.isInteger(percent) || percent < 1 || percent > 500) return { error: "invalid" };
+  const { add, data } = giftCredit(before, percent);
+  // Added, not set: the assistant may be spending from it right now.
+  const server = await db.server.update({ where: { id }, data: { ...data, aiCreditUsd: { increment: add } } });
+  console.info("admin added assistant limit", id, percent);
+  await logServerEvent(server, "aiLimit", `+${percent}%`);
+  revalidatePath(`/admin/servers/${id}`);
+  return { percent: creditPercent(server) };
+}
+
 export type AddonsState = { error?: "free" | "failed"; saved?: boolean };
 
 /**
@@ -170,13 +189,17 @@ export async function moveServerAdminAction(id: string, _: MoveState, form: Form
 export type RebuildState = { rebuilt?: number; failed?: number };
 
 /**
- * Rebuilds the container of every Bedrock and crossplay server, so they take
- * the agent's newest Bedrock setup (NetherNet, needed from 27.10.2026). Running
- * ones restart; stopped and sleeping ones get it on their next start.
+ * Rebuilds the container of every Bedrock and crossplay server, on one machine
+ * or ("") on all, so they take the agent's newest Bedrock setup (NetherNet, and
+ * the address players' games are sent to). Running ones restart; stopped and
+ * sleeping ones get it on their next start.
  */
-export async function rebuildBedrockAction(): Promise<RebuildState> {
+export async function rebuildBedrockAction(node: string): Promise<RebuildState> {
   await requireAdmin();
-  const servers = await db.server.findMany({ where: { OR: [{ edition: "BEDROCK" }, { edition: "JAVA", crossplay: true }] } });
+  if (node !== "" && !nodes().some((n) => n.id === node)) return { rebuilt: 0, failed: 0 };
+  const servers = await db.server.findMany({
+    where: { OR: [{ edition: "BEDROCK" }, { edition: "JAVA", crossplay: true }], ...(node && { node }) },
+  });
   let rebuilt = 0;
   let failed = 0;
   // One at a time, so the machines aren't restarting them all at once.
@@ -189,7 +212,7 @@ export async function rebuildBedrockAction(): Promise<RebuildState> {
       failed++;
     }
   }
-  console.info("admin rebuilt Bedrock and crossplay servers", rebuilt, "failed", failed);
+  console.info("admin rebuilt Bedrock and crossplay servers", node || "everywhere", rebuilt, "failed", failed);
   return { rebuilt, failed };
 }
 
@@ -301,7 +324,7 @@ export async function restartCrashedAction(ids: string[]): Promise<Record<string
   for (const id of ids.slice(0, 100)) {
     try {
       const r = await startServerAction(id);
-      out[id] = r.queued ? "queued" : r.error === "full" ? "full" : r.error ? "failed" : "started";
+      out[id] = r.queued ? "queued" : r.error === "full" || r.error === "fullPaid" ? "full" : r.error ? "failed" : "started";
     } catch (err) {
       console.error("admin: restart after crash failed", id, err);
       out[id] = "failed";
@@ -334,4 +357,61 @@ export async function removeDeployKeyAction(id: string): Promise<DeployKeyState>
   await logServerEvent(server, "settings", "usunięty klucz do wgrywania");
   revalidatePath(`/admin/servers/${id}`);
   return { removed: true };
+}
+
+export type MainAddressState = { error?: "ownDomain" | "failed"; on?: boolean };
+
+/**
+ * Leads players who type our own domain (mchosting.pl) to this server, or to
+ * none again (Fiq, 2026-12-29). Only one server has it, so it's taken from the
+ * one before. The server's <name>.mchosting.pl address works all the same.
+ */
+export async function mainAddressAction(id: string, on: boolean): Promise<MainAddressState> {
+  await requireAdmin();
+  const server = await db.server.findUnique({ where: { id } });
+  if (!server || server.edition !== "JAVA" || !server.subdomain) return { error: "failed" };
+  // The owner's own domain sits in the same place and may be paid for.
+  if (on && server.customDomain && hasOwnDomain(server) && !hasMainAddress(server)) return { error: "ownDomain" };
+  const off = { where: { customDomain: MAIN_ADDRESS, ...(!on && { id }) }, data: { customDomain: null } };
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.server.updateMany(off);
+      if (on) await tx.server.update({ where: { id }, data: { customDomain: MAIN_ADDRESS } });
+    });
+  } catch (err) {
+    console.error("admin: main address not set", id, err);
+    return { error: "failed" };
+  }
+  console.info("admin set the main address", id, on);
+  // Missed by a machine now, it's sent again with the billing job, every 5 minutes.
+  await syncHostAliases().catch((err) => console.error("host aliases not sent", err));
+  await logServerEvent(server, "domain", on ? MAIN_ADDRESS : "usunięta");
+  revalidatePath("/admin/servers", "layout");
+  revalidatePath("/dashboard/servers", "layout");
+  return { on };
+}
+
+/**
+ * Makes a private copy of the admin's own server to try changes on, or fills the one it
+ * has anew (src/lib/testCopy.ts), and opens the copy's panel, which shows how far it is.
+ */
+export async function testCopyAction(id: string): Promise<{ error: TestCopyError }> {
+  const session = await requireAdmin();
+  const server = await db.server.findUnique({ where: { id } });
+  if (!server) return { error: "notPossible" };
+  const copy = await startTestCopy(server, session.user.id);
+  if ("error" in copy) return copy;
+  console.info("admin copies server", id, "to", copy.id);
+  revalidatePath(`/admin/servers/${id}`);
+  redirect(`/dashboard/servers/${copy.id}`);
+}
+
+/** For a customer who lost their phone and backup codes. */
+export async function turnOffTwoFactorAdminAction(userId: string) {
+  await requireAdmin();
+  await db.user.updateMany({
+    where: { id: userId, admin: false },
+    data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, totpBackupCodes: [] },
+  });
+  revalidatePath(`/admin/users/${userId}`);
 }

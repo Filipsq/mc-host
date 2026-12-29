@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -235,10 +236,11 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 			why += "whitelist " + strings.Join(names, ", ") + " by offline ID"
 		}
 	}
-	// Free servers built before they were the first the kernel kills.
+	// Free servers built before they were the first the kernel kills. Those with
+	// the older 500 aren't rebuilt: watchOOMScores raises it once they run.
 	if labels, _ := c.Config["Labels"].(map[string]any); labels["mchost.autostop"] == "true" && c.HostConfig != nil {
-		if adj, _ := c.HostConfig["OomScoreAdj"].(float64); int(adj) != freeOOMScoreAdj {
-			c.HostConfig["OomScoreAdj"] = freeOOMScoreAdj
+		if adj, _ := c.HostConfig["OomScoreAdj"].(float64); int(adj) < freeOOMScoreAdj {
+			c.HostConfig["OomScoreAdj"] = freeOOMScore
 			if why != "" {
 				why += ", "
 			}
@@ -270,6 +272,7 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 
 // rawContainer is a container's inspect answer, kept whole so it can be made again.
 type rawContainer struct {
+	ID              string `json:"Id"`
 	Config          map[string]any
 	HostConfig      map[string]any
 	NetworkSettings struct{ Networks map[string]any }
@@ -304,7 +307,9 @@ func (a *agent) remake(ctx context.Context, id string, c *rawContainer) error {
 		}
 		spec["NetworkingConfig"] = map[string]any{"EndpointsConfig": endpoints}
 	}
-	if err := a.docker.RemoveContainer(ctx, name); err != nil {
+	// By its ID: the panel may have replaced the container meanwhile (a start reads
+	// logs for seconds before this), and its new one must not go back to the old type.
+	if err := a.docker.RemoveContainer(ctx, cmp.Or(c.ID, name)); err != nil {
 		return err
 	}
 	if err := a.docker.CreateContainer(ctx, name, spec); err != nil {

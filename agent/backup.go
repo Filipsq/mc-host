@@ -48,6 +48,7 @@ type backupInfo struct {
 	Name      string    `json:"name"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"createdAt"`
+	Kept      bool      `json:"kept,omitempty"` // protected by the owner (keptbackup.go)
 }
 
 func (a *agent) backupPath(id string, file ...string) string {
@@ -61,10 +62,14 @@ func backupsKept(info *ContainerInfo) int {
 
 // lockServer makes backups and restores of one server wait for each other.
 func (a *agent) lockServer(id string) (unlock func()) {
-	m, _ := a.serverLocks.LoadOrStore(id, &sync.Mutex{})
-	mu := m.(*sync.Mutex)
+	mu := a.serverLock(id)
 	mu.Lock()
 	return mu.Unlock
+}
+
+func (a *agent) serverLock(id string) *sync.Mutex {
+	m, _ := a.serverLocks.LoadOrStore(id, &sync.Mutex{})
+	return m.(*sync.Mutex)
 }
 
 // listBackups returns a server's backups, newest first.
@@ -76,6 +81,7 @@ func (a *agent) listBackups(id string) ([]backupInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	kept := a.keptBackup(id)
 	list := []backupInfo{}
 	for _, e := range entries {
 		if !backupFile.MatchString(e.Name()) {
@@ -89,11 +95,41 @@ func (a *agent) listBackups(id string) ([]backupInfo, error) {
 		if err != nil {
 			continue
 		}
-		list = append(list, backupInfo{Name: e.Name(), Size: fi.Size(), CreatedAt: created})
+		list = append(list, backupInfo{Name: e.Name(), Size: fi.Size(), CreatedAt: created, Kept: e.Name() == kept})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].CreatedAt.After(list[j].CreatedAt) })
 	return list, nil
 }
+
+// backupMaking is how many bytes the backup being written has so far, 0 when
+// none is: a partial file nothing has written to for a minute was left behind.
+func (a *agent) backupMaking(id string) int64 {
+	entries, _ := os.ReadDir(a.backupPath(id))
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".partial") {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) < time.Minute {
+			return fi.Size()
+		}
+	}
+	return 0
+}
+
+// backupScript packs /data into $1, leaving out the trash (trash.go) by naming
+// everything beside it: busybox tar has no --exclude in every build.
+const backupScript = `set -e
+out=$1
+cd /data
+[ -d ` + trashDir + ` ] || exec tar -czf "$out" .
+set --
+for f in * .[!.]* ..?*; do
+  [ -e "$f" ] || [ -L "$f" ] || continue
+  [ "$f" = ` + trashDir + ` ] || set -- "$@" "./$f"
+done
+[ $# -gt 0 ] || { mkdir /tmp/empty; cd /tmp/empty; set -- .; }
+exec tar -czf "$out" "$@"
+`
 
 // backup copies the server's world into a new backup, then drops the oldest
 // ones beyond what its plan keeps.
@@ -112,6 +148,9 @@ func (a *agent) backup(ctx context.Context, id string) (backupInfo, error) {
 		return backupInfo{}, err
 	}
 	if err := a.makeBackupRoom(id, keep); err != nil {
+		if errors.Is(err, errBackupNoSpace) {
+			a.noBackup.Store(id, true)
+		}
 		return backupInfo{}, err
 	}
 	if info.State.Status == "running" {
@@ -122,7 +161,7 @@ func (a *agent) backup(ctx context.Context, id string) (backupInfo, error) {
 	created := time.Now().UTC().Truncate(time.Second)
 	file := created.Format(backupTimeFormat) + ".tar.gz"
 	partial := file + ".partial"
-	if err := a.runHelper(ctx, id, false, "tar", "-czf", "/backups/"+id+"/"+partial, "-C", "/data", "."); err != nil {
+	if err := a.runHelper(ctx, id, false, "sh", "-c", backupScript, "sh", "/backups/"+id+"/"+partial); err != nil {
 		os.Remove(a.backupPath(id, partial))
 		return backupInfo{}, err
 	}
@@ -133,7 +172,8 @@ func (a *agent) backup(ctx context.Context, id string) (backupInfo, error) {
 	if err != nil {
 		return backupInfo{}, err
 	}
-	a.pruneBackups(id, keep)
+	a.noBackup.Delete(id)
+	a.pruneBackups(id, keep, keep >= 2)
 	return backupInfo{Name: file, Size: fi.Size(), CreatedAt: created}, nil
 }
 
@@ -181,23 +221,6 @@ func (a *agent) pauseSaving(ctx context.Context, name, edition string) (resume f
 	return later("rcon-cli", "save-on")
 }
 
-// backupsToKeep is how many of list (newest first) stay: at most keep, and
-// only as many as fit in budget bytes (0: no budget), but always the newest.
-func backupsToKeep(list []backupInfo, keep int, budget int64) int {
-	n := min(keep, len(list))
-	if budget <= 0 {
-		return n
-	}
-	var sum int64
-	for i := range n {
-		sum += list[i].Size
-		if i > 0 && sum > budget {
-			return i
-		}
-	}
-	return n
-}
-
 // backupFits reports whether a backup of need bytes leaves a tenth of the
 // disk (and the file manager's reserve, already taken off free) for the worlds.
 func backupFits(free, total, need int64) bool {
@@ -229,7 +252,7 @@ func (a *agent) makeBackupRoom(id string, keep int) error {
 	if free, total := a.backupDisk(); total == 0 || backupFits(free, total, need) {
 		return nil
 	}
-	a.pruneBackups(id, max(1, keep-1))
+	a.pruneBackups(id, max(1, keep-1), keep >= 2)
 	if free, total := a.backupDisk(); !backupFits(free, total, need) {
 		log.Printf("backup %s: disk nearly full (%d MB free of %d MB), skipped", id, free>>20, total>>20)
 		return errBackupNoSpace
@@ -237,18 +260,25 @@ func (a *agent) makeBackupRoom(id string, keep int) error {
 	return nil
 }
 
+// skippedBackups is how many servers miss their backups because the disk is nearly full.
+func (a *agent) skippedBackups() (n int) {
+	a.noBackup.Range(func(_, _ any) bool { n++; return true })
+	return n
+}
+
 // pruneBackups deletes all but the newest keep backups, then the oldest of
-// those while together they're over the server's budget, and any half-written
+// those while together they're over the server's budget (never the one the
+// owner protected, keptbackup.go), and any half-written
 // ones (callers hold the server's lock, so none is in progress).
-func (a *agent) pruneBackups(id string, keep int) {
+func (a *agent) pruneBackups(id string, keep int, protect bool) {
 	list, err := a.listBackups(id)
 	if err != nil {
 		log.Printf("prune backups %s: %v", id, err)
 		return
 	}
-	for i := backupsToKeep(list, keep, backupBudget*a.diskLimit(id)); i < len(list); i++ {
-		if err := os.Remove(a.backupPath(id, list[i].Name)); err != nil {
-			log.Printf("prune backup %s/%s: %v", id, list[i].Name, err)
+	for _, b := range backupsToDrop(list, keep, backupBudget*a.diskLimit(id), protect) {
+		if err := os.Remove(a.backupPath(id, b.Name)); err != nil {
+			log.Printf("prune backup %s/%s: %v", id, b.Name, err)
 		}
 	}
 	partials, _ := filepath.Glob(a.backupPath(id, "*.partial"))
@@ -284,7 +314,7 @@ func (a *agent) restore(ctx context.Context, id, file string) error {
 		"rm -rf /data/.restoring",
 		"mkdir /data/.restoring",
 		"tar -xzf /backups/" + id + "/" + file + " -C /data/.restoring",
-		`find /data -mindepth 1 -maxdepth 1 ! -name .restoring -exec rm -rf {} \;`,
+		`find /data -mindepth 1 -maxdepth 1 ! -name .restoring ! -name ` + trashDir + ` -exec rm -rf {} \;`,
 		`find /data/.restoring -mindepth 1 -maxdepth 1 -exec mv {} /data/ \;`,
 		"rmdir /data/.restoring",
 	}, "\n")
@@ -355,6 +385,7 @@ func (a *agent) backupDue(ctx context.Context) error {
 	for _, c := range list {
 		id := c.Labels["mchost.server"]
 		if n, _ := strconv.Atoi(c.Labels["mchost.backups"]); n <= 0 || !validID.MatchString(id) || a.hasMarker(id, "suspended") {
+			a.noBackup.Delete(id) // it has no backups to miss any more
 			continue
 		}
 		backups, err := a.listBackups(id)
@@ -417,7 +448,8 @@ func (a *agent) backupsList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"keep": keep, "backups": list})
+	_, skipped := a.noBackup.Load(id)
+	writeJSON(w, http.StatusOK, map[string]any{"keep": keep, "backups": list, "noSpace": skipped, "making": a.backupMaking(id)})
 }
 
 func (a *agent) backupsCreate(w http.ResponseWriter, r *http.Request) {
@@ -470,5 +502,34 @@ func (a *agent) backupRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("restored %s from %s", id, file)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// backupDelete deletes one backup, so the owner can free space for others
+// (backups don't count towards the server's own disk). Not while a backup
+// or restore of the server is running.
+func (a *agent) backupDelete(w http.ResponseWriter, r *http.Request) {
+	id, file, ok := a.backupFileFrom(w, r)
+	if !ok {
+		return
+	}
+	unlock, ok := a.tryLockServer(id)
+	if !ok {
+		writeFileError(w, errBusy)
+		return
+	}
+	defer unlock()
+	err := os.Remove(a.backupPath(id, file))
+	if errors.Is(err, fs.ErrNotExist) {
+		writeError(w, http.StatusNotFound, errBackupNotFound.Error())
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if a.keptBackup(id) == file {
+		os.Remove(a.backupPath(id, keptFile))
+	}
+	log.Printf("deleted backup %s/%s", id, file)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

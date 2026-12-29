@@ -5,10 +5,13 @@ import { getServerFor } from "@/lib/access";
 import { plans } from "@/lib/plans";
 import { kindLabel } from "@/lib/serverType";
 import { MINIGAMES_FROM, minigamesBack } from "@/lib/minigamesSwitch";
-import { enableMinigamesAction, leaveMinigamesAction } from "./actions";
+import PanelTitle from "../PanelTitle";
 import SwitchButton from "./SwitchButton";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> };
+
+export const generateMetadata = panelTitle((t) => t.minigamesSwitch.nav);
 
 // Turning Minigames on for an ordinary server, and going back to its world (src/lib/minigamesSwitch.ts).
 export default async function MinigamesPage({ params, searchParams }: Props) {
@@ -26,7 +29,7 @@ export default async function MinigamesPage({ params, searchParams }: Props) {
 
   return (
     <div className="wide-form stack">
-      <h2>{t.title}</h2>
+      <PanelTitle page="minigames">{t.title}</PanelTitle>
       <p className="muted">{t.intro}</p>
       {message && <p className={done === "on" || done === "off" ? "notice" : "error"}>{message}</p>}
       <section className="card stack">
@@ -42,7 +45,7 @@ export default async function MinigamesPage({ params, searchParams }: Props) {
           <p>
             {t.backText} <strong>{kindLabel({ kind: back.kind, version: back.version, modpack: null, modpackTitle: null }, all)}</strong>, {t.world} <strong>{back.level}</strong>.
           </p>
-          <SwitchButton action={leaveMinigamesAction.bind(null, server.id)} label={t.backButton} pendingLabel={t.working} />
+          <SwitchButton id={server.id} on={false} label={t.backButton} pendingLabel={t.working} />
           <p className="muted small">{t.backNote}</p>
         </section>
       ) : on ? (
@@ -57,7 +60,7 @@ export default async function MinigamesPage({ params, searchParams }: Props) {
             {backup && <li>{t.onBackup}</li>}
             <li>{t.onRestart}</li>
           </ul>
-          <SwitchButton action={enableMinigamesAction.bind(null, server.id)} label={t.onButton} pendingLabel={t.working} />
+          <SwitchButton id={server.id} on text={t.onRestart} label={t.onButton} pendingLabel={t.working} />
         </section>
       ) : (
         <p className="muted">{t.notHere}</p>

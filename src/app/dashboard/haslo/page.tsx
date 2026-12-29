@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getMessages } from "@/i18n/server";
+import TwoFactorForm from "@/app/2fa/TwoFactorForm";
 import { ChangePasswordForm } from "@/app/ResetForms";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,7 +17,7 @@ export default async function ChangePasswordPage() {
   const all = await getMessages();
   const t = all.auth;
   // Made with Google and never given a password: it's set without the current one.
-  const user = await db.user.findUnique({ where: { id: session.user.id }, select: { passwordHash: true } });
+  const user = await db.user.findUnique({ where: { id: session.user.id }, select: { passwordHash: true, admin: true } });
   const hasPassword = Boolean(user?.passwordHash);
   return (
     <main className="stack">
@@ -29,6 +30,19 @@ export default async function ChangePasswordPage() {
       </header>
       <ChangePasswordForm t={t} email={session.user.email ?? ""} hasPassword={hasPassword} />
       {hasPassword && <p className="muted small">{t.forgotCurrent}</p>}
+      {!user?.admin && (
+        <section className="stack" id="dwa-kroki">
+          <div className="stack-tight">
+            <h2>{all.twoFactor.title}</h2>
+            <p className="muted">{session.needsCode ? all.twoFactor.isOn : all.twoFactor.isOff}</p>
+          </div>
+          {session.needsCode ? (
+            <TwoFactorForm t={all.twoFactor} mode="off" backup copy={{ label: all.server.copy, done: all.server.copied }} />
+          ) : (
+            <Link className="button secondary" href="/2fa">{all.twoFactor.confirm}</Link>
+          )}
+        </section>
+      )}
       <p className="muted small">
         <Link href="/dashboard/usun-konto">{all.accountDelete.link}</Link>
       </p>

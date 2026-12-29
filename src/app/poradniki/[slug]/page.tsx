@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import AdBox from "@/components/AdBox";
 import GuideText, { Inline, plainText } from "@/components/GuideText";
 import JsonLd from "@/components/JsonLd";
 import { BRAND_NAME } from "@/lib/brand";
@@ -120,10 +121,11 @@ export default async function GuidePage({ params }: Props) {
           ))}
         </div>
       </section>
+      <AdBox />
       <div className="cta-band guide-cta">
         <div>
           <h2>Załóż darmowy serwer Minecraft</h2>
-          <p>Java i Bedrock z crossplay, bez karty i bez limitu czasu.</p>
+          <p>Java i Bedrock z crossplay, bez karty płatniczej.</p>
         </div>
         <Link className="button large light" href="/signup">Załóż serwer</Link>
       </div>

@@ -22,11 +22,13 @@ model User {
   // When the user proved the email is theirs: a link from us, a password reset or Google.
   // Friends' servers shared with the address join their list only after that (src/lib/emailVerify.ts).
   emailVerifiedAt    DateTime?
-  // Admins' second step (src/lib/adminTwoFactor.ts): the authenticator app's secret (base32),
+  // The second step (src/lib/adminTwoFactor.ts), a must for admins and a choice for everyone else: the authenticator app's secret (base32),
   // when it was set up, and the last 30-second step a code was used for, so a code works once.
   totpSecret         String?
   totpEnabledAt      DateTime?
   totpLastStep       Int?
+  // SHA-256 of the one-time codes for a lost phone (customers only; admins use deploy/admin.sh).
+  totpBackupCodes    String[]           @default([])
   // The site's language the user last chose; emails are written in it.
   locale             String             @default("pl")
   // Can open the admin panel and every server's panel. Set on the server with deploy/admin.sh.
@@ -174,6 +176,7 @@ model AiMessage {
   role      String // "user" or "assistant"
   text      String
   steps     String[] @default([])
+  usedPercent Float? // the assistant's answer: how much of the limit the request used up
   createdAt DateTime @default(now())
 
   @@index([serverId, createdAt])
@@ -197,19 +200,32 @@ model AiUsage {
 }
 
 // A user's conversation with the admins (the "Help" chat). One per user,
-// created by its first message. The unread counters drive the badges and
-// decide when to email: only the first unread message of a run sends one.
+// created by its first message. The unread counters mark chats as unread; who gets
+// an email or a notification is up to the TellFrom and ToldAt times.
 model SupportChat {
   userId          String           @id
   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   lastMessageAt   DateTime         @default(now())
+  // Whether the last message is from an admin, the bot or the site. Nothing reads it since
+  // waitingSince (2026-12-29); it's kept so the version before that can still run.
   lastFromStaff   Boolean          @default(false)
+  // Since when the user has been waiting for a person's answer: the time of their first
+  // question no person has answered. Null when nobody is waiting. Only an admin's answer
+  // or their "Załatwione" button ends it (or the bot's late answer to those very questions).
+  waitingSince    DateTime?
   // Messages the user hasn't seen yet, and when they last had the chat open.
   userUnread      Int              @default(0)
   userReadAt      DateTime?
+  // The first answer the user has neither seen nor been told about by email and
+  // notification, and when they were last told of one (src/lib/supportTell.ts).
+  userTellFrom    DateTime?
+  userToldAt      DateTime?
   // Messages no admin has seen yet, and when an admin last had the chat open.
   staffUnread     Int              @default(0)
   staffReadAt     DateTime?
+  // The same for the admins and the user's messages.
+  staffTellFrom   DateTime?
+  staffToldAt     DateTime?
   // The support bot (OpenBot, src/lib/supportBot.ts): when the user's latest
   // question went to the bot and no answer came yet, and until when the bot
   // stays quiet in this chat (an admin answered, it handed over, or the user
@@ -219,6 +235,7 @@ model SupportChat {
   messages        SupportMessage[]
 
   @@index([lastMessageAt])
+  @@index([waitingSince])
 }
 
 model SupportMessage {
@@ -236,6 +253,7 @@ model SupportMessage {
   // the open chats drop it on their next poll.
   deletedAt DateTime?
   image     SupportImage?
+  file      SupportFile?
   // A server console the user sent from the console page ("Skopiuj i wyślij
   // do admina"): the log text and which server it came from.
   log       String?
@@ -253,6 +271,17 @@ model SupportImage {
   message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   // image/png, image/jpeg, image/webp or image/gif, checked from the file's first bytes.
   type      String
+  size      Int
+  data      Bytes
+}
+
+// Any other file sent with a chat message (a log, a plugin, a config), up to
+// 15 MB. Only ever served as a download, never shown by the browser.
+model SupportFile {
+  id        String         @id @default(cuid())
+  messageId String         @unique
+  message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  name      String
   size      Int
   data      Bytes
 }
@@ -310,6 +339,8 @@ model Server {
   memoryMb             Int
   // The game machine it runs on: "main", or an extra machine from NODES (src/lib/nodes.ts).
   node                 String         @default("main")
+  // Set while it's being copied to another machine, and renewed all along (src/lib/servers.ts claimMove).
+  movingAt             DateTime?
   version              String         @default("LATEST")
   // Game settings from the panel's Settings page (see src/lib/settings.ts).
   gameMode             String         @default("survival")
@@ -330,10 +361,19 @@ model Server {
   alphaMods            Boolean        @default(false)
   // Until when an admin is working on it (src/lib/adminWork.ts): its owner sees a "please wait" window meanwhile.
   adminWorkUntil       DateTime?
+  // When its owner was last told that it crashed (src/lib/crashAlerts.ts).
+  crashToldAt          DateTime?
+  // The owner turned the "zrzutka" on: the link anyone can pay for some of the server's time with (src/lib/chipIn.ts).
+  chipInToken          String?        @unique
+  chipIns              ChipIn[]
+  // The owner turned the start link on: anyone with it can start the server, without an account (src/lib/startLink.ts).
+  startToken           String?        @unique
   // The AI assistant (src/lib/assistant.ts): paid until when, and how much of its
   // bought budget for Claude is left, in USD. Bought ASSISTANT_DAYS at a time.
   aiUntil              DateTime?
+  aiLevel              AiLevel        @default(STANDARD) // which models it may use
   aiCreditUsd          Float          @default(0)
+  aiCreditFull         Float          @default(0) // the budget right after the last purchase: 100% on the limit bar
   aiTask               String? // "Utwórz z AI": the description the assistant builds from once paid
   aiMessages           AiMessage[]
   // Java only: players may go to the Nether, everyone joins in the server's game mode
@@ -351,6 +391,9 @@ model Server {
   // server.properties by hand stays; "": taken off.
   resourcePack         String?
   resourcePackSha1     String?
+  // The uploaded packs that make it up, the one that wins first (src/lib/resourcePack.ts);
+  // empty for a link and for a pack uploaded before there could be several.
+  resourcePacks        Json?
   resourcePackRequired Boolean        @default(false) // players who decline it can't join
   resourcePackPrompt   String         @default("") // shown when the game asks, if set
   whitelist            Boolean        @default(false)
@@ -362,8 +405,8 @@ model Server {
   // True for servers made since 2026-11-14 (owners add a login plugin themselves); older
   // non-premium servers keep our AuthMe until non-premium is turned off and on again.
   ownLogin             Boolean        @default(true)
-  // Java on Paper only: Bedrock players (phones, consoles, Windows) join too, through the
-  // Geyser plugin on the server's port over UDP.
+  // Java on Paper, or Fabric and NeoForge from 26.3 (canCrossplay): Bedrock players (phones,
+  // consoles, Windows) join too, through Geyser on the server's port over UDP.
   crossplay            Boolean        @default(false)
   // Java on Paper 1.20.6+ only: the mchosting-link plugin, /hub to the mchosting.pl network's hub
   // and /wroc back (src/lib/hubLink.ts). The key pair signs players' return tickets; made the
@@ -405,6 +448,9 @@ model Server {
   modpackVersionId     String?
   modpackVersion       String? // the pack version's number, e.g. "1.6.1"
   modpackLoader        String? // fabric, forge, neoforge or quilt
+  // The build of Fabric, Forge or NeoForge the owner picked, with what it was picked for:
+  // "neoforge:1.21.1=21.1.77" (src/lib/loaderVersions.ts). null: the image's own choice.
+  loaderVersion        String?
   // CurseForge: the file ID of the pack's official server pack, and the names of the
   // mods the image may not download, which the agent takes from it (agent/serverpack.go).
   modpackServerPack    String?
@@ -441,12 +487,16 @@ model Server {
   renewCodeUntil       DateTime?
   renewCodeUsedAt      DateTime?
   // When its owner was told a suspended server will be deleted; cleared by a payment.
-  // For a free server: told it will be deleted for nobody playing; cleared when someone plays.
+  // For a free server: told it will be deleted for nobody playing; cleared when someone uses it.
+  // An order made for it lately clears it too (PAYING_DAYS in src/lib/billing.ts).
   deletionWarnedAt     DateTime?
+  // The owner deleted this paid server: stopped now, gone for good at this time (DELETE_UNDO_DAYS in src/lib/servers.ts).
+  deleteAt             DateTime?
   // A free server that found no room when started: since when it waits to be started
   // by itself once there is room (src/lib/startQueue.ts).
   queuedAt             DateTime?
   // When players were last seen on it (or when it was made); free servers nobody plays on are deleted.
+  // A free server's starts and refused joins count too (src/lib/idle.ts).
   lastPlayedAt         DateTime       @default(now())
   // When its owner was asked to come back and play (src/lib/comeback.ts); cleared when someone plays.
   comebackSentAt       DateTime?
@@ -479,6 +529,14 @@ model Server {
   linkLobby            String?
   // Made by an admin to try things out, without paying: kept out of sales numbers.
   adminTest            Boolean        @default(false)
+  // A private copy of another server to try changes on (src/lib/testCopy.ts): which one it copies
+  // and when it was last filled with that server's files. While they are being put in place, and
+  // after a copying that broke off, it's unfinished and nothing may start it.
+  testCopyOf           Server?        @relation("TestCopy", fields: [testCopyOfId], references: [id], onDelete: SetNull)
+  testCopyOfId         String?        @unique
+  testCopyAt           DateTime?
+  testCopyUnfinished   Boolean        @default(false)
+  testCopy             Server?        @relation("TestCopy")
   payments             Payment[]
   owner                User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   ownerId              String
@@ -543,6 +601,13 @@ model ServerMember {
   @@index([email])
 }
 
+// Levels of the paid AI assistant (src/lib/assistant.ts).
+enum AiLevel {
+  STANDARD
+  PRO
+  MAX
+}
+
 enum PaymentStatus {
   PENDING
   PAID
@@ -580,18 +645,26 @@ model Payment {
   addons                String[]      @default([])
   // Only add-ons bought for the time left of the period (addonCost in addons.ts): days is 0.
   addonsOnly            Boolean       @default(false)
+  // For upgrades and add-ons: the end of the paid period (Server.paidUntil) the price was counted for.
+  baseUntil             DateTime?
   // Days of console joining bought for a free server (src/lib/xbox.ts): nothing else changes, and days is 0.
   xboxDays              Int           @default(0)
   // Days of an own domain bought for a free server (DOMAIN_DAYS in src/lib/addons.ts): nothing else changes, and days is 0.
   domainDays            Int           @default(0)
   // Days of the AI assistant bought for a server (src/lib/assistant.ts): nothing else changes, and days is 0.
   aiDays                Int           @default(0)
+  // The assistant's level these days are for, and the budget for Claude (USD) the payment adds.
+  // A budget with aiDays 0 is a top-up.
+  aiLevel               AiLevel?
+  aiCreditUsd           Float         @default(0)
   // Bought with this user's creator code, so CREATOR_DISCOUNT percent cheaper (src/lib/creator.ts).
   creatorId             String?
   // Bought with a promo code (src/lib/halloween.ts) or the start offer ("start", src/lib/startOffer.ts), so cheaper.
   promoCode             String?
   // Buys this gift code (serverId is null then).
   gift                  GiftCode?     @relation("GiftPurchase")
+  // Someone chipping in for the server without an account (src/lib/chipIn.ts): userId is the owner's and days 0.
+  chipIn                ChipIn?
   // Buys mcoins for the mchosting.pl network (src/lib/mcoins.ts): plan is FREE and days 0 then.
   mcoinOrder            McoinOrder?
   // Paid for with a gift code instead of money (amount is 0).
@@ -628,6 +701,25 @@ model GiftCode {
 
   @@index([buyerId])
   @@index([redeemedById])
+}
+
+// Money anyone with the server's link put towards it (src/lib/chipIn.ts); it buys
+// time on the plan the server has, as much as the amount is worth.
+model ChipIn {
+  id        String    @id @default(cuid())
+  server    Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId  String
+  name      String
+  // The payer's, for CashBill and the confirmation; the owner doesn't see it.
+  email     String
+  locale    String    @default("pl")
+  amount    Int // grosze
+  payment   Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  paymentId String    @unique
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([serverId, paidAt])
 }
 
 // Mcoins for the own mchosting.pl network (Filipsq/mc-server), bought on /mcoiny
@@ -696,6 +788,35 @@ model Review {
   @@index([shown, createdAt])
 }
 
+// A problem with a game machine the admins were told about, or soon will be, until
+// it's over (src/lib/adminAlerts.ts).
+model AdminAlert {
+  key        String    @id // "<down|disk|backup>:<machine>"
+  since      DateTime
+  // When the admins were last told; null while it may still be a short hiccup.
+  notifiedAt DateTime?
+}
+
+// The key Claude reads the diagnostics with (src/lib/diag.ts): one at a time, only its SHA-256.
+model DiagKey {
+  id         String    @id @default("main")
+  hash       String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+}
+
+// What was asked with that key, for the admins; kept for DIAG_KEEP_DAYS.
+model DiagCall {
+  id     String   @id @default(cuid())
+  at     DateTime @default(now())
+  path   String // with its query, e.g. "machines/n4/log?q=timeout"
+  status Int
+  ms     Int
+  ip     String
+
+  @@index([at])
+}
+
 // Someone was turned away because there was no room (or a machine didn't answer),
 // counted on the admin overview (src/lib/refusals.ts).
 model Refusal {
@@ -754,4 +875,12 @@ model LobbyReport {
 model LobbySwitch {
   id      Int     @id @default(1)
   enabled Boolean @default(true)
+}
+
+/// Which server a Discord guild's bot shows and starts (src/lib/discord.ts). Holds the start
+/// link's token, so the bot stops working the moment the owner turns that link off.
+model DiscordLink {
+  guildId    String   @id
+  startToken String
+  createdAt  DateTime @default(now())
 }

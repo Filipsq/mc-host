@@ -1,9 +1,10 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { Scissors } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { trimWorldAction, type WorldError } from "../actions";
+import { useServerJob } from "../../JobProvider";
 
 type Cut = { radius: number; label: string; frees: string; bytes: number };
 
@@ -31,6 +32,10 @@ export function TrimForm({
   files: Messages["files"]["errors"];
 }) {
   const [state, action, pending] = useActionState(trimWorldAction.bind(null, id), {});
+  const { watch } = useServerJob();
+  useEffect(() => {
+    if (state.started) watch();
+  }, [state, watch]);
   const v = state.values ?? {};
   // The biggest distance that still frees something: the gentlest cut that helps.
   const suggested = [...cuts].reverse().find((c) => c.bytes > 0)?.radius;

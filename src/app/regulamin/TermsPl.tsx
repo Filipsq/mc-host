@@ -192,15 +192,16 @@ export default function TermsPl({ site }: { site: string }) {
           po przejściu na większy Plan.
         </li>
         <li>
-          W płatnych Planach Usługodawca raz dziennie wykonuje kopię zapasową świata i przechowuje liczbę
-          najnowszych kopii podaną w opisie Planu. Użytkownik może pobrać kopię, przywrócić ją lub wykonać kopię na
-          żądanie w panelu Serwera. Przywrócenie kopii zastępuje obecny świat.
+          W płatnych Planach Usługodawca raz dziennie wykonuje kopię zapasową plików Serwera i przechowuje najwyżej
+          tyle najnowszych kopii, ile podaje opis Planu, o łącznym rozmiarze do trzykrotności miejsca na dysku w Planie. Użytkownik może pobrać kopię, przywrócić ją lub wykonać kopię na
+          żądanie w panelu Serwera. Przywrócenie kopii zastępuje obecne pliki Serwera,
+          w tym światy.
         </li>
         <li>
           Kopie zapasowe są przechowywane na tej samej maszynie co Serwer. Zalecamy, by Użytkownik regularnie
           pobierał kopie ważnych światów.
         </li>
-        <li>Usunięcie Serwera przez Użytkownika trwale usuwa jego świat i kopie zapasowe.</li>
+        <li>Usunięcie Serwera przez Użytkownika trwale usuwa jego świat i kopie zapasowe. Serwer w płatnym Planie znika po 3 dniach od usunięcia; do tego czasu Użytkownik może je cofnąć w panelu.</li>
         <li>
           Usługodawca dokłada starań, by Serwery działały bez przerw, ale nie gwarantuje ciągłej dostępności.
           Przerwy mogą wynikać z prac technicznych, awarii lub działań osób trzecich (np. ataków DDoS).

@@ -11,7 +11,9 @@ import { canChangeFiles } from "@/lib/files";
 import { formatMb } from "@/lib/disk";
 import { backupsFor } from "@/lib/addons";
 import { activeLevel, canTrim, isKnownWorldName, TRIM_MAX_RADIUS, worldBorderCommands } from "@/lib/worlds";
+import PanelTitle from "../../PanelTitle";
 import { TrimForm } from "./TrimForm";
+import { panelTitle } from "@/lib/panelTitle";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ world?: string; x?: string; z?: string; done?: string; backup?: string }> };
 
@@ -19,6 +21,8 @@ const coord = (v: string | undefined) => {
   const n = Math.trunc(Number(v) || 0);
   return Math.abs(n) <= TRIM_MAX_RADIUS ? n : 0;
 };
+
+export const generateMetadata = panelTitle((t) => t.worlds.title);
 
 export default async function TrimPage({ params, searchParams }: Props) {
   const session = await getSession();
@@ -34,7 +38,7 @@ export default async function TrimPage({ params, searchParams }: Props) {
   if (!canTrim(server)) {
     return (
       <div className="wide-form stack">
-        <h2>{t.title}</h2>
+        <PanelTitle page="worlds">{t.title}</PanelTitle>
         <p className="notice">{t.javaOnly}</p>
       </div>
     );
@@ -42,7 +46,7 @@ export default async function TrimPage({ params, searchParams }: Props) {
   if (!onHost(server) || !canChangeFiles(server)) {
     return (
       <div className="wide-form stack">
-        <h2>{t.title}</h2>
+        <PanelTitle page="worlds">{t.title}</PanelTitle>
         <p className="notice">{server.status === "SUSPENDED" ? all.files.errors.readOnly : all.worlds.errors.notOnHost}</p>
       </div>
     );
@@ -70,7 +74,7 @@ export default async function TrimPage({ params, searchParams }: Props) {
         <p className="muted small">
           <Link href={`/dashboard/servers/${server.id}/worlds`}>{all.worlds.title}</Link>
         </p>
-        <h2>{t.title}</h2>
+        <PanelTitle page="worlds">{t.title}</PanelTitle>
         <p className="muted">{t.intro}</p>
       </header>
 

@@ -327,20 +327,32 @@ type usageEntry struct {
 	Size int64  `json:"size"`
 }
 
-// filesUsage lists what is at the top of the server's files, biggest first,
-// so the owner sees what takes their disk.
+// filesUsage lists what is in one folder of the server's files (the top one
+// if no path is given), biggest first, so the owner sees what takes their disk.
 func (a *agent) filesUsage(w http.ResponseWriter, r *http.Request) {
 	_, s, ok := a.filesFrom(w, r)
 	if !ok {
 		return
 	}
 	defer s.Close()
-	f, err := s.root.Open(".")
+	dir, err := cleanPath(r.URL.Query().Get("path"))
 	if err != nil {
 		writeFileError(w, err)
 		return
 	}
-	names, err := f.Readdirnames(-1)
+	f, err := s.root.Open(dir)
+	if err != nil {
+		writeFileError(w, err)
+		return
+	}
+	fi, err := f.Stat()
+	if err == nil && !fi.IsDir() {
+		err = errNotDir
+	}
+	var names []string
+	if err == nil {
+		names, err = f.Readdirnames(-1)
+	}
 	f.Close()
 	if err != nil {
 		writeFileError(w, err)
@@ -349,14 +361,15 @@ func (a *agent) filesUsage(w http.ResponseWriter, r *http.Request) {
 	entries := []usageEntry{}
 	var total int64
 	for _, n := range names {
-		fi, err := s.root.Lstat(n)
+		p := path.Join(dir, n)
+		fi, err := s.root.Lstat(p)
 		if err != nil {
 			continue
 		}
 		e := usageEntry{Name: n, Type: "file"}
 		switch {
 		case fi.IsDir():
-			e.Type, e.Size = "dir", s.size(n)
+			e.Type, e.Size = "dir", s.size(p)
 		case fi.Mode().IsRegular():
 			e.Size = fi.Size()
 		default:

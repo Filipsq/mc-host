@@ -37,8 +37,11 @@ type Props = {
     /** Asked when the own domain is ticked (left out where the server already has it). */
     domainCheck?: Messages["paidAddons"]["domainCheck"];
   };
-  /** A sale running now (blackFriday.ts): prices shown with `percent` off, as checkout takes it, and `note` under the total. */
-  sale?: { percent: number; note: string };
+  /**
+   * A sale, code or offer that checkout takes off: prices shown with `percent` off, and `note` under the total.
+   * `monthOnly`: off at most 30 days of the price (the renewal code).
+   */
+  sale?: { percent: number; note?: string; monthOnly?: boolean };
 };
 
 /** Radio cards for plan + period, with a live total. Submits `plan` and `days`. */
@@ -53,8 +56,10 @@ export default function PlanPicker({ plans, defaultPlan, defaultDays, plan: outs
   const selected = plans.find((p) => p.id === plan);
   const paid = plan !== "FREE";
   const extra = paid && addons ? addons.options.filter((o) => ticked.includes(o.id)).reduce((sum, o) => sum + o.monthly, 0) : 0;
-  const full = paid && selected ? periodPrice(Math.round((selected.monthly + extra) * 100) / 100, days) : null;
-  const total = full === null ? null : money.format(sale ? salePrice(full, sale.percent) : full);
+  const month = selected ? Math.round((selected.monthly + extra) * 100) / 100 : 0;
+  const full = paid && selected ? periodPrice(month, days) : null;
+  const toPay = full === null || !sale ? full : sale.monthOnly && days > 30 ? Math.round((full - month + salePrice(month, sale.percent)) * 100) / 100 : salePrice(full, sale.percent);
+  const total = toPay === null ? null : money.format(toPay);
   /** A price, crossed out next to its sale price while a sale runs. */
   const priced = (amount: number) =>
     sale && amount > 0 ? (
@@ -148,7 +153,7 @@ export default function PlanPicker({ plans, defaultPlan, defaultDays, plan: outs
           {labels.total}: {sale && full !== null && <s className="muted">{money.format(full)}</s>} <strong>{total}</strong>
         </p>
       )}
-      {paid && sale && <p className="notice sale-note">{sale.note}</p>}
+      {paid && sale?.note && <p className="notice sale-note">{sale.note}</p>}
     </div>
   );
 }

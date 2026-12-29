@@ -5,7 +5,7 @@ import { getMessages } from "@/i18n/server";
 import { RESET_LINK_MINUTES } from "@/lib/passwordReset";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getMessages()).auth.resetTitle };
+  return { title: (await getMessages()).auth.resetTitle, robots: { index: false } };
 }
 
 export default async function ResetPasswordPage() {
