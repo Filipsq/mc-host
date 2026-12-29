@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -77,5 +78,62 @@ func TestHostAliases(t *testing.T) {
 	b.loadHostAliases()
 	if b.canonicalHost("graj.mojserwer.pl") != "ekipa.mchost.pl" || b.canonicalHost("other.pl") != "other.pl" {
 		t.Fatalf("aliases after restart = %v", b.hostAliases)
+	}
+}
+
+// Our own domain given to one server (mainAddressAction in the panel): both the
+// main machine and the server's own get the same list, and players who type
+// just the domain reach the server like those who type its address.
+func TestOurDomainLeadsToOneServer(t *testing.T) {
+	const domain, address = "mchost.pl", "siec.mchost.pl"
+	asleep := &routeTarget{ID: "mc", Reason: "sleeping"} // stands in for Minecraft: it answers whichever name it's asked by
+	var woke atomic.Int32
+	_, port, _ := net.SplitHostPort(startRouter(t, map[string]*routeTarget{domain: asleep, address: asleep}, &woke))
+
+	machine := func(containers ...map[string]any) *agent {
+		sock := filepath.Join(t.TempDir(), "docker.sock")
+		ln, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fake := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/containers/json" {
+				writeJSON(w, 200, containers)
+				return
+			}
+			writeJSON(w, 200, map[string]any{"State": map[string]any{"Status": "running"}, "Config": map[string]any{"Labels": containers[0]["Labels"]}})
+		})}
+		go fake.Serve(ln)
+		t.Cleanup(func() { fake.Close() })
+		a := &agent{docker: NewDocker(sock), stateDir: t.TempDir()}
+		a.putHostAliases(httptest.NewRecorder(), httptest.NewRequest(http.MethodPut, "/host-aliases", strings.NewReader(`{"aliases":{"`+domain+`":"`+address+`"}}`)))
+		return a
+	}
+	serve := func(a *agent) string {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		go (&router{lookup: a.lookupRoute, wake: a.wake, dial: dialTCP}).serve(ln)
+		return ln.Addr().String()
+	}
+	theirs := serve(machine(map[string]any{"Id": "siec1", "State": "running", "Labels": map[string]string{"mchost.server": "siec1", "mchost.port": port, "mchost.host": address}}))
+	main := machine()
+	main.peerRoutes = map[string]string{address: theirs}
+	addr := serve(main)
+
+	text := func(host string) string { return ping(t, addr, host)["description"].(map[string]any)["text"].(string) }
+	for _, host := range []string{domain, address} {
+		if got := text(host); !strings.Contains(got, "śpi") {
+			t.Fatalf("%s: %s", host, got)
+		}
+		join(t, addr, host)
+	}
+	if woke.Load() != 2 {
+		t.Fatalf("%d players of 2 reached the server", woke.Load())
+	}
+	if got := text("www.mchost.pl"); !strings.Contains(got, "Nie ma takiego") {
+		t.Fatalf("a name that isn't on the list: %s", got)
 	}
 }

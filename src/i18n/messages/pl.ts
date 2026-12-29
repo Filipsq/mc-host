@@ -3076,6 +3076,22 @@ const pl = {
       cleared: "Pasek z ogłoszeniem usunięty.",
       tooLong: "Ogłoszenie może mieć najwyżej {n} znaków.",
     },
+    mainAddress: {
+      title: "Adres {domain}",
+      hint: "Gracze, którzy wpiszą w grze samo {domain}, wejdą na ten serwer. Strona i panel działają bez zmian, a {address} działa dalej. Dotyczy wejścia z komputera (Java). Naraz może go mieć tylko jeden serwer.",
+      on: "Adres {domain} prowadzi na ten serwer.",
+      off: "Adres {domain} nie prowadzi na ten serwer.",
+      set: "Ustaw {domain}",
+      remove: "Odłącz {domain}",
+      confirmSet: "Każdy, kto wpisze w grze {domain}, wejdzie na serwer {name}. Ustawić?",
+      confirmRemove: "Adres {domain} przestanie prowadzić na serwer {name}. Odłączyć?",
+      done: "Gotowe. Adres {domain} działa zwykle od razu, najpóźniej po 5 minutach.",
+      removed: "Odłączone. Adres {domain} nie prowadzi już na ten serwer.",
+      errors: {
+        ownDomain: "Ten serwer ma już własną domenę. Najpierw usuń ją na stronie adresu serwera.",
+        failed: "Nie udało się. Spróbuj jeszcze raz.",
+      },
+    },
     deployKey: {
       title: "Klucz do wgrywania",
       hint: "Dla skryptów (np. GitHub Actions w mc-server): z kluczem można wgrywać pliki tylko do folderu plugins, restartować serwer i czytać ostatnie linie konsoli. Nic więcej i tylko na tym serwerze.",

@@ -46,7 +46,7 @@ import { startCheckout, syncDiskLimits } from "@/lib/billing";
 import { payMethod } from "@/lib/payMethod";
 import { sendPlanMail } from "@/lib/planMail";
 import { biggerPlans, canUpgrade, upgradeCost } from "@/lib/upgrade";
-import { ADDON_SPECS, DOMAIN_DAYS, addonCost, addonFits, addonList, backupsFor, canBuyAddons, diskGbFor, domainPaidFor, serverAddons, type AddonId } from "@/lib/addons";
+import { ADDON_SPECS, DOMAIN_DAYS, addonCost, addonFits, addonList, backupsFor, canBuyAddons, diskGbFor, domainPaidFor, hasMainAddress, serverAddons, type AddonId } from "@/lib/addons";
 import { PERIOD_DAYS, type PeriodDays } from "@/lib/periods";
 import { canSellMemory, heldMemoryMb, rankNodes } from "@/lib/capacity";
 import { logRefusal } from "@/lib/refusals";
@@ -741,7 +741,7 @@ export async function removeAddonAction(id: string, addon: AddonId) {
     data: {
       addons: server.addons.filter((a) => a !== addon),
       // Days bought on the free plan still carry it.
-      ...(addon === "domain" && !domainPaidFor(server) && { customDomain: null }),
+      ...(addon === "domain" && !domainPaidFor(server) && !hasMainAddress(server) && { customDomain: null }),
       // The container keeps the backups count it was made with until it's rebuilt, on its next start.
       ...(addon === "backups" && server.status === "RUNNING" && { pluginsPending: true }),
     },

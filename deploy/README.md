@@ -333,7 +333,9 @@ cd ~/mc-host/deploy && ./admin.sh you@example.com
 An **Admin panel** button then appears under My servers (or go to `/admin`). It shows the machine's
 memory, disk and CPU load, every server, user and payment, and what needs attention (crashed servers,
 plans ending soon, suspended servers). From a server's admin page you can open its normal panel
-(console, files, settings, as if you were the owner), add free days to a paid plan, or delete it.
+(console, files, settings, as if you were the owner), add free days to a paid plan, make
+`mchosting.pl` itself the address of a Java server (one at a time; it needs no DNS change, since the
+domain already points at the router), or delete it.
 `./admin.sh --remove you@example.com` takes admin away again. Nobody can become an admin from the
 site itself.
 

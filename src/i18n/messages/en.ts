@@ -3074,6 +3074,22 @@ const en: Messages = {
       cleared: "Announcement bar removed.",
       tooLong: "An announcement can be at most {n} characters.",
     },
+    mainAddress: {
+      title: "The {domain} address",
+      hint: "Players who type just {domain} in the game join this server. The site and the panel work as before, and {address} keeps working. It's for joining from a computer (Java). Only one server can have it at a time.",
+      on: "{domain} leads to this server.",
+      off: "{domain} doesn't lead to this server.",
+      set: "Set {domain}",
+      remove: "Disconnect {domain}",
+      confirmSet: "Everyone who types {domain} in the game will join {name}. Set it?",
+      confirmRemove: "{domain} will no longer lead to {name}. Disconnect it?",
+      done: "Done. {domain} usually works right away, after 5 minutes at the latest.",
+      removed: "Disconnected. {domain} no longer leads to this server.",
+      errors: {
+        ownDomain: "This server already has its own domain. Remove it on the server's address page first.",
+        failed: "That didn't work. Try again.",
+      },
+    },
     deployKey: {
       title: "Deploy key",
       hint: "For scripts (e.g. GitHub Actions in mc-server): the key can only upload files to the plugins folder, restart the server and read the console's last lines. Nothing else, and only on this server.",
