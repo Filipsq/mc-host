@@ -153,9 +153,10 @@ PY
 cat <<INFO
 
 Done: new servers can now go to $NODE_ID.
-
-One more step, in your DNS (OVH): add an A record  $NODE_ID  ->  $NODE_IP
 Bedrock and Terraria players join servers on $NODE_ID at $NODE_ID.$DOMAIN.
 
 To update $NODE_ID after a site update, run the same command again.
 INFO
+
+# On a new machine this is the last step left. update-nodes.sh checks all of them at its end.
+[ -n "${NO_RESTART:-}" ] || ./check-dns.sh "$NODE_ID.$DOMAIN" "$NODE_IP" || true

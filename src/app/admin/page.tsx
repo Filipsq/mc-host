@@ -104,7 +104,7 @@ export default async function AdminOverview() {
         <details className="fold">
           <summary>{o.tools}</summary>
           <div className="fold-body">
-            <RebuildBedrock t={t.bedrockRebuild} />
+            <RebuildBedrock t={t.bedrockRebuild} machines={nodes().map((n) => n.id)} />
           </div>
         </details>
       </div>

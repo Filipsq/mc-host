@@ -189,13 +189,17 @@ export async function moveServerAdminAction(id: string, _: MoveState, form: Form
 export type RebuildState = { rebuilt?: number; failed?: number };
 
 /**
- * Rebuilds the container of every Bedrock and crossplay server, so they take
- * the agent's newest Bedrock setup (NetherNet, needed from 27.10.2026). Running
- * ones restart; stopped and sleeping ones get it on their next start.
+ * Rebuilds the container of every Bedrock and crossplay server, on one machine
+ * or ("") on all, so they take the agent's newest Bedrock setup (NetherNet, and
+ * the address players' games are sent to). Running ones restart; stopped and
+ * sleeping ones get it on their next start.
  */
-export async function rebuildBedrockAction(): Promise<RebuildState> {
+export async function rebuildBedrockAction(node: string): Promise<RebuildState> {
   await requireAdmin();
-  const servers = await db.server.findMany({ where: { OR: [{ edition: "BEDROCK" }, { edition: "JAVA", crossplay: true }] } });
+  if (node !== "" && !nodes().some((n) => n.id === node)) return { rebuilt: 0, failed: 0 };
+  const servers = await db.server.findMany({
+    where: { OR: [{ edition: "BEDROCK" }, { edition: "JAVA", crossplay: true }], ...(node && { node }) },
+  });
   let rebuilt = 0;
   let failed = 0;
   // One at a time, so the machines aren't restarting them all at once.
@@ -208,7 +212,7 @@ export async function rebuildBedrockAction(): Promise<RebuildState> {
       failed++;
     }
   }
-  console.info("admin rebuilt Bedrock and crossplay servers", rebuilt, "failed", failed);
+  console.info("admin rebuilt Bedrock and crossplay servers", node || "everywhere", rebuilt, "failed", failed);
   return { rebuilt, failed };
 }
 
