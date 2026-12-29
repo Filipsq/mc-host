@@ -15,7 +15,7 @@ import { AddonsForm, AiLimitForm, DeleteButton, DeployKeyForm, GiftForm, MainAdd
 import { creditPercent } from "@/lib/assistant";
 import { nodes } from "@/lib/nodes";
 import { plans } from "@/lib/plans";
-import { ADDONS, MAIN_ADDRESS, addonFits, hasMainAddress } from "@/lib/addons";
+import { ADDONS, MAIN_ADDRESS, addonFits, backupsFor, hasMainAddress } from "@/lib/addons";
 import CopyForClaude from "@/components/CopyForClaude";
 import { HistoryList } from "../../ServerInfoCards";
 import { serverHistory } from "@/lib/serverEvents";
@@ -31,7 +31,7 @@ export default async function AdminServer({ params }: Props) {
     include: {
       owner: { select: { id: true, email: true } },
       testCopyOf: { select: { id: true, name: true } },
-      testCopy: { select: { id: true, name: true, testCopyAt: true } },
+      testCopy: { select: { id: true, name: true, testCopyAt: true, testCopyUnfinished: true } },
       members: { orderBy: { createdAt: "asc" }, select: { email: true, userId: true } },
       payments: {
         orderBy: { createdAt: "desc" },
@@ -176,10 +176,10 @@ export default async function AdminServer({ params }: Props) {
               <p className="small">
                 <Link href={`/admin/servers/${server.testCopy.id}`}>{server.testCopy.name}</Link>
                 {": "}
-                {server.testCopy.testCopyAt ? format(t.testCopy.filled, { date: f.dateTime(server.testCopy.testCopyAt) }) : t.testCopy.unfinished}
+                {server.testCopy.testCopyAt && !server.testCopy.testCopyUnfinished ? format(t.testCopy.filled, { date: f.dateTime(server.testCopy.testCopyAt) }) : t.testCopy.unfinished}
               </p>
             )}
-            <TestCopyForm id={server.id} exists={server.testCopy !== null} t={t.testCopy} />
+            <TestCopyForm id={server.id} exists={server.testCopy !== null} onlyBackup={backupsFor(server) === 1} t={t.testCopy} />
           </section>
         )}
         {server.edition === "JAVA" && (

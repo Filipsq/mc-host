@@ -5,7 +5,8 @@ import { db } from "./db";
 import * as agent from "./agent";
 import { ADDONS, backupsFor } from "./addons";
 import { rankNodes } from "./capacity";
-import { MAIN_NODE } from "./nodes";
+import { deployedLately } from "./deployKey";
+import { MAIN_NODE, nodeById } from "./nodes";
 import { isUploadedPack, uploadedPackUrl } from "./resourcePack";
 import { JobFailed, jobBlocks, startJob } from "./serverJob";
 import { logServerEvent } from "./serverEvents";
@@ -26,6 +27,9 @@ import { requiredArch } from "./terraria";
 // putInPlace, and until that's done Server.testCopyUnfinished keeps everything from starting it.
 
 const YEAR_MS = 365 * 24 * 60 * 60_000;
+
+/** Kept free on the copy's machine, for the other servers there. */
+const SPARE_DISK_BYTES = 4 * 1024 ** 3;
 
 /** What decides how the game runs: the copy takes it from the original each time it's filled. */
 const SETTINGS = [
@@ -56,7 +60,7 @@ function settingsFrom(live: Server, copyId: string) {
 
 const sameSettings = (a: Server, b: Server) => [...SETTINGS, "resourcePack", "resourcePacks"].every((k) => JSON.stringify(a[k as keyof Server]) === JSON.stringify(b[k as keyof Server]));
 
-export type TestCopyError = "notYours" | "notPossible" | "busy" | "soldOut";
+export type TestCopyError = "notYours" | "notPossible" | "busy" | "deploying" | "soldOut";
 
 /** Whether the admin may have a test copy of this server: their own, on Java, with backups, and not a copy itself. */
 export const canTestCopy = (server: Server, adminId: string) =>
@@ -70,6 +74,8 @@ export async function startTestCopy(live: Server, adminId: string): Promise<{ id
   if (live.ownerId !== adminId) return { error: "notYours" };
   if (!canTestCopy(live, adminId) || !onHost(live) || live.deleteAt) return { error: "notPossible" };
   if (beingMoved(live) || jobBlocks(live.id)) return { error: "busy" };
+  // Copying now would stop its uploads halfway, or put the original's plugins under the ones it's checking.
+  if (await deployedLately({ OR: [{ id: live.id }, { testCopyOfId: live.id }] })) return { error: "deploying" };
   const existing = () => db.server.findUnique({ where: { testCopyOfId: live.id } });
   // Looked up again: a second click at the same moment may have made it meanwhile.
   const copy = (await existing()) ?? (await makeRecord(live)) ?? (await existing());
@@ -145,18 +151,19 @@ function addresses(live: Pick<Server, "subdomain">) {
 async function fill(liveId: string, copyId: string, next: (step: "restore" | "files" | "rebuild") => void) {
   let copy: Server;
   try {
-    await db.server.update({
-      where: { id: copyId },
-      data: { testCopyUnfinished: true, status: "STOPPED", deleteAt: null, queuedAt: null, pluginsPending: true },
-    });
-    await agent.stopServer(copyId).catch(unlessMissing);
     const before = await db.server.findUniqueOrThrow({ where: { id: liveId } });
     const backup = await agent.createBackup(liveId);
     const live = await db.server.findUniqueOrThrow({ where: { id: liveId } });
     await logServerEvent(live, "backup");
     // E.g. a resource pack put on it meanwhile: the files may not go with the settings.
     if (!sameSettings(before, live)) throw new Error("the original was changed while it was being copied");
-    copy = await db.server.update({ where: { id: copyId }, data: settingsFrom(live, copyId) });
+    await roomFor(backup.size, copyId);
+    // Only from here on is the copy changed: until now it's as good as it was.
+    copy = await db.server.update({
+      where: { id: copyId },
+      data: { ...settingsFrom(live, copyId), testCopyUnfinished: true, status: "STOPPED", deleteAt: null, queuedAt: null, pluginsPending: true },
+    });
+    await agent.stopServer(copyId).catch(unlessMissing);
     next("restore");
     // A container that isn't running, with the volume its files go into.
     await agent.recreateServer(agentSpec(copy), { keepStopped: true });
@@ -171,12 +178,20 @@ async function fill(liveId: string, copyId: string, next: (step: "restore" | "fi
     await logServerEvent(copy, "restore", `wszystko z serwera ${live.name}`);
   } catch (err) {
     console.error("test copy failed", liveId, "->", copyId, err);
-    throw new JobFailed("copy");
+    throw err instanceof JobFailed ? err : new JobFailed("copy");
   }
   next("rebuild");
   if (!(await startOnFreePort(copy))) throw new Error("no free port for the test copy");
   await db.server.update({ where: { id: copyId }, data: { pluginsPending: false } });
   console.info("test copy filled", liveId, "->", copyId);
+}
+
+/** Throws unless the copy's machine has room for the backup and what it unpacks to, as for a move (agent/move.go importFiles). */
+async function roomFor(backupBytes: number, copyId: string) {
+  const { node } = await db.server.findUniqueOrThrow({ where: { id: copyId }, select: { node: true } });
+  const host = await agent.getHost(nodeById(node));
+  if (!host) throw new Error("the copy's machine doesn't answer");
+  if (host.diskFreeMb * 1024 ** 2 < 4 * backupBytes + SPARE_DISK_BYTES) throw new JobFailed("copyDisk");
 }
 
 /** What players wrote and where they joined from: nothing on the copy needs it. */
@@ -193,6 +208,13 @@ async function putInPlace(id: string, backup: string, unpacked?: () => void) {
   unpacked?.();
   await dropMcoinKey(id);
   for (const path of PRIVATE) await agent.changeFiles(id, { remove: path }).catch(unlessMissing);
+  // A start that still waited on the machine (agent/startqueue.go) may have come through meanwhile,
+  // and the server saves what it had in memory over these files.
+  const now = await agent.getServerState(id).catch((err) => unlessMissing(err) ?? null);
+  if (now?.state === "running") {
+    await agent.stopServer(id);
+    throw new Error("the copy was started while its files were being replaced");
+  }
 }
 
 function unlessMissing(err: unknown) {

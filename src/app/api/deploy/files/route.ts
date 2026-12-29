@@ -1,5 +1,5 @@
 import { changeFiles, writeFile } from "@/lib/agent";
-import { deployHeld, isDeployPath, serverForDeployKey } from "@/lib/deployKey";
+import { DEPLOY_NOTE, deployHeld, isDeployPath, serverForDeployKey } from "@/lib/deployKey";
 import { fileError } from "@/lib/files";
 import { logServerEvent } from "@/lib/serverEvents";
 
@@ -31,7 +31,7 @@ export async function PUT(req: Request) {
     return Response.json({ error: fileError(err) }, { status: 400 });
   }
   // One line per 10 minutes, so a deploy of several jars is one line on the history.
-  await logServerEvent(found.server, "fileUpload", "klucz do wgrywania: plugins", { system: true, ref: `deploy@${Math.floor(Date.now() / 600_000)}` });
+  await logServerEvent(found.server, "fileUpload", `${DEPLOY_NOTE}: plugins`, { system: true, ref: `deploy@${Math.floor(Date.now() / 600_000)}` });
   return Response.json({ ok: true });
 }
 

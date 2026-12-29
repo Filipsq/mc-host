@@ -13,7 +13,7 @@ import { backupMinutes, jobProgress, type JobStep } from "./jobProgress";
 // has the server's next start finish it.
 
 export type JobKind = "type" | "pack" | "version" | "loader" | "undo" | "minigames" | "reset" | "trim" | "world" | "settings" | "backup" | "restore" | "copy";
-export type JobError = "backup" | "backupOnly" | "restore" | "copy" | "unfinished" | "failed" | "curseforge" | "oldMachine";
+export type JobError = "backup" | "backupOnly" | "restore" | "copy" | "copyDisk" | "unfinished" | "failed" | "curseforge" | "oldMachine";
 
 type Job = {
   kind: JobKind;

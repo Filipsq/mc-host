@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { writeFile } from "@/lib/agent";
-import { deployHeld, serverForDeployKey } from "@/lib/deployKey";
+import { DEPLOY_NOTE, deployHeld, serverForDeployKey } from "@/lib/deployKey";
 import { fileError } from "@/lib/files";
 import { logServerEvent } from "@/lib/serverEvents";
 import { PACK_MAX_BYTES, PACK_NEW_FILE, dropUnusedPacks, takeNewPack, uploadedPackUrl } from "@/lib/resourcePack";
@@ -46,6 +46,6 @@ export async function PUT(req: Request) {
     console.error("deploy resource pack apply failed", server.id, err);
     return Response.json({ error: "applyFailed" }, { status: 503 });
   }
-  await logServerEvent(server, "resourcePack", "klucz do wgrywania: paczka", { system: true });
+  await logServerEvent(server, "resourcePack", `${DEPLOY_NOTE}: paczka`, { system: true });
   return Response.json({ ok: true, changed: true, sha1: checked.sha1 });
 }

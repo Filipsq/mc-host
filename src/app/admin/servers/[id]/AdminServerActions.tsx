@@ -181,7 +181,7 @@ export function MoveForm({ id, nodes, t }: { id: string; nodes: { id: string; la
 }
 
 /** Makes the server's test copy or fills it anew (src/lib/testCopy.ts), then opens the copy's panel. */
-export function TestCopyForm({ id, exists, t }: { id: string; exists: boolean; t: Messages["admin"]["testCopy"] }) {
+export function TestCopyForm({ id, exists, onlyBackup, t }: { id: string; exists: boolean; onlyBackup: boolean; t: Messages["admin"]["testCopy"] }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<TestCopyError | null>(null);
   return (
@@ -191,7 +191,9 @@ export function TestCopyForm({ id, exists, t }: { id: string; exists: boolean; t
           type="button"
           disabled={pending}
           onClick={() => {
-            if (exists && !confirm(t.confirm)) return;
+            // The copy is made from a new backup, which pushes out the oldest one.
+            const ask = [exists ? t.confirm : t.confirmFirst, onlyBackup ? t.onlyBackup : t.oldestBackup].join("\n\n");
+            if (!confirm(ask)) return;
             startTransition(async () => setError((await testCopyAction(id))?.error ?? null));
           }}
         >

@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { Server } from "@prisma/client";
+import type { Prisma, Server } from "@prisma/client";
 import { db } from "./db";
 import * as agent from "./agent";
 import { agentSpec } from "./servers";
@@ -67,6 +67,18 @@ export function isDeployPath(path: string) {
 export function deployHeld(server: Server) {
   const error = server.testCopyUnfinished ? "copyUnfinished" : jobBlocks(server.id) ? "busy" : null;
   return error && Response.json({ error }, { status: 409 });
+}
+
+/** What a deploy did, on the server's history: its events begin with this. */
+export const DEPLOY_NOTE = "klucz do wgrywania";
+
+/** How long a deploy may still be at work after its last event: uploads, a restart, then up to 8 minutes of looking at the console. */
+const DEPLOY_MS = 10 * 60_000;
+
+/** Whether one of the servers may be in the middle of a deploy. */
+export async function deployedLately(server: Prisma.ServerWhereInput) {
+  const where = { server, detail: { startsWith: DEPLOY_NOTE }, createdAt: { gt: new Date(Date.now() - DEPLOY_MS) } };
+  return (await db.serverEvent.findFirst({ where, select: { id: true } })) !== null;
 }
 
 /** Stops the server and starts it again so it loads the new plugins. */
