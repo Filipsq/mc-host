@@ -517,6 +517,9 @@ func TestSettingsEnv(t *testing.T) {
 }
 
 func TestCrossplay(t *testing.T) {
+	realPublic := publicIPv4
+	defer func() { publicIPv4 = realPublic }()
+	publicIPv4 = func() string { return "" }
 	a := &agent{idle: 5 * time.Minute}
 	base := createRequest{ID: "abc12345", Name: "Test", Edition: "JAVA", MemoryMb: 2048, CPUs: 1, Port: 30007, Hostname: "ekipa.mchost.pl", Version: "1.20.1", Kind: "vanilla"}
 
@@ -561,8 +564,14 @@ func TestCrossplay(t *testing.T) {
 	lookupIPv4 = func(host string) string { return map[string]string{"n3.mchost.pl": "203.0.113.5"}[host] }
 	defer func() { lookupIPv4 = realLookup }()
 	if env := specEnv(a.containerSpec(withHost, images["JAVA"])); !strings.Contains(env, "JVM_OPTS=-DgeyserTransport=nethernet -DgeyserAdvertiseAddresses=203.0.113.5:30007\n") {
-		t.Fatalf("geyser should give the game the machine's address:\n%s", env)
+		t.Fatalf("geyser should give the game the name's address when the machine can't tell its own:\n%s", env)
 	}
+	// The machine knows its own address: a wrong DNS record doesn't matter (n10, 2026-12-29).
+	publicIPv4 = func() string { return "203.0.113.7" }
+	if env := specEnv(a.containerSpec(withHost, images["JAVA"])); !strings.Contains(env, "JVM_OPTS=-DgeyserTransport=nethernet -DgeyserAdvertiseAddresses=203.0.113.7:30007\n") {
+		t.Fatalf("geyser should give the game the machine's own address:\n%s", env)
+	}
+	publicIPv4 = func() string { return "" }
 	if b := a.containerSpec(base, images["JAVA"])["HostConfig"].(map[string]any)["PortBindings"].(map[string]any)["25565/tcp"].([]map[string]string); b[0]["HostIp"] != "127.0.0.1" || b[0]["HostPort"] != "30007" {
 		t.Fatalf("without crossplay the java side stays behind the router: %v", b)
 	}
