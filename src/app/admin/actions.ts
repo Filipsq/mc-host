@@ -8,7 +8,7 @@ import { REMOVABLE_PAYMENTS, TEST_PAYMENTS, adminChangePlan, giftDays, syncDiskL
 import { db } from "@/lib/db";
 import { ANNOUNCEMENT_MAX, sayOnAllServers, setAnnouncement } from "@/lib/announcement";
 import { applyToHost, destroyServer, moveServer, onHost, syncHostAliases } from "@/lib/servers";
-import { ADDONS, MAIN_ADDRESS, addonFits, addonList, hasMainAddress } from "@/lib/addons";
+import { ADDONS, MAIN_ADDRESS, addonFits, addonList, hasMainAddress, hasOwnDomain } from "@/lib/addons";
 import { xboxAllowed } from "@/lib/xbox";
 import * as agent from "@/lib/agent";
 import { nodes } from "@/lib/nodes";
@@ -366,7 +366,7 @@ export async function mainAddressAction(id: string, on: boolean): Promise<MainAd
   const server = await db.server.findUnique({ where: { id } });
   if (!server || server.edition !== "JAVA" || !server.subdomain) return { error: "failed" };
   // The owner's own domain sits in the same place and may be paid for.
-  if (on && server.customDomain && !hasMainAddress(server)) return { error: "ownDomain" };
+  if (on && server.customDomain && hasOwnDomain(server) && !hasMainAddress(server)) return { error: "ownDomain" };
   const off = { where: { customDomain: MAIN_ADDRESS, ...(!on && { id }) }, data: { customDomain: null } };
   try {
     await db.$transaction(async (tx) => {
