@@ -121,6 +121,14 @@ export const DELETE_UNDO_DAYS = 3;
 /** Whether deleting this server can be taken back for a few days. A free one goes at once, so its owner can make another. */
 export const deletesLater = (server: Pick<Server, "plan" | "status">) => server.plan !== "FREE" && server.status !== "AWAITING_PAYMENT";
 
+/**
+ * Someone wants this free server: its 30 days without use (idle.ts) start again and
+ * a warning about them no longer holds. Noted before anything that takes minutes (a
+ * start with a move, a download of the world), so the billing job doesn't delete the
+ * server under it.
+ */
+export const noteUse = (id: string) => db.server.updateMany({ where: { id, plan: "FREE" }, data: { lastPlayedAt: new Date(), deletionWarnedAt: null } });
+
 /** Removes the server from the game host (world and backups too) and from our records. */
 export async function destroyServer(server: Pick<Server, "id">) {
   await deleteServer(server.id).catch((err) => {

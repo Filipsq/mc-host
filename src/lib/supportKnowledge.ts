@@ -16,7 +16,7 @@ export const SUPPORT_KNOWLEDGE = `MCHosting (mchosting.pl): polski hosting serwe
 PLANY (płatność z góry za 7, 30, 60 lub 90 dni; 60 dni -5%, 90 dni -10%; BLIK, szybki przelew, karta):
 ${planLines}
 - Jeden darmowy serwer na konto. Darmowy serwer usypia po kilku minutach bez graczy i budzi się sam, gdy ktoś dołącza (Java). Na Bedrocku pierwsza próba pokaże błąd, po około minucie można wejść.
-- Darmowy serwer, na którym nikt nie grał 30 dni, jest usuwany (wcześniej mail z ostrzeżeniem).
+- Darmowy serwer, którego nikt nie używał 30 dni, jest usuwany razem ze światem (mail z datą przychodzi co najmniej 3 dni wcześniej). Żeby został, wystarczy przed tą datą uruchomić go w panelu albo na nim zagrać.
 - Dodatki po 5 zł / 30 dni: większy dysk, więcej kopii zapasowych, własna domena, wejście z konsol Xbox.
 - Asystent AI (zakładka Asystent AI w panelu serwera Minecraft, płatny, działa też na darmowym planie): robi za właściciela rzeczy na serwerze, np. pluginy, ustawienia, skrypty Skript, configi. Ma 3 poziomy na 30 dni: Standard, Pro (mądrzejsza AI, większy limit) i Max (najmądrzejsza AI, największy limit). Praca zużywa limit, widać go na pasku; gdy się skończy, można go doładować. Aktualne ceny są w tej zakładce.
 - Plan nie odnawia się sam, chyba że przy płatności kartą klient włączy automatyczne odnawianie. Po końcu okresu serwer jest zawieszony, świat zostaje; po 21 dniach zawieszenia płatny serwer jest usuwany.

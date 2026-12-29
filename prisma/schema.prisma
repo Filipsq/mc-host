@@ -487,7 +487,8 @@ model Server {
   renewCodeUntil       DateTime?
   renewCodeUsedAt      DateTime?
   // When its owner was told a suspended server will be deleted; cleared by a payment.
-  // For a free server: told it will be deleted for nobody playing; cleared when someone plays.
+  // For a free server: told it will be deleted for nobody playing; cleared when someone uses it.
+  // An order made for it lately clears it too (PAYING_DAYS in src/lib/billing.ts).
   deletionWarnedAt     DateTime?
   // The owner deleted this paid server: stopped now, gone for good at this time (DELETE_UNDO_DAYS in src/lib/servers.ts).
   deleteAt             DateTime?
@@ -495,6 +496,7 @@ model Server {
   // by itself once there is room (src/lib/startQueue.ts).
   queuedAt             DateTime?
   // When players were last seen on it (or when it was made); free servers nobody plays on are deleted.
+  // A free server's starts and refused joins count too (src/lib/idle.ts).
   lastPlayedAt         DateTime       @default(now())
   // When its owner was asked to come back and play (src/lib/comeback.ts); cleared when someone plays.
   comebackSentAt       DateTime?

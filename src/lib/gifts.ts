@@ -13,6 +13,7 @@ import { sendPush } from "./push";
 import { planById } from "./plans";
 import { canSellMemory, heldMemoryMb } from "./capacity";
 import { addonList } from "./addons";
+import { logRefusal } from "./refusals";
 import { fulfillPayment, priceFor } from "./billing";
 import type { PeriodDays } from "./periods";
 
@@ -183,6 +184,8 @@ export async function redeemGift(
     // As when paying: the extra memory on its machine, or the whole plan on one it can move to.
     const planMb = planById(gift.plan).ramGb * 1024;
     if (!(await canSellMemory(planMb - heldMemoryMb(server), planMb, server.node)) && !(await canSellMemory(planMb))) {
+      // The billing job doesn't delete a server someone has just tried to pay for.
+      await logRefusal("upgradeSoldOut", { plan: gift.plan, userId, serverId: server.id, node: server.node });
       return { error: "soldOut" };
     }
   }

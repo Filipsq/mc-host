@@ -7,24 +7,18 @@ import { db } from "./db";
 import { stripe, stripeTestMode } from "./stripe";
 import { cashbillEnabled, createCashbillPayment } from "./cashbill";
 import * as agent from "./agent";
-import { agentSpec, applyToHost, changePort, destroyServer, getLiveState, moveIfFull, syncHostAliases, syncPeerRoutes } from "./servers";
+import { DELETE_UNDO_DAYS, agentSpec, applyToHost, beingMoved, changePort, destroyServer, getLiveState, moveIfFull, syncHostAliases, syncPeerRoutes } from "./servers";
 import { creditStart } from "./creditStart";
 import { planById } from "./plans";
-import { nodes } from "./nodes";
+import { nodeById, nodes } from "./nodes";
 import { periodPrice, type PeriodDays } from "./periods";
 import { canSellMemory, heldMemoryMb } from "./capacity";
 import { diskLimitMb } from "./disk";
 import { addonList, domainPaidFor, domainUntilAfter, hasMainAddress, hasOwnDomain, monthlyWithAddons, type AddonId } from "./addons";
 import { assistantAfter } from "./assistant";
-import {
-  FREE_IDLE_DAYS,
-  FREE_IDLE_FROM,
-  KEEP_DAYS,
-  REMIND_BEFORE_DAYS,
-  WARN_BEFORE_DELETE_DAYS,
-  WARN_BEFORE_IDLE_DELETE_DAYS,
-  sendPlanMail,
-} from "./planMail";
+import { KEEP_DAYS, REMIND_BEFORE_DAYS, WARN_BEFORE_DELETE_DAYS, sendPlanMail, type ServerWithOwner } from "./planMail";
+import { FREE_IDLE_DAYS, FREE_IDLE_FROM, WARN_BEFORE_IDLE_DELETE_DAYS, endOfPolishDay, idleDeletionDate, idleSince, logLineTime, newerVisit, summaryTimes } from "./idle";
+import { monthOf, previousMonth } from "./monthSummary";
 import { sendComebackReminders } from "./comeback";
 import { keepHytaleAlive } from "./hytale";
 import { notifyPriceChange, renewDueServers } from "./renewal";
@@ -42,6 +36,8 @@ import { chipInMs, tellChipIn } from "./chipIn";
 import { tellCrashes } from "./crashAlerts";
 import { claimPayment } from "./claimPayment";
 import { startQueued } from "./startQueue";
+import { adminWorking } from "./adminWork";
+import { runningJob } from "./serverJob";
 import { xboxAllowed, xboxPaid, xboxUntilAfter } from "./xbox";
 import { autoPaymentHelp } from "./paymentHelp";
 import type { Currency, Locale } from "@/i18n/config";
@@ -598,24 +594,65 @@ export async function adminChangePlan(serverId: string, plan: Exclude<Plan, "FRE
   return { server };
 }
 
+// A transfer sent before a long weekend arrives days later, long after its order
+// has expired here, and a refused BLIK is often tried again: whatever became of an
+// order, what it was for isn't deleted for this many days.
+const PAYING_DAYS = 7;
+const lately = (now: Date) => ({ gt: new Date(now.getTime() - PAYING_DAYS * DAY) });
+
 /**
- * When a free server nobody plays on is deleted: FREE_IDLE_DAYS after players
- * were last seen, never sooner than WARN_BEFORE_IDLE_DELETE_DAYS after its
- * owner was told, and not before the terms allow it (FREE_IDLE_FROM).
+ * The servers that aren't deleted now, idle or unpaid: someone ordered something for
+ * them lately, or wanted to and there was no plan left to sell, or an extra bought
+ * on its own (the AI assistant, consoles, own domain) still has days left.
  */
-export function idleDeletionDate(server: Pick<Server, "lastPlayedAt" | "deletionWarnedAt">, now = new Date()) {
-  const idle = server.lastPlayedAt.getTime() + FREE_IDLE_DAYS * DAY;
-  const toldAt = server.deletionWarnedAt?.getTime() ?? now.getTime();
-  return new Date(Math.max(idle, toldAt + WARN_BEFORE_IDLE_DELETE_DAYS * DAY, FREE_IDLE_FROM.getTime()));
+async function keptServers(now: Date) {
+  const soldOut = await db.refusal.findMany({ where: { kind: "upgradeSoldOut", createdAt: lately(now) }, select: { serverId: true } });
+  return {
+    OR: [
+      { payments: { some: { createdAt: lately(now) } } },
+      { id: { in: soldOut.flatMap((r) => r.serverId ?? []) } },
+      { aiUntil: { gt: now } },
+      { xboxUntil: { gt: now } },
+      { domainUntil: { gt: now } },
+    ],
+  } satisfies Prisma.ServerWhereInput;
 }
+type Kept = Awaited<ReturnType<typeof keptServers>>;
+/** Asked right before warning or deleting: an order may have come since the run began. */
+const isKept = async (id: string, kept: Kept) => (await db.server.count({ where: { id, ...kept } })) > 0;
+
+/**
+ * Tells the owner their server will be deleted, and notes that they know. In this
+ * order: a site restarted in between sends the email twice, and doesn't delete a
+ * server its owner was never told about. Not noted if it was paid for or played on
+ * meanwhile.
+ */
+async function warnOfDeletion(kind: "inactive" | "deletion", s: ServerWithOwner, deleteOn: Date, now: Date): Promise<boolean> {
+  if (!(await sendPlanMail(kind, s, deleteOn))) return false;
+  await db.server.updateMany({
+    where: { id: s.id, plan: s.plan, paidUntil: s.paidUntil, lastPlayedAt: s.lastPlayedAt, deletionWarnedAt: null },
+    data: { deletionWarnedAt: now },
+  });
+  return true;
+}
+
+// Many servers are due at the same midnight, and deleting one takes its machine a
+// while: a few per machine in each run, so the runs stay short for everyone else.
+const IDLE_DELETES_PER_MACHINE = 3;
+// After this many failures the machine's other servers wait for the next run.
+const MACHINE_FAILURES = 2;
+// Since when each machine hasn't answered. A busy one misses a single answer now and
+// then: only one silent for this long counts as down.
+const silentSince = new Map<string, number>();
+const MACHINE_DOWN_MS = 60 * 60 * 1000;
 
 /**
  * Notes when players were last on each server (from the machines' stats), then
- * warns about and later deletes free servers nobody has played on for
- * FREE_IDLE_DAYS, so they don't hold disk, ports and free slots for good.
+ * warns about and later deletes free servers nobody has used for FREE_IDLE_DAYS,
+ * so they don't hold disk, ports and free slots for good.
  * Owners are first asked to come back after COMEBACK_DAYS (comeback.ts).
  */
-async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; idleDeleted: number; comeback: number; startOffers: number }) {
+async function deleteIdleFreeServers(now: Date, kept: Kept, result: { idleWarned: number; idleDeleted: number; comeback: number; startOffers: number }) {
   const stats = await agent.getStats().catch((err) => {
     console.error("idle free servers: no stats", err);
     return null;
@@ -626,6 +663,17 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
   if (playing.length > 0) {
     await db.server.updateMany({ where: { id: { in: playing } }, data: { lastPlayedAt: now, comebackSentAt: null } });
     await db.server.updateMany({ where: { id: { in: playing }, plan: "FREE" }, data: { deletionWarnedAt: null } });
+  }
+  // A short visit is over before the next look, but the server is still up then. A
+  // free one is only up because someone started it or joined, so that's a visit too.
+  const started = new Map(stats.servers.map((s) => [s.id, Date.parse(s.startedAt ?? "")]));
+  const up = await db.server.findMany({
+    where: { id: { in: [...started.keys()].filter((id) => started.get(id)) }, plan: "FREE" },
+    select: { id: true, lastPlayedAt: true },
+  });
+  for (const s of up) {
+    const visit = newerVisit(s, [started.get(s.id)!], now);
+    if (visit) await noteVisit(s.id, visit, now);
   }
   // A few days with nobody playing: ask the owner to come back (paid servers too).
   result.comeback += await sendComebackReminders(now, stats.unreachable).catch((err) => {
@@ -639,73 +687,114 @@ async function deleteIdleFreeServers(now: Date, result: { idleWarned: number; id
     console.error("start offers failed", err);
     return 0;
   });
+  // Nobody can come back to a server whose machine is down: when it answers again, there's still a day left.
+  for (const { id } of nodes()) if (!stats.unreachable.includes(id)) silentSince.delete(id);
+  for (const id of stats.unreachable) if (!silentSince.has(id)) silentSince.set(id, now.getTime());
+  const down = [...silentSince.keys()].filter((id) => now.getTime() - silentSince.get(id)! >= MACHINE_DOWN_MS);
+  const dayLeft = new Date(now.getTime() - (WARN_BEFORE_IDLE_DELETE_DAYS - 1) * DAY);
+  await db.server.updateMany({ where: { plan: "FREE", node: { in: down }, deletionWarnedAt: { lt: dayLeft } }, data: { deletionWarnedAt: dayLeft } });
   // Warnings go out WARN_BEFORE_IDLE_DELETE_DAYS before the terms allow deleting.
   if (now.getTime() < FREE_IDLE_FROM.getTime() - WARN_BEFORE_IDLE_DELETE_DAYS * DAY) return;
   const idle = await db.server.findMany({
     where: {
       plan: "FREE",
       status: { in: ["RUNNING", "STOPPED", "SLEEPING", "PROVISIONING"] },
-      lastPlayedAt: { lt: new Date(now.getTime() - (FREE_IDLE_DAYS - WARN_BEFORE_IDLE_DELETE_DAYS) * DAY) },
-      // A machine that didn't answer can't tell us whether anyone played there.
-      node: { notIn: stats.unreachable },
+      lastPlayedAt: { lt: idleSince(now) },
+      // Only a machine that answered can tell whether anyone played there.
+      node: { in: nodes().map((n) => n.id).filter((id) => !stats.unreachable.includes(id)) },
     },
     include: OWNER,
   });
+  // In any order, so two servers whose machine always fails on them don't hold up the rest for good.
+  idle.sort(() => Math.random() - 0.5);
+  const deleted = new Map<string, number>();
+  const failed = new Map<string, number>();
+  const count = (of: Map<string, number>, node: string) => of.set(node, (of.get(node) ?? 0) + 1);
   for (const s of idle) {
-    const played = await playedSince(s, now);
-    if (played) {
-      await db.server.updateMany({ where: { id: s.id }, data: { lastPlayedAt: played, deletionWarnedAt: null } });
-      continue;
-    }
-    if (!s.deletionWarnedAt) {
-      const claim = await db.server.updateMany({ where: { id: s.id, deletionWarnedAt: null }, data: { deletionWarnedAt: now } });
-      if (claim.count === 0) continue;
-      if (await sendPlanMail("inactive", s, idleDeletionDate({ ...s, deletionWarnedAt: now }, now))) result.idleWarned++;
-      else await db.server.updateMany({ where: { id: s.id, deletionWarnedAt: now }, data: { deletionWarnedAt: null } });
-      continue;
-    }
-    if (idleDeletionDate(s, now) > now) continue;
-    // Still idle and still free (not upgraded or played on since it was read)?
-    const still = await db.server.count({ where: { id: s.id, plan: "FREE", lastPlayedAt: s.lastPlayedAt } });
-    if (still === 0) continue;
+    if (s.deletionWarnedAt && idleDeletionDate(s, now) > now) continue;
+    if ((deleted.get(s.node) ?? 0) >= IDLE_DELETES_PER_MACHINE || (failed.get(s.node) ?? 0) >= MACHINE_FAILURES) continue;
     try {
+      const visit = await visitedSince(s, now);
+      if (visit) {
+        await noteVisit(s.id, visit, now);
+        continue;
+      }
+      // Read again right before: played on, started, upgraded or paid for since the list was made, or being worked on?
+      const still = await db.server.findFirst({
+        where: { id: s.id, plan: "FREE", lastPlayedAt: s.lastPlayedAt, deletionWarnedAt: s.deletionWarnedAt, queuedAt: null },
+      });
+      if (!still || beingMoved(still) || adminWorking(still) || runningJob(s.id) || (await isKept(s.id, kept))) continue;
+      if (!s.deletionWarnedAt) {
+        if (await warnOfDeletion("inactive", s, idleDeletionDate(s, now), now)) result.idleWarned++;
+        continue;
+      }
       await destroyServer(s);
       console.info("deleted idle free server", s.id, "last played", s.lastPlayedAt.toISOString());
+      count(deleted, s.node);
       result.idleDeleted++;
     } catch (err) {
-      console.error("deleting idle free server failed", s.id, err);
+      // Not knowing isn't the same as nobody having been there: the next run asks again.
+      console.error("idle free server left for the next run", s.id, s.node, err);
+      count(failed, s.node);
     }
   }
 }
 
-/**
- * When someone played on the server after `lastPlayedAt`, or null. This job looks
- * every few minutes, so it misses short visits; the machine counts players every
- * 30 seconds (getMonthSummary), and is asked before a server is called idle.
- */
-async function playedSince(server: Pick<Server, "id" | "lastPlayedAt">, now: Date): Promise<Date | null> {
-  const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  for (const month of [thisMonth, lastMonth]) {
-    const m = await agent.getMonthSummary(server.id, month.toISOString().slice(0, 7)).catch(() => null);
-    if (!m?.activeMinutes) continue;
-    // The month's record and its busiest day are the times it tells; any play at all came after its start.
-    const known = [month.getTime(), (m.peakAt ?? 0) * 1000, m.busiestDay ? Date.parse(m.busiestDay) : 0].filter((t) => t <= now.getTime());
-    const last = Math.max(...known);
-    if (last > server.lastPlayedAt.getTime()) return new Date(last);
-  }
-  return null;
+/** Puts a visit found after the fact on the server. One long ago puts its deletion off, but its owner's warning still holds. */
+async function noteVisit(id: string, at: Date, now: Date) {
+  await db.server.updateMany({
+    where: { id, lastPlayedAt: { lt: at } },
+    data: { lastPlayedAt: at, ...(at > idleSince(now) && { deletionWarnedAt: null }) },
+  });
 }
 
 /**
- * When a suspended server is deleted: KEEP_DAYS after its paid period ended,
- * and never sooner than WARN_BEFORE_DELETE_DAYS after its owner was told
- * (or, not told yet, after now).
+ * When someone last used the free server after `lastPlayedAt`, or null. This job
+ * looks every few minutes, so before a server is called idle its machine and its
+ * history are asked for what it missed. Throws if the machine can't tell.
+ */
+async function visitedSince(server: Pick<Server, "id" | "node" | "lastPlayedAt">, now: Date): Promise<Date | null> {
+  const { id } = server;
+  const since = { gt: server.lastPlayedAt };
+  const newest = { orderBy: { createdAt: "desc" }, select: { createdAt: true } } as const;
+  const months = [monthOf(now)];
+  while (months[0] > monthOf(new Date(now.getTime() - FREE_IDLE_DAYS * DAY))) months.unshift(previousMonth(months[0]));
+  const missing = (err: unknown) => {
+    if (err instanceof agent.AgentError && err.status === 404) return null;
+    throw err;
+  };
+  const [event, state, log, ...summaries] = await Promise.all([
+    // The owner or a friend did something in the panel, someone used the start link or
+    // waited for room. A move takes away what its old machine knew, so it counts as well.
+    db.serverEvent.findFirst({
+      where: { serverId: id, createdAt: since, OR: [{ actor: { in: ["owner", "friend"] } }, { kind: { in: ["linkStart", "queued", "queueStart", "startFailed", "move"] } }] },
+      ...newest,
+    }),
+    // Its last start, however short. No container: none to tell of.
+    agent.getServerState(id).catch(missing),
+    // A player it had no room to start for ("no room to wake <id>"), or whose start came to nothing.
+    agent.readDiag(nodeById(server.node), `/diag/log?of=agent&lines=1&q=${encodeURIComponent(`wake ${id}|woke ${id}`)}`, 10_000).catch(missing),
+    // The machine counts players every 30 seconds.
+    ...months.map((month) => agent.getMonthSummary(id, month)),
+  ]);
+  const line = (log as { lines?: string[] } | null)?.lines?.at(-1);
+  const starting = state?.stopReason === "queued"; // waiting its turn on a busy machine
+  return newerVisit(
+    server,
+    [event?.createdAt.getTime() ?? 0, starting ? now.getTime() : Date.parse(state?.startedAt ?? ""), logLineTime(line), ...summaries.flatMap(summaryTimes)],
+    now,
+  );
+}
+
+/**
+ * When a suspended server is deleted: at the end of the day KEEP_DAYS after its
+ * paid period ended, and never sooner than WARN_BEFORE_DELETE_DAYS after its
+ * owner was told (or, not told yet, after now).
  */
 export function deletionDate(server: Pick<Server, "paidUntil" | "deletionWarnedAt">, now = new Date()) {
   const kept = (server.paidUntil?.getTime() ?? now.getTime()) + KEEP_DAYS * DAY;
   const toldAt = server.deletionWarnedAt?.getTime() ?? now.getTime();
-  return new Date(Math.max(kept, toldAt + WARN_BEFORE_DELETE_DAYS * DAY));
+  return endOfPolishDay(new Date(Math.max(kept, toldAt + WARN_BEFORE_DELETE_DAYS * DAY)));
 }
 
 /** Creates or rebuilds the container for the server's current plan. */
@@ -924,8 +1013,10 @@ export async function runBillingJob(now = new Date()) {
   // Deleted by their owner, who had a few days to take it back.
   const unwanted = await db.server.findMany({ where: { deleteAt: { lte: now } } });
   for (const s of unwanted) {
-    // Not if they took it back, or are paying for it, meanwhile.
-    if (!(await db.server.count({ where: { id: s.id, deleteAt: { lte: now }, payments: { none: { status: "PENDING" } } } }))) continue;
+    // Not if they took it back meanwhile, or ordered something for it after deleting it.
+    const asked = new Date(s.deleteAt!.getTime() - DELETE_UNDO_DAYS * DAY);
+    const orders = { AND: [{ createdAt: { gt: asked } }, { createdAt: lately(now) }] };
+    if (!(await db.server.count({ where: { id: s.id, deleteAt: { lte: now }, payments: { none: orders } } }))) continue;
     try {
       await destroyServer(s);
       console.info("deleted server its owner deleted", s.id);
@@ -934,6 +1025,11 @@ export async function runBillingJob(now = new Date()) {
       console.error("deleting a server its owner deleted failed", s.id, err);
     }
   }
+
+  // Someone is paying for a server its owner was warned about: it stays, and is
+  // warned about anew once that's over.
+  const kept = await keptServers(now);
+  await db.server.updateMany({ where: { deletionWarnedAt: { not: null }, ...kept }, data: { deletionWarnedAt: null } });
 
   // Suspended for long: the owner is warned, and a few days later the server is
   // deleted with its world and backups (the terms keep them KEEP_DAYS).
@@ -945,21 +1041,13 @@ export async function runBillingJob(now = new Date()) {
     include: OWNER,
   });
   for (const s of stale) {
+    if (await isKept(s.id, kept)) continue;
     if (!s.deletionWarnedAt) {
-      const claim = await db.server.updateMany({
-        where: { id: s.id, status: "SUSPENDED", deletionWarnedAt: null },
-        data: { deletionWarnedAt: now },
-      });
-      if (claim.count === 0) continue;
-      if (await sendPlanMail("deletion", s, deletionDate({ ...s, deletionWarnedAt: now }, now))) result.warned++;
-      else await db.server.updateMany({ where: { id: s.id, deletionWarnedAt: now }, data: { deletionWarnedAt: null } });
+      if (await warnOfDeletion("deletion", s, deletionDate(s, now), now)) result.warned++;
       continue;
     }
     if (deletionDate(s, now) > now) continue;
-    // Someone may be paying for it right now: wait for that checkout to end.
-    const paying = await db.payment.count({ where: { serverId: s.id, status: "PENDING" } });
-    const still = await db.server.count({ where: { id: s.id, status: "SUSPENDED" } });
-    if (paying > 0 || still === 0) continue;
+    if (!(await db.server.count({ where: { id: s.id, status: "SUSPENDED" } }))) continue;
     try {
       await destroyServer(s);
       console.info("deleted suspended server", s.id, "paid until", s.paidUntil?.toISOString());
@@ -969,7 +1057,7 @@ export async function runBillingJob(now = new Date()) {
     }
   }
 
-  await deleteIdleFreeServers(now, result);
+  await deleteIdleFreeServers(now, kept, result).catch((err) => console.error("idle free servers not checked", err));
 
   // Servers created for a payment that never happened free their port and address.
   // Someone may be paying right now: one with an open checkout waits until that one ends.

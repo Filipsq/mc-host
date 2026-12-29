@@ -458,7 +458,7 @@ const pl = {
     success: "Dziękujemy! Płatność przyjęta. Serwer uruchomi się za chwilę.",
     cancelled: "Płatność anulowana. Możesz spróbować ponownie.",
     awaiting: "Ten serwer czeka na płatność. Uruchomimy go zaraz po jej potwierdzeniu.",
-    idleDelete: "Na ten darmowy serwer nikt nie wchodził od prawie miesiąca, więc {date} usuniemy go razem ze światem. Zagraj na nim przed tą datą albo zachowaj go na stałe z planem Starter, od {starter} za 7 dni.",
+    idleDelete: "Na ten darmowy serwer nikt nie wchodził od {days} dni, więc {date} o 23:59 usuniemy go razem ze światem. Uruchom go albo zagraj na nim do tego czasu, a zostanie. Możesz też zachować go na stałe z planem Starter, od {starter} za 7 dni.",
     keepServer: "Zachowaj serwer",
     suspended: "Serwer jest zawieszony, bo skończył się opłacony okres. Świat zachowamy do {date}, potem serwer zostanie usunięty. Opłać serwer, aby go przywrócić.",
     productName: "{plan}: {server}, {days} dni",
@@ -2438,7 +2438,7 @@ const pl = {
       subject: "Darmowy serwer {server} zostanie usunięty {deleteOn}",
       paragraphs: [
         "Na darmowy serwer {server} nikt nie wchodził od {idleDays} dni, a takie serwery usuwamy, żeby zrobić miejsce dla innych.",
-        "{deleteOn} usuniemy go razem ze światem. Żeby go zachować, wystarczy, że ktoś na nim zagra przed tą datą. Świat możesz też pobrać w panelu.",
+        "{deleteOn} usuniemy go razem ze światem. Żeby go zachować, wystarczy przed tą datą uruchomić go w panelu albo na nim zagrać. Świat możesz też pobrać w panelu.",
         "Możesz też zachować go na stałe: z planem Starter (od {starter} za 7 dni) serwer zostaje ze swoim światem i adresem, działa cały czas bez usypiania i nie zostanie usunięty, póki plan jest opłacony.",
       ],
       button: "Zachowaj serwer",
@@ -2481,6 +2481,8 @@ const pl = {
     subject: "Potrzebujesz pomocy z płatnością?",
     // For a free server, whose owner was buying something for it.
     freeSubject: "Pomóc Ci z zakupem? Twój serwer dalej jest darmowy",
+    // The same, when nobody has used it for so long that it would be deleted (idle.ts).
+    idleServer: "Serwer „{server}” jest darmowy i nic nie musisz za niego płacić. Pamiętaj tylko, że darmowe serwery, których nikt nie używa przez {idleDays} dni, usuwamy razem ze światem. Żeby go zachować, wystarczy go uruchomić albo na nim zagrać.",
     freeServer: "Spokojnie: serwer „{server}” jest darmowy i nic nie musisz za niego płacić. Jeśli nie chcesz już nic kupować, zignoruj tę wiadomość, a serwer dalej będzie działał za darmo.",
     // What the payment was for, when not a plan; follows "płatność za".
     items: {
