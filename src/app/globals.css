@@ -242,159 +242,159 @@ button.option[aria-pressed="true"] { border-color: var(--accent); background: va
   .hero-art .depth { transform: none; }
 }
 
-/* Łowcy (LowcySlice.tsx): a slanted cut in the hero with our own server behind it.
+/* Our own server (ServerSlice.tsx): a slanted cut in the hero with the server behind it.
    The panel is as wide as it gets when open and waits pushed to the right, so only its
    bottom left corner shows; opening just moves it (transform only, nothing repaints). */
 .hero-world { position: relative; overflow: clip; }
-.lowcy {
+.slice {
   --peek: clamp(170px, 50vw - 500px, 460px); /* how much of the bottom edge shows at rest */
   --slant: 370px; /* how far the cut leans over the hero's height */
   --wide: 78vw; /* the panel's width when open */
   --ember: #ffb04a; --night: #0d0620;
 }
-.lowcy-slide {
+.slice-slide {
   position: absolute; z-index: 2; inset: 0 0 0 auto; width: var(--wide); pointer-events: none;
   transform: translateX(calc(var(--wide) - var(--peek)));
   transition: transform 700ms var(--ease-out-ui);
 }
-.lowcy-panel {
+.slice-panel {
   position: absolute; inset: 0; overflow: hidden; pointer-events: auto; cursor: pointer;
   clip-path: polygon(var(--slant) 0, 100% 0, 100% 100%, 0 100%);
-  background: url("/lowcy/kraj-endu.webp") -110px 80% / 1600px auto no-repeat, var(--night);
+  background: url("/serwer/hub.webp") -870px 80% / 1600px auto no-repeat, var(--night);
 }
-.lowcy[data-state="open"] .lowcy-panel { cursor: auto; }
-.lowcy[data-state="near"] .lowcy-slide { transform: translateX(calc(var(--wide) - var(--peek) - 26px)); transition-duration: 300ms; }
-.lowcy[data-state="open"] .lowcy-slide { transform: none; }
+.slice[data-state="open"] .slice-panel { cursor: auto; }
+.slice[data-state="near"] .slice-slide { transform: translateX(calc(var(--wide) - var(--peek) - 26px)); transition-duration: 300ms; }
+.slice[data-state="open"] .slice-slide { transform: none; }
 .hero-world .hero-grid { transition: transform 700ms var(--ease-out-ui), opacity 400ms ease-out; }
-.hero-world:has(.lowcy[data-state="open"]) .hero-grid { transform: translateX(-60px); opacity: 0.3; }
+.hero-world:has(.slice[data-state="open"]) .hero-grid { transform: translateX(-60px); opacity: 0.3; }
 /* The glowing cut itself, with a soft light falling into the other world. */
-.lowcy-edge { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-.lowcy-edge::before, .lowcy-edge::after { content: ""; position: absolute; inset: 0 auto 0 0; }
-.lowcy-edge::before {
+.slice-edge { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.slice-edge::before, .slice-edge::after { content: ""; position: absolute; inset: 0 auto 0 0; }
+.slice-edge::before {
   width: calc(var(--slant) + 60px); clip-path: polygon(var(--slant) 0, 100% 0, 60px 100%, 0 100%);
   background: linear-gradient(#ffb04a, #d946ef); opacity: 0.16;
 }
-.lowcy-edge::after {
+.slice-edge::after {
   width: calc(var(--slant) + 5px); clip-path: polygon(var(--slant) 0, 100% 0, 5px 100%, 0 100%);
   background: linear-gradient(#ffd98a, #ff9d3c 45%, #d946ef);
 }
 
-button.lowcy-handle, button.lowcy-handle:hover:not(:disabled), button.lowcy-handle:active:not(:disabled) {
+button.slice-handle, button.slice-handle:hover:not(:disabled), button.slice-handle:active:not(:disabled) {
   position: absolute; z-index: 2; left: 0; bottom: 0; width: var(--peek); height: 0; padding: 0; border-radius: 0;
   background: none; color: #fff; box-shadow: none; transform: none; display: block; white-space: normal;
 }
-.lowcy-handle:focus-visible { outline: none; }
-.lowcy-handle:focus-visible .lowcy-tag { outline: 3px solid #fff; outline-offset: 2px; }
-.lowcy-fox {
+.slice-handle:focus-visible { outline: none; }
+.slice-handle:focus-visible .slice-tag { outline: 3px solid #fff; outline-offset: 2px; }
+.slice-fox {
   position: absolute; left: calc(var(--peek) * 0.12); bottom: 24px; width: calc(40px + var(--peek) * 0.52); max-width: none; pointer-events: auto; height: auto;
   transform-origin: 30% 100%; transition: transform 500ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.lowcy[data-state="near"] .lowcy-fox { transform: translateY(-10px) rotate(-4deg) scale(1.05); }
-.lowcy[data-state="open"] .lowcy-fox { transform: scale(1.12); }
-.lowcy-psst, .lowcy-tag, .lowcy-logo, .lowcy-zone { font-family: var(--font-display); font-weight: 400; line-height: 1; }
-.lowcy-psst {
+.slice[data-state="near"] .slice-fox { transform: translateY(-10px) rotate(-4deg) scale(1.05); }
+.slice[data-state="open"] .slice-fox { transform: scale(1.12); }
+.slice-psst, .slice-tag, .slice-logo { font-family: var(--font-display); font-weight: 400; line-height: 1; }
+.slice-psst {
   position: absolute; left: calc(var(--peek) * 0.45 + 18px); bottom: calc(var(--peek) * 0.52 + 74px); white-space: nowrap; font-size: calc(18px + var(--peek) * 0.1);
   color: #ffdc52; transform: rotate(-8deg); text-shadow: 2px 2px 0 #7a5a10, 4px 4px 0 #1a1030;
 }
-.lowcy-tag {
+.slice-tag {
   position: absolute; left: -22px; bottom: 12px; padding: 6px 12px 7px; pointer-events: auto; font-size: 1.25rem; white-space: nowrap;
   background: #1a1030; border: 2px solid var(--ember); color: #fff; transition: opacity 200ms ease-out;
 }
-.lowcy[data-state="open"] .lowcy-tag { opacity: 0; }
-.lowcy-chevron { display: none; }
+.slice[data-state="open"] .slice-tag { opacity: 0; }
+.slice-chevron { display: none; }
 
-/* What's behind it: the text next to the cut, the flight through the tunnel on the right. */
-.lowcy-more {
+/* What's behind it: the text next to the cut, the flight through the hub and its games on the right. */
+.slice-more {
   position: absolute; inset: 0; background: linear-gradient(75deg, rgb(13 6 32 / 0.1) 18%, rgb(13 6 32 / 0.93) 38%);
   opacity: 0; visibility: hidden; transition: opacity 250ms ease-out, visibility 0s 250ms;
 }
-.lowcy[data-state="open"] .lowcy-more { opacity: 1; visibility: visible; transition: opacity 450ms 150ms ease-out, visibility 0s; }
-.lowcy-inner { height: 100%; }
-.lowcy-show {
-  position: absolute; inset: 0 0 0 48%; background: url("/lowcy/kraj-endu.webp") center / cover;
+.slice[data-state="open"] .slice-more { opacity: 1; visibility: visible; transition: opacity 450ms 150ms ease-out, visibility 0s; }
+.slice-inner { height: 100%; }
+.slice-show {
+  position: absolute; inset: 0 0 0 48%; background: url("/serwer/hub-maly.webp") center / cover;
   mask-image: linear-gradient(90deg, transparent 12%, #000 48%);
 }
-.lowcy-show video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms ease-out; }
-.lowcy-show video.on { opacity: 1; }
-.lowcy-zone {
-  position: absolute; right: 0; left: 24%; bottom: 40px; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px;
-  font-size: 2.1rem; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 0 0 14px #000;
-}
-.lowcy-steps { display: flex; gap: 2px; padding: 2px; background: #0a0612; }
-.lowcy-steps i { width: 11px; height: 9px; background: #3b3a4a; }
-.lowcy-steps .now { outline: 2px solid #fff; z-index: 1; }
-.lowcy-copy {
+.slice-show video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms ease-out; }
+.slice-show video.on { opacity: 1; }
+.slice-copy {
   position: absolute; left: calc(var(--slant) - 4px); top: 50%; width: min(400px, 40%); transform: translateY(-50%);
-  display: flex; flex-direction: column; align-items: flex-start; gap: 16px; text-shadow: 0 1px 10px var(--night);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 14px; text-shadow: 0 1px 10px var(--night);
 }
-.lowcy-copy > * { margin: 0; }
-.lowcy-status { display: inline-flex; align-items: center; gap: 8px; color: #ffd08a; font-weight: 600; font-size: 0.95rem; }
-.lowcy-status::before { content: ""; width: 9px; height: 9px; background: var(--ember); }
-.lowcy-logo {
-  font-size: clamp(4.4rem, 7vw, 6.6rem); line-height: 0.8; text-transform: uppercase; color: #ffb950; letter-spacing: 0.03em;
+.slice-copy > * { margin: 0; }
+.slice-status { display: inline-flex; align-items: center; gap: 8px; color: #ffd08a; font-weight: 600; font-size: 0.95rem; }
+.slice-status::before { content: ""; width: 9px; height: 9px; background: var(--ember); }
+.slice-logo {
+  font-size: clamp(3.4rem, 4.2vw, 4.6rem); line-height: 0.8; white-space: nowrap; text-transform: uppercase; color: #ffb950; letter-spacing: 0.03em;
   text-shadow: 1px 1px 0 #8a4a12, 2px 2px 0 #8a4a12, 3px 3px 0 #8a4a12, 4px 4px 0 #7a3f0e, 5px 5px 0 #7a3f0e, 6px 6px 0 #6b360b, 8px 9px 0 #0a0612;
 }
-.lowcy-text { font-size: 1.08rem; color: #ece6f7; }
-.lowcy-facts { display: flex; flex-direction: column; gap: 6px; color: #cfc5e3; }
-.lowcy-facts li { display: flex; align-items: baseline; gap: 10px; }
-.lowcy-facts strong { min-width: 42px; font-family: var(--font-display); font-weight: 400; font-size: 1.7rem; line-height: 1; color: #ffd08a; }
-.lowcy-address { display: flex; flex-direction: column; gap: 6px; }
-.lowcy-address-label { font-weight: 600; font-size: 0.92rem; }
-.lowcy-address-row {
+.slice-text { font-size: 1.08rem; color: #ece6f7; }
+.slice-games { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; }
+button.slice-game, button.slice-game:hover:not(:disabled), button.slice-game:active:not(:disabled) {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 6px 12px 7px 26px; border-radius: 8px;
+  text-align: left; white-space: normal; font-weight: 400; color: #cfc5e3; background: none; box-shadow: none; transform: none; transition: background-color 200ms ease-out;
+}
+/* The game's portal, small. */
+.slice-game::before { content: ""; position: absolute; left: 8px; top: 10px; bottom: 10px; width: 7px; background: var(--c); opacity: 0.75; }
+button.slice-game[aria-current], button.slice-game[aria-current]:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 20%, rgb(13 6 32 / 0.6)); color: #fff; }
+.slice-game[aria-current]::before { opacity: 1; box-shadow: 0 0 12px var(--c); }
+.slice-game strong { font-family: var(--font-display); font-weight: 400; font-size: 1.55rem; line-height: 1; color: color-mix(in srgb, var(--c) 75%, white); }
+.slice-game span { font-size: 0.95rem; line-height: 1.35; }
+.slice-extra { font-size: 0.95rem; color: #cfc5e3; }
+.slice-address { display: flex; flex-direction: column; gap: 6px; }
+.slice-address-label { font-weight: 600; font-size: 0.92rem; }
+.slice-address-row {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 6px 6px 6px 14px; border-radius: 12px;
   background: rgb(8 4 20 / 0.82); border: 1px solid rgb(255 176 74 / 0.45);
 }
-.lowcy-address code { padding: 0; border: 0; background: none; font-family: var(--font-mono); font-size: 0.95rem; }
-.lowcy-address button.small { border-radius: 7px; }
-.lowcy-note { font-size: 0.85rem; color: #b9aed1; }
-button.lowcy-close, button.lowcy-close:hover:not(:disabled) {
+.slice-address code { padding: 0; border: 0; background: none; font-family: var(--font-mono); font-size: 0.95rem; }
+.slice-address button.small { border-radius: 7px; }
+button.slice-close, button.slice-close:hover:not(:disabled) {
   position: absolute; top: 34px; right: 20px; width: 44px; height: 44px; padding: 0;
   background: rgb(8 4 20 / 0.7); color: #fff; border: 1px solid rgb(255 255 255 / 0.25); box-shadow: none;
 }
-button.lowcy-close:hover:not(:disabled) { background: rgb(40 24 70 / 0.9); }
+button.slice-close:hover:not(:disabled) { background: rgb(40 24 70 / 0.9); }
 @media (max-width: 1400px) {
-  .lowcy { --wide: 86vw; }
-  .lowcy-show { left: 52%; }
+  .slice { --wide: 86vw; }
+  .slice-show { left: 52%; }
   /* Little room next to the hero's window: the fox leans further out, clear of the help bubble. */
-  .lowcy-fox { left: -8px; }
-  .lowcy-tag { left: -58px; }
+  .slice-fox { left: -8px; }
+  .slice-tag { left: -58px; }
 }
 
 /* Phones and tablets: a slanted band under the hero that unfolds on a tap. */
 @media (max-width: 1100px) {
-  .lowcy { position: relative; z-index: 2; margin-top: -34px; }
-  .lowcy-slide, .lowcy[data-state] .lowcy-slide {
+  .slice { position: relative; z-index: 2; margin-top: -34px; }
+  .slice-slide, .slice[data-state] .slice-slide {
     position: relative; inset: auto; width: 100%; transform: none; clip-path: polygon(0 34px, 100% 0, 100% 100%, 0 100%);
-    background: linear-gradient(rgb(13 6 32 / 0.25), rgb(13 6 32 / 0.8) 150px), url("/lowcy/kraj-endu.webp") 50% 20% / 760px auto no-repeat, var(--night);
+    background: linear-gradient(rgb(13 6 32 / 0.25), rgb(13 6 32 / 0.8) 150px), url("/serwer/hub.webp") 50% 20% / 760px auto no-repeat, var(--night);
   }
-  .hero-world:has(.lowcy[data-state="open"]) .hero-grid { transform: none; opacity: 1; }
-  .lowcy-panel { position: static; clip-path: none; background: none; }
-  .lowcy-edge::before { display: none; }
-  .lowcy-edge::after { width: 100%; height: 38px; clip-path: polygon(0 34px, 100% 0, 100% 4px, 0 100%); background: linear-gradient(90deg, #d946ef, #ff9d3c 50%, #ffd98a); }
-  button.lowcy-handle, button.lowcy-handle:hover:not(:disabled), button.lowcy-handle:active:not(:disabled) {
+  .hero-world:has(.slice[data-state="open"]) .hero-grid { transform: none; opacity: 1; }
+  .slice-panel { position: static; clip-path: none; background: none; }
+  .slice-edge::before { display: none; }
+  .slice-edge::after { width: 100%; height: 38px; clip-path: polygon(0 34px, 100% 0, 100% 4px, 0 100%); background: linear-gradient(90deg, #d946ef, #ff9d3c 50%, #ffd98a); }
+  button.slice-handle, button.slice-handle:hover:not(:disabled), button.slice-handle:active:not(:disabled) {
     position: relative; width: 100%; max-width: 620px; height: auto; pointer-events: auto; margin: 0 auto; padding: 40px 20px 16px;
     display: flex; justify-content: flex-start; gap: 16px; text-align: left;
   }
-  .lowcy-fox, .lowcy[data-state] .lowcy-fox { position: static; width: 84px; transform: none; }
-  .lowcy-words { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-  .lowcy-psst, .lowcy-tag { position: static; }
-  .lowcy-psst { font-size: 1.9rem; transform: rotate(-4deg); }
-  .lowcy-tag, .lowcy[data-state="open"] .lowcy-tag { padding: 0; border: 0; background: none; font-size: 1.45rem; opacity: 1; }
-  .lowcy-chevron { display: block; margin-left: auto; transition: transform 250ms var(--ease-out-ui); }
-  .lowcy[data-state="open"] .lowcy-chevron { transform: rotate(180deg); }
-  .lowcy-more, .lowcy[data-state="open"] .lowcy-more {
+  .slice-fox, .slice[data-state] .slice-fox { position: static; width: 84px; transform: none; }
+  .slice-words { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .slice-psst, .slice-tag { position: static; }
+  .slice-psst { font-size: 1.9rem; transform: rotate(-4deg); }
+  .slice-tag, .slice[data-state="open"] .slice-tag { padding: 0; border: 0; background: none; font-size: 1.45rem; opacity: 1; }
+  .slice-chevron { display: block; margin-left: auto; transition: transform 250ms var(--ease-out-ui); }
+  .slice[data-state="open"] .slice-chevron { transform: rotate(180deg); }
+  .slice-more, .slice[data-state="open"] .slice-more {
     position: static; background: none; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 400ms var(--ease-out-ui), opacity 300ms ease-out, visibility 0s;
   }
-  .lowcy:not([data-state="open"]) .lowcy-more { transition: grid-template-rows 300ms var(--ease-out-ui), opacity 200ms ease-out, visibility 0s 300ms; }
-  .lowcy[data-state="open"] .lowcy-more { grid-template-rows: 1fr; }
-  .lowcy-inner { min-height: 0; height: auto; overflow: hidden; max-width: 620px; width: 100%; margin: 0 auto; }
-  .lowcy-show { position: relative; inset: auto; aspect-ratio: 5 / 4; mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
-  .lowcy-zone { left: 0; bottom: 44px; }
-  .lowcy-copy { position: static; width: auto; transform: none; padding: 8px 20px 36px; }
-  .lowcy-close, button.lowcy-close:hover:not(:disabled) { display: none; }
+  .slice:not([data-state="open"]) .slice-more { transition: grid-template-rows 300ms var(--ease-out-ui), opacity 200ms ease-out, visibility 0s 300ms; }
+  .slice[data-state="open"] .slice-more { grid-template-rows: 1fr; }
+  .slice-inner { min-height: 0; height: auto; overflow: hidden; max-width: 620px; width: 100%; margin: 0 auto; }
+  .slice-show { position: relative; inset: auto; aspect-ratio: 5 / 4; mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
+  .slice-copy { position: static; width: auto; transform: none; padding: 8px 20px 36px; }
+  .slice-close, button.slice-close:hover:not(:disabled) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lowcy-slide, .lowcy[data-state] .lowcy-slide, .hero-world .hero-grid, .lowcy-fox, .lowcy[data-state] .lowcy-more, .lowcy-chevron { transition: none; }
+  .slice-slide, .slice[data-state] .slice-slide, .hero-world .hero-grid, .slice-fox, .slice[data-state] .slice-more, .slice-chevron { transition: none; }
 }
 
 /* December: lights follow the island's existing parallax and scale. */

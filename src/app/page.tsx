@@ -25,7 +25,7 @@ import HalloweenGames from "@/components/HalloweenGames";
 import { FeatureArt, GameArt, PanelDemo, StepArt } from "@/components/HomeArt";
 import ShowMore from "@/components/ShowMore";
 import HeroStage, { HeroGround } from "@/components/HeroStage";
-import LowcySlice from "@/components/LowcySlice";
+import ServerSlice from "@/components/ServerSlice";
 import StickyCta from "@/components/StickyCta";
 import { getPackArt } from "@/lib/modrinth";
 import { topCurseforgePacks } from "@/lib/curseforge";
@@ -37,6 +37,8 @@ import { BLACK_FRIDAY_DISCOUNT, blackFridayOn, salePrice } from "@/lib/blackFrid
 import HalloweenBand from "@/components/HalloweenBand";
 import ChristmasGame from "@/components/ChristmasGame";
 import { christmasOn } from "@/lib/christmas";
+import { MAIN_ADDRESS } from "@/lib/addons";
+import { launchPhase } from "@/lib/ownServer";
 import { HuntPumpkin } from "@/components/Halloween";
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
@@ -146,7 +148,7 @@ export default async function Home() {
           </div>
           <HeroGround />
         </section>
-        <LowcySlice t={h.lowcy} copy={t.server.copy} copied={t.server.copied} />
+        <ServerSlice t={h.ownServer} phase={launchPhase()} address={MAIN_ADDRESS} copy={t.server.copy} copied={t.server.copied} />
       </div>
 
       {halloween && (
