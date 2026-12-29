@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Globe, KeyRound, Trash2 } from "lucide-react";
-import { adminAddonsAction, adminChangePlanAction, aiLimitAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, mainAddressAction, moveServerAdminAction, playerSlotsAction, type AddonsState, type AiLimitState, type DeployKeyState, type GiftState, type MainAddressState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
+import { Copy, Globe, KeyRound, Trash2 } from "lucide-react";
+import { adminAddonsAction, adminChangePlanAction, aiLimitAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, mainAddressAction, moveServerAdminAction, playerSlotsAction, testCopyAction, type AddonsState, type AiLimitState, type DeployKeyState, type GiftState, type MainAddressState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 import type { AddonId } from "@/lib/addons";
+import type { TestCopyError } from "@/lib/testCopy";
 
 export function GiftForm({ id, t }: { id: string; t: Messages["admin"]["gift"] }) {
   const [state, action, pending] = useActionState<GiftState, FormData>(giftDaysAction.bind(null, id), {});
@@ -176,6 +177,31 @@ export function MoveForm({ id, nodes, t }: { id: string; nodes: { id: string; la
       {state.error && <p className={state.error === "failed" ? "notice warn" : "error"}>{t.errors[state.error]}</p>}
       {state.moved && !state.error && <p className="notice success">{format(t.done, { node: state.moved })}</p>}
     </form>
+  );
+}
+
+/** Makes the server's test copy or fills it anew (src/lib/testCopy.ts), then opens the copy's panel. */
+export function TestCopyForm({ id, exists, onlyBackup, t }: { id: string; exists: boolean; onlyBackup: boolean; t: Messages["admin"]["testCopy"] }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<TestCopyError | null>(null);
+  return (
+    <div className="stack">
+      <div>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            // The copy is made from a new backup, which pushes out the oldest one.
+            const ask = [exists ? t.confirm : t.confirmFirst, onlyBackup ? t.onlyBackup : t.oldestBackup].join("\n\n");
+            if (!confirm(ask)) return;
+            startTransition(async () => setError((await testCopyAction(id))?.error ?? null));
+          }}
+        >
+          <Copy size={16} aria-hidden /> {exists ? t.refresh : t.create}
+        </button>
+      </div>
+      {error && <p className="notice warn">{t.errors[error]}</p>}
+    </div>
   );
 }
 

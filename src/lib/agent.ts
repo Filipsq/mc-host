@@ -380,10 +380,10 @@ export async function hasFiles(id: string, node: GameNode): Promise<boolean> {
 const MOVE_TIMEOUT_MS = 2 * 60 * 60_000;
 
 /**
- * A request of a move. Not fetch: that gives up when no answer starts within 5
- * minutes, and packing or unpacking a big world takes longer.
+ * A request that packs or unpacks a server's files. Not fetch: that gives up when
+ * no answer starts within 5 minutes, and a big world takes longer.
  */
-function moveRequest(node: GameNode, method: "GET" | "PUT", path: string, body?: IncomingMessage): Promise<IncomingMessage> {
+function moveRequest(node: GameNode, method: "GET" | "PUT" | "POST", path: string, body?: IncomingMessage, timeoutMs = MOVE_TIMEOUT_MS): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const url = new URL(node.url + path);
     const headers: Record<string, string> = { Authorization: `Bearer ${node.token}` };
@@ -391,7 +391,7 @@ function moveRequest(node: GameNode, method: "GET" | "PUT", path: string, body?:
       headers["Content-Type"] = "application/gzip";
       headers["Content-Length"] = body.headers["content-length"] ?? "";
     }
-    const req = (url.protocol === "https:" ? https : http).request(url, { method, headers, signal: AbortSignal.timeout(MOVE_TIMEOUT_MS) });
+    const req = (url.protocol === "https:" ? https : http).request(url, { method, headers, signal: AbortSignal.timeout(timeoutMs) });
     const fail = (err: Error) => {
       body?.destroy(); // the other machine stops sending, and lets go of the server
       req.destroy();
@@ -434,6 +434,14 @@ export async function copyServer(id: string, from: GameNode, to: GameNode) {
     await copy(path, path);
     if (b.kept) await keepBackup(id, b.name, true, to);
   }
+}
+
+type OnNode = { id: string; node: string };
+
+/** Puts one backup of server `from` among the backups of server `to`, also from one machine to another. */
+export async function copyBackup(from: OnNode, to: OnNode, name: string) {
+  const source = await moveRequest(nodeById(from.node), "GET", `/servers/${from.id}/backups/${name}`);
+  (await moveRequest(nodeById(to.node), "PUT", `/servers/${to.id}/backups/${name}`, source)).resume();
 }
 
 /**
@@ -531,15 +539,19 @@ export async function listBackups(id: string): Promise<{ keep: number; backups: 
   return res.json();
 }
 
+const BACKUP_TIMEOUT_MS = 30 * 60_000;
+
 /** Backs up the world now. A big world takes a while to pack. */
 export async function createBackup(id: string): Promise<Backup> {
-  const res = await agentFetch(`/servers/${id}/backups`, { method: "POST", timeoutMs: 30 * 60_000 });
-  return res.json();
+  const res = await moveRequest(await nodeOfServer(id), "POST", `/servers/${id}/backups`, undefined, BACKUP_TIMEOUT_MS);
+  let text = "";
+  for await (const part of res.setEncoding("utf8")) text += part;
+  return JSON.parse(text);
 }
 
 /** Replaces the world with a backup; a running server is restarted. */
 export async function restoreBackup(id: string, name: string) {
-  await agentFetch(`/servers/${id}/backups/${name}/restore`, { method: "POST", timeoutMs: 30 * 60_000 });
+  (await moveRequest(await nodeOfServer(id), "POST", `/servers/${id}/backups/${name}/restore`, undefined, BACKUP_TIMEOUT_MS)).resume();
 }
 
 /** Deletes one backup to free the machine's disk. "busy" (409) while a backup or restore of the server runs. */

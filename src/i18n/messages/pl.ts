@@ -934,6 +934,7 @@ const pl = {
     },
     errors: {
       invalidName: "Nazwa musi mieć 3–32 znaki: litery, cyfry, spacje, - lub _",
+      copyUnfinished: "Kopiowanie na ten serwer się nie dokończyło. W panelu admina, na stronie serwera graczy, kliknij „Odśwież kopię”.",
       beingDeleted: "Ten serwer jest usunięty. Kliknij „Cofnij usunięcie”, żeby znów go włączyć.",
       invalidEdition: "Wybierz grę",
       invalidSeed: "Ziarno może mieć do 32 znaków: litery, cyfry, spacje, - lub _",
@@ -1486,6 +1487,7 @@ const pl = {
       settings: "Zapisujemy ustawienia",
       backup: "Robimy kopię zapasową",
       restore: "Przywracamy kopię",
+      copy: "Kopiujemy serwer do testów",
     },
     steps: {
       backup: "Kopia zapasowa całego serwera",
@@ -1505,6 +1507,8 @@ const pl = {
       backup: "Nie udało się zrobić kopii zapasowej, więc niczego nie zmieniliśmy. Spróbuj ponownie za chwilę albo napisz do nas na czacie pomocy.",
       backupOnly: "Nie udało się zrobić kopii zapasowej. Spróbuj ponownie za chwilę albo napisz do nas na czacie pomocy.",
       restore: "Nie udało się przywrócić kopii. Spróbuj ponownie za chwilę albo napisz do nas na czacie pomocy.",
+      copyDisk: "Na maszynie kopii jest za mało miejsca na dysku. Serwer graczy działa bez zmian. Przenieś kopię na inną maszynę w panelu admina i kliknij „Odśwież kopię”.",
+      copy: "Nie udało się skopiować serwera. Serwer graczy działa bez zmian. W panelu admina kliknij „Odśwież kopię”, żeby spróbować jeszcze raz.",
       unfinished: "Zmiana jest zapisana, ale serwer nie dokończył przebudowy. Kliknij Uruchom, a dokończy ją przy starcie. Jeśli to nie pomoże, napisz do nas na czacie pomocy.",
       failed: "Coś poszło nie tak podczas zmiany. Spróbuj ponownie za chwilę albo napisz do nas na czacie pomocy.",
       curseforge: "CurseForge teraz nie odpowiada, więc nie zmieniliśmy wersji. Spróbuj ponownie za chwilę.",
@@ -3090,6 +3094,26 @@ const pl = {
       errors: {
         ownDomain: "Ten serwer ma już własną domenę. Najpierw usuń ją na stronie adresu serwera.",
         failed: "Nie udało się. Spróbuj jeszcze raz.",
+      },
+    },
+    testCopy: {
+      title: "Kopia do testów",
+      hint: "Osobny, prywatny serwer ze wszystkim, co jest tutaj: światy, pluginy, ustawienia i postęp graczy. Sprawdzasz na nim zmiany, a gracze tu nic nie zauważą. Wejdą na niego tylko operatorzy i gracze z jego białej listy. Mcoiny kupione na stronie nigdy na niego nie trafiają.",
+      copyOf: "Kopia do testów serwera",
+      filled: "pliki z {date}",
+      unfinished: "kopiowanie trwa albo się przerwało. Jeśli się przerwało, odśwież kopię.",
+      create: "Zrób kopię do testów",
+      refresh: "Odśwież kopię",
+      confirm: "Odświeżyć kopię? Wszystko na serwerze testowym zniknie, także zmiany wgrane tam do sprawdzenia, i zastąpi to obecny stan tego serwera.",
+      confirmFirst: "Zrobić kopię do testów? Gracze mogą w tym czasie grać.",
+      onlyBackup: "Najpierw powstanie świeża kopia zapasowa tego serwera. Plan trzyma tylko jedną, więc zastąpi ona poprzednią. Jeśli coś się tu niedawno zepsuło i chcesz do niej wrócić, najpierw ją przywróć.",
+      oldestBackup: "Najpierw powstanie świeża kopia zapasowa tego serwera. Jeśli plan nie mieści już więcej, zniknie najstarsza.",
+      errors: {
+        notYours: "Kopię do testów robisz tylko dla własnego serwera.",
+        notPossible: "Tego serwera nie da się teraz skopiować. Musi być opłacony i mieć kopie zapasowe w planie.",
+        busy: "Na tym serwerze albo na jego kopii trwa inna zmiana. Spróbuj za kilka minut.",
+        deploying: "Przed chwilą ktoś wgrywał tu zmiany z GitHuba. Spróbuj za 10 minut.",
+        soldOut: "Żadna maszyna nie ma teraz miejsca na kopię.",
       },
     },
     deployKey: {

@@ -77,6 +77,8 @@ const pl = allMessages.pl;
 type Ctx = { server: Server; steps: string[]; t: (typeof pl)["assistant"]; stamp: string; stopped: () => boolean; advise: (question: string) => Promise<string>;
   /** Asks the owner before a risky step, once per `key` in a request: null when they allow it, else what to tell the model. */
   consent: (key: string, text: string, detail?: string) => Promise<string | null>;
+  /** Time spent on something that takes long by itself, which doesn't count towards MAX_MINUTES. */
+  waited: (ms: number) => void;
 };
 type ToolDef = { name: string; description: string; input_schema: Record<string, unknown>; run: (input: Record<string, unknown>, ctx: Ctx) => Promise<string> };
 
@@ -343,7 +345,9 @@ const TOOLS: ToolDef[] = [
     input_schema: obj({}),
     run: async (_, ctx) => {
       ctx.steps.push(ctx.t.steps.backup);
+      const from = Date.now();
       const r = await createBackupAction(ctx.server.id);
+      ctx.waited(Date.now() - from); // up to half an hour for a big server
       return r.error === "tooSoon" ? "There's already one from the last few minutes; that's enough, go on." : r.error ? `Failed: ${r.error}` : "Backup made.";
     },
   },
@@ -558,6 +562,9 @@ async function runAssistant(server: Server, userId: string, ask: string, earlier
   const ctx: Ctx = {
     server,
     steps: work.steps, // the chat shows them as they come
+    waited: (ms) => {
+      work.waitedMs += ms;
+    },
     t,
     stamp: new Date(work.startedAt).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-"),
     stopped: () => work.stop,

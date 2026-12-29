@@ -527,6 +527,14 @@ model Server {
   linkLobby            String?
   // Made by an admin to try things out, without paying: kept out of sales numbers.
   adminTest            Boolean        @default(false)
+  // A private copy of another server to try changes on (src/lib/testCopy.ts): which one it copies
+  // and when it was last filled with that server's files. While they are being put in place, and
+  // after a copying that broke off, it's unfinished and nothing may start it.
+  testCopyOf           Server?        @relation("TestCopy", fields: [testCopyOfId], references: [id], onDelete: SetNull)
+  testCopyOfId         String?        @unique
+  testCopyAt           DateTime?
+  testCopyUnfinished   Boolean        @default(false)
+  testCopy             Server?        @relation("TestCopy")
   payments             Payment[]
   owner                User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   ownerId              String

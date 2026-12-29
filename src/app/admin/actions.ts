@@ -24,6 +24,7 @@ import type { DeleteAccountState } from "@/components/DeleteAccountForm";
 import { startServerAction } from "@/app/dashboard/servers/actions";
 import { creditPercent, giftCredit } from "@/lib/assistant";
 import { newDeployKey } from "@/lib/deployKey";
+import { startTestCopy, type TestCopyError } from "@/lib/testCopy";
 import { PAYMENT_PERIODS, parseDay } from "@/lib/machinePayments";
 
 export type GiftState = { error?: "invalid" | "free" | "soldOut" | "failed"; days?: number; date?: string };
@@ -384,6 +385,21 @@ export async function mainAddressAction(id: string, on: boolean): Promise<MainAd
   revalidatePath("/admin/servers", "layout");
   revalidatePath("/dashboard/servers", "layout");
   return { on };
+}
+
+/**
+ * Makes a private copy of the admin's own server to try changes on, or fills the one it
+ * has anew (src/lib/testCopy.ts), and opens the copy's panel, which shows how far it is.
+ */
+export async function testCopyAction(id: string): Promise<{ error: TestCopyError }> {
+  const session = await requireAdmin();
+  const server = await db.server.findUnique({ where: { id } });
+  if (!server) return { error: "notPossible" };
+  const copy = await startTestCopy(server, session.user.id);
+  if ("error" in copy) return copy;
+  console.info("admin copies server", id, "to", copy.id);
+  revalidatePath(`/admin/servers/${id}`);
+  redirect(`/dashboard/servers/${copy.id}`);
 }
 
 /** For a customer who lost their phone and backup codes. */
