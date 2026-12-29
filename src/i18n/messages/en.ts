@@ -30,6 +30,27 @@ const en: Messages = {
     perkNoCard: "No card needed",
     perkBlik: "Pay with BLIK",
     perkAddress: "Short server address",
+    lowcy: {
+      label: "Łowcy, our server in the making",
+      open: "Psst! See the server we're building",
+      close: "Close",
+      psst: "Psst!",
+      tag: "Something's coming",
+      status: "Being built",
+      title: "Łowcy",
+      text: "Our own Minecraft server. Shoot your bow down the tunnel, catch animals and let them earn coins in your pen.",
+      facts: [
+        { n: "16", text: "zones in the tunnel" },
+        { n: "60+", text: "animal species" },
+        { n: "22", text: "weapons to unlock" },
+      ],
+      address: "Server address (not final)",
+      note: "The server is still being built, so the address may change.",
+      zones: [
+        "Meadow", "Forest", "Savanna", "Desert", "Jungle", "Swamp", "Mushroom island", "Taiga",
+        "Peaks", "Tundra", "Caves", "Depths", "Crimson forest", "Warped forest", "Soul valley", "The End",
+      ],
+    },
     featuresTitle: "Everything you need to play with friends",
     featuresSubtitle: "A simple panel that handles the boring parts for you.",
     features: {

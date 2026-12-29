@@ -28,6 +28,28 @@ const pl = {
     perkNoCard: "Bez karty płatniczej",
     perkBlik: "Płatność BLIK-iem",
     perkAddress: "Krótki adres serwera",
+    // The slanted cut in the hero: our own server, being built (LowcySlice.tsx).
+    lowcy: {
+      label: "Łowcy, nasz serwer w budowie",
+      open: "Psst! Zobacz, jaki serwer budujemy",
+      close: "Zamknij",
+      psst: "Psst!",
+      tag: "Coś tu powstaje",
+      status: "W budowie",
+      title: "Łowcy",
+      text: "Nasz własny serwer Minecraft. Strzelasz z łuku w głąb tunelu, łapiesz zwierzęta, a one zarabiają w Twojej zagrodzie.",
+      facts: [
+        { n: "16", text: "krain w tunelu" },
+        { n: "60+", text: "gatunków zwierząt" },
+        { n: "22", text: "bronie do zdobycia" },
+      ],
+      address: "Wstępny adres serwera",
+      note: "Serwer dopiero powstaje, więc adres może się zmienić.",
+      zones: [
+        "Łąka", "Las", "Sawanna", "Pustynia", "Dżungla", "Bagno", "Wyspa grzybowa", "Tajga",
+        "Szczyty", "Tundra", "Jaskinie", "Głębiny", "Karmazynowy las", "Wypaczony las", "Dolina dusz", "Kraina Endu",
+      ],
+    },
     featuresTitle: "Wszystko, czego potrzebujesz do gry ze znajomymi",
     featuresSubtitle: "Prosty panel, który robi za Ciebie to, co nudne.",
     features: {
