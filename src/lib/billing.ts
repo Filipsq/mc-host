@@ -718,7 +718,8 @@ export async function provision(server: Server) {
     // Something on the machine may hold its port: then it gets the next free one.
     for (const busy = new Set<number>(); ; ) {
       try {
-        await agent.recreateServer(agentSpec(server));
+        // An unfinished test copy (src/lib/testCopy.ts) waits, stopped, until it's filled again.
+        await agent.recreateServer(agentSpec(server), { keepStopped: server.testCopyUnfinished });
         break;
       } catch (err) {
         if (!agent.portInUse(err) || server.port === null || busy.size >= 5) throw err;
@@ -728,7 +729,7 @@ export async function provision(server: Server) {
         server = moved;
       }
     }
-    await db.server.update({ where: { id: server.id }, data: { status: "RUNNING", pluginsPending: false } });
+    await db.server.update({ where: { id: server.id }, data: { status: server.testCopyUnfinished ? "STOPPED" : "RUNNING", pluginsPending: false } });
     return true;
   } catch (err) {
     // Left in PROVISIONING; the billing job retries.

@@ -1,5 +1,5 @@
 import { changeFiles, writeFile } from "@/lib/agent";
-import { isDeployPath, serverForDeployKey } from "@/lib/deployKey";
+import { DEPLOY_NOTE, deployHeld, isDeployPath, serverForDeployKey } from "@/lib/deployKey";
 import { fileError } from "@/lib/files";
 import { logServerEvent } from "@/lib/serverEvents";
 
@@ -12,6 +12,8 @@ const MAX_BYTES = 64 * 1024 * 1024;
 async function target(req: Request) {
   const server = await serverForDeployKey(req);
   if (!server) return { error: Response.json({ error: "unauthorized" }, { status: 401 }) };
+  const held = deployHeld(server);
+  if (held) return { error: held };
   const path = new URL(req.url).searchParams.get("path") ?? "";
   if (!isDeployPath(path)) return { error: Response.json({ error: "badPath" }, { status: 400 }) };
   return { server, path };
@@ -29,7 +31,7 @@ export async function PUT(req: Request) {
     return Response.json({ error: fileError(err) }, { status: 400 });
   }
   // One line per 10 minutes, so a deploy of several jars is one line on the history.
-  await logServerEvent(found.server, "fileUpload", "klucz do wgrywania: plugins", { system: true, ref: `deploy@${Math.floor(Date.now() / 600_000)}` });
+  await logServerEvent(found.server, "fileUpload", `${DEPLOY_NOTE}: plugins`, { system: true, ref: `deploy@${Math.floor(Date.now() / 600_000)}` });
   return Response.json({ ok: true });
 }
 
