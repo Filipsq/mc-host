@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { getServerState, AgentError } from "@/lib/agent";
-import { addressLabel, liveStateFrom } from "@/lib/servers";
+import { addressLabel, javaHost, liveStateFrom } from "@/lib/servers";
 import { isServerKind } from "@/lib/modpacks";
 import { diskLimitMb } from "@/lib/disk";
 import { getMessages, getPreferences } from "@/i18n/server";
@@ -11,11 +11,11 @@ import { formats } from "../../format";
 import { format } from "@/i18n/messages";
 import { EDITION_NAMES } from "@/lib/editions";
 import PaymentTable from "../../PaymentTable";
-import { AddonsForm, AiLimitForm, DeleteButton, DeployKeyForm, GiftForm, MoveForm, PlanChangeForm, SlotsForm } from "./AdminServerActions";
+import { AddonsForm, AiLimitForm, DeleteButton, DeployKeyForm, GiftForm, MainAddressForm, MoveForm, PlanChangeForm, SlotsForm } from "./AdminServerActions";
 import { creditPercent } from "@/lib/assistant";
 import { nodes } from "@/lib/nodes";
 import { plans } from "@/lib/plans";
-import { ADDONS, addonFits } from "@/lib/addons";
+import { ADDONS, MAIN_ADDRESS, addonFits, hasMainAddress } from "@/lib/addons";
 import CopyForClaude from "@/components/CopyForClaude";
 import { HistoryList } from "../../ServerInfoCards";
 import { serverHistory } from "@/lib/serverEvents";
@@ -155,6 +155,13 @@ export default async function AdminServer({ params }: Props) {
           )}
           <AiLimitForm id={server.id} t={t.aiLimit} />
         </section>
+        {server.edition === "JAVA" && server.subdomain && (
+          <section className="card stack">
+            <h3>{format(t.mainAddress.title, { domain: MAIN_ADDRESS })}</h3>
+            <p className="muted small">{format(t.mainAddress.hint, { domain: MAIN_ADDRESS, address: javaHost(server) })}</p>
+            <MainAddressForm id={server.id} name={server.name} domain={MAIN_ADDRESS} on={hasMainAddress(server)} t={t.mainAddress} />
+          </section>
+        )}
         {server.edition === "JAVA" && (
           <section className="card stack">
             <h3>{t.deployKey.title}</h3>

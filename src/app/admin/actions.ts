@@ -8,7 +8,7 @@ import { REMOVABLE_PAYMENTS, TEST_PAYMENTS, adminChangePlan, giftDays, syncDiskL
 import { db } from "@/lib/db";
 import { ANNOUNCEMENT_MAX, sayOnAllServers, setAnnouncement } from "@/lib/announcement";
 import { applyToHost, destroyServer, moveServer, onHost, syncHostAliases } from "@/lib/servers";
-import { ADDONS, addonFits, addonList } from "@/lib/addons";
+import { ADDONS, MAIN_ADDRESS, addonFits, addonList, hasMainAddress, hasOwnDomain } from "@/lib/addons";
 import { xboxAllowed } from "@/lib/xbox";
 import * as agent from "@/lib/agent";
 import { nodes } from "@/lib/nodes";
@@ -352,6 +352,38 @@ export async function removeDeployKeyAction(id: string): Promise<DeployKeyState>
   await logServerEvent(server, "settings", "usunięty klucz do wgrywania");
   revalidatePath(`/admin/servers/${id}`);
   return { removed: true };
+}
+
+export type MainAddressState = { error?: "ownDomain" | "failed"; on?: boolean };
+
+/**
+ * Leads players who type our own domain (mchosting.pl) to this server, or to
+ * none again (Fiq, 2026-12-29). Only one server has it, so it's taken from the
+ * one before. The server's <name>.mchosting.pl address works all the same.
+ */
+export async function mainAddressAction(id: string, on: boolean): Promise<MainAddressState> {
+  await requireAdmin();
+  const server = await db.server.findUnique({ where: { id } });
+  if (!server || server.edition !== "JAVA" || !server.subdomain) return { error: "failed" };
+  // The owner's own domain sits in the same place and may be paid for.
+  if (on && server.customDomain && hasOwnDomain(server) && !hasMainAddress(server)) return { error: "ownDomain" };
+  const off = { where: { customDomain: MAIN_ADDRESS, ...(!on && { id }) }, data: { customDomain: null } };
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.server.updateMany(off);
+      if (on) await tx.server.update({ where: { id }, data: { customDomain: MAIN_ADDRESS } });
+    });
+  } catch (err) {
+    console.error("admin: main address not set", id, err);
+    return { error: "failed" };
+  }
+  console.info("admin set the main address", id, on);
+  // Missed by a machine now, it's sent again with the billing job, every 5 minutes.
+  await syncHostAliases().catch((err) => console.error("host aliases not sent", err));
+  await logServerEvent(server, "domain", on ? MAIN_ADDRESS : "usunięta");
+  revalidatePath("/admin/servers", "layout");
+  revalidatePath("/dashboard/servers", "layout");
+  return { on };
 }
 
 /** For a customer who lost their phone and backup codes. */

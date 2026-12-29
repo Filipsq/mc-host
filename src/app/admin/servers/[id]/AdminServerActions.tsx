@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { KeyRound, Trash2 } from "lucide-react";
-import { adminAddonsAction, adminChangePlanAction, aiLimitAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, moveServerAdminAction, playerSlotsAction, type AddonsState, type AiLimitState, type DeployKeyState, type GiftState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
+import { Globe, KeyRound, Trash2 } from "lucide-react";
+import { adminAddonsAction, adminChangePlanAction, aiLimitAction, createDeployKeyAction, deleteServerAdminAction, removeDeployKeyAction, giftDaysAction, mainAddressAction, moveServerAdminAction, playerSlotsAction, type AddonsState, type AiLimitState, type DeployKeyState, type GiftState, type MainAddressState, type MoveState, type PlanChangeState, type SlotsState } from "../../actions";
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 import type { AddonId } from "@/lib/addons";
@@ -220,6 +220,33 @@ export function DeployKeyForm({ id, hasKey, t }: { id: string; hasKey: boolean; 
         </div>
       )}
       {state.error && <p className="notice warn">{t.failed}</p>}
+    </div>
+  );
+}
+
+/** Our own domain (mchosting.pl) as this server's address: one server at a time has it. */
+export function MainAddressForm({ id, name, domain, on, t }: { id: string; name: string; domain: string; on: boolean; t: Messages["admin"]["mainAddress"] }) {
+  const [pending, startTransition] = useTransition();
+  const [state, setState] = useState<MainAddressState>({});
+  const has = state.on ?? on;
+  return (
+    <div className="stack">
+      <p className="small">{format(has ? t.on : t.off, { domain })}</p>
+      <div>
+        <button
+          type="button"
+          className={has ? "secondary" : undefined}
+          disabled={pending}
+          onClick={() => {
+            if (!confirm(format(has ? t.confirmRemove : t.confirmSet, { domain, name }))) return;
+            startTransition(async () => setState(await mainAddressAction(id, !has).catch(() => ({ error: "failed" as const }))));
+          }}
+        >
+          <Globe size={16} aria-hidden /> {format(has ? t.remove : t.set, { domain })}
+        </button>
+      </div>
+      {state.error && <p className="notice warn">{t.errors[state.error]}</p>}
+      {state.on !== undefined && <p className="notice success">{format(state.on ? t.done : t.removed, { domain })}</p>}
     </div>
   );
 }

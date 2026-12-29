@@ -23,7 +23,7 @@ import {
 import { getServerFor } from "./access";
 import { oversold, pickNode, rankNodes } from "./capacity";
 import { planById } from "./plans";
-import { backupsFor, diskGbFor, hasOwnDomain } from "./addons";
+import { MAIN_ADDRESS, backupsFor, diskGbFor, hasMainAddress, hasOwnDomain } from "./addons";
 import { requiredArch } from "./terraria";
 import { MAIN_NODE, nodeById, nodes, routerAddress } from "./nodes";
 import { addonType, canCrossplay, canRunNonPremium, ourLoginRuns, pinsFor, sitePlugin, withNeededPlugins } from "./plugins";
@@ -238,8 +238,8 @@ export function javaHost(server: Pick<Server, "subdomain">) {
 
 /** What players type in the game to join: a Java address, or a host and port (Bedrock, Terraria). */
 export function joinAddress(server: Pick<Server, "edition" | "subdomain" | "port" | "node" | "plan" | "addons" | "customDomain" | "domainUntil">) {
-  // With the domain add-on and the owner's domain set, players type that instead.
-  if (server.edition === "JAVA") return { host: (hasOwnDomain(server) && server.customDomain) || javaHost(server), port: null };
+  // With the domain add-on and the owner's domain set (or our own domain, set by an admin), players type that instead.
+  if (server.edition === "JAVA") return { host: ((hasOwnDomain(server) || hasMainAddress(server)) && server.customDomain) || javaHost(server), port: null };
   return { host: nodeById(server.node).host, port: server.port };
 }
 
@@ -295,13 +295,13 @@ export async function syncPeerRoutes() {
   await setPeerRoutes(Object.fromEntries(servers.map((s) => [javaHost(s), routerAddress(nodeById(s.node))])));
 }
 
-/** Tells every machine's router which own domains (the "domain" add-on) lead to which Java address (see agent/aliases.go). */
+/** Tells every machine's router which own domains (the "domain" add-on, and ours) lead to which Java address (see agent/aliases.go). */
 export async function syncHostAliases() {
   const servers = await db.server.findMany({
-    where: { customDomain: { not: null }, edition: "JAVA", OR: [{ plan: { not: "FREE" }, addons: { has: "domain" } }, { domainUntil: { gt: new Date() } }] },
+    where: { customDomain: { not: null }, edition: "JAVA", OR: [{ plan: { not: "FREE" }, addons: { has: "domain" } }, { domainUntil: { gt: new Date() } }, { customDomain: MAIN_ADDRESS }] },
     select: { customDomain: true, subdomain: true, plan: true, addons: true, edition: true, domainUntil: true },
   });
-  await setHostAliases(Object.fromEntries(servers.filter((s) => hasOwnDomain(s)).map((s) => [s.customDomain!, javaHost(s)])));
+  await setHostAliases(Object.fromEntries(servers.filter((s) => hasOwnDomain(s) || hasMainAddress(s)).map((s) => [s.customDomain!, javaHost(s)])));
 }
 
 /** The address as players type it. */

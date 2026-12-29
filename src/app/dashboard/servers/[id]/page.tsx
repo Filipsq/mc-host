@@ -9,7 +9,7 @@ import { diskLimitMb, formatDiskUse, formatMb, hardDiskLimitMb } from "@/lib/dis
 import { deletionDate, idleDeletionDate } from "@/lib/billing";
 import { starterWeekPrice } from "@/lib/planMail";
 import { formatPrice, planById } from "@/lib/plans";
-import { ADDON_SPECS, hasOwnDomain } from "@/lib/addons";
+import { ADDON_SPECS, hasMainAddress, hasOwnDomain } from "@/lib/addons";
 import { canUpgrade } from "@/lib/upgrade";
 import { START_OFFER_DISCOUNT, startOfferEnds } from "@/lib/startOffer";
 import { RENEW_CODE_DISCOUNT, activeRenewCode } from "@/lib/renewCode";
@@ -359,7 +359,7 @@ export default async function ServerPage({ params, searchParams }: Props) {
           </p>
         )}
         <div className="meta">
-          {server.edition === "JAVA" && can("owner") && !hasOwnDomain(server) && (
+          {server.edition === "JAVA" && can("owner") && !hasOwnDomain(server) && !hasMainAddress(server) && (
             <Link className="chip chip-go" href={`/dashboard/servers/${server.id}/address`}>
               <Globe size={15} aria-hidden /> {format(all.paidAddons.address.promoTitle, { price: formatPrice(ADDON_SPECS.domain.price[currency], currency, locale) })} <ChevronRight size={15} aria-hidden />
             </Link>

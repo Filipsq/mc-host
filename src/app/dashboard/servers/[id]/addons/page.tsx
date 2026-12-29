@@ -8,7 +8,7 @@ import { format } from "@/i18n/messages";
 import { getOwnedServer, javaHost } from "@/lib/servers";
 import { formatPrice } from "@/lib/plans";
 import { addonOptions } from "@/lib/planOptions";
-import { ADDONS, ADDON_SPECS, DOMAIN_DAYS, FLAT_ADDONS, addonCost, addonFits, canBuyAddons, domainPaidFor, hasOwnDomain, serverAddons, type AddonId } from "@/lib/addons";
+import { ADDONS, ADDON_SPECS, DOMAIN_DAYS, FLAT_ADDONS, addonCost, addonFits, canBuyAddons, domainPaidFor, hasMainAddress, hasOwnDomain, serverAddons, type AddonId } from "@/lib/addons";
 import { serverIps } from "@/lib/ownDomain";
 import PanelTitle from "../PanelTitle";
 import { BuyAddonsForm, BuyDomainForm, DomainForm, RemoveAddonButton } from "./AddonForms";
@@ -81,7 +81,7 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
               />
             </section>
           )}
-          {hasOwnDomain(server) && (
+          {hasOwnDomain(server) && !hasMainAddress(server) && (
             <section className="card stack">
               <h2 className="card-title">
                 <Globe size={18} aria-hidden /> {t.domain.title}
@@ -120,7 +120,7 @@ export default async function AddonsPage({ params }: { params: Promise<{ id: str
             </section>
           )}
 
-          {hasOwnDomain(server) && (
+          {hasOwnDomain(server) && !hasMainAddress(server) && (
             <section className="card stack">
               <h2 className="card-title">
                 <Globe size={18} aria-hidden /> {t.domain.title}

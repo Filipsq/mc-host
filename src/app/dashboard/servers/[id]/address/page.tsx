@@ -8,7 +8,7 @@ import { format } from "@/i18n/messages";
 import { getOwnedServer, javaHost, joinAddress } from "@/lib/servers";
 import { formatPrice } from "@/lib/plans";
 import { addonOptions } from "@/lib/planOptions";
-import { ADDON_SPECS, DOMAIN_DAYS, addonCost, canBuyAddons, domainPaidFor, hasOwnDomain } from "@/lib/addons";
+import { ADDON_SPECS, DOMAIN_DAYS, addonCost, canBuyAddons, domainPaidFor, hasMainAddress, hasOwnDomain } from "@/lib/addons";
 import { serverIps } from "@/lib/ownDomain";
 import PanelTitle from "../PanelTitle";
 import { BuyAddonsForm, BuyDomainForm, DomainForm } from "../addons/AddonForms";
@@ -37,6 +37,7 @@ export default async function AddressPage({ params }: { params: Promise<{ id: st
   const price = formatPrice(ADDON_SPECS.domain.price[currency], currency, locale);
   const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(d);
   const own = hasOwnDomain(server);
+  const main = hasMainAddress(server); // set by an admin: no other domain to offer
   const free = server.plan === "FREE";
   const buyable = canBuyAddons(server);
   const domainOption = addonOptions(all, currency).filter((o) => o.id === "domain");
@@ -48,7 +49,7 @@ export default async function AddressPage({ params }: { params: Promise<{ id: st
         {a.now} <strong>{joinAddress(server).host}</strong>
       </p>
 
-      {own ? (
+      {main ? null : own ? (
         <section className="card stack">
           <h2 className="card-title">
             <Globe size={18} aria-hidden /> {t.domain.title}
@@ -90,7 +91,7 @@ export default async function AddressPage({ params }: { params: Promise<{ id: st
           ) : null}
         </section>
       )}
-      {!own && !free && buyable && (
+      {!main && !own && !free && buyable && (
         <BuyAddonsForm
           cashbill={paysafecardEnabled(currency)}
           serverId={server.id}

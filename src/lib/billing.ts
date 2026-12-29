@@ -14,7 +14,7 @@ import { nodes } from "./nodes";
 import { periodPrice, type PeriodDays } from "./periods";
 import { canSellMemory, heldMemoryMb } from "./capacity";
 import { diskLimitMb } from "./disk";
-import { addonList, domainPaidFor, domainUntilAfter, hasOwnDomain, monthlyWithAddons, type AddonId } from "./addons";
+import { addonList, domainPaidFor, domainUntilAfter, hasMainAddress, hasOwnDomain, monthlyWithAddons, type AddonId } from "./addons";
 import { assistantAfter } from "./assistant";
 import {
   FREE_IDLE_DAYS,
@@ -266,7 +266,7 @@ export async function fulfillPayment(paymentId: string) {
         addons: addonList(payment.addons),
         // Without the domain add-on any more, players use the mchosting.pl address again.
         // Days bought on the free plan still count after moving to a paid one.
-        ...(!payment.addons.includes("domain") && !domainPaidFor(server, now) && { customDomain: null }),
+        ...(!payment.addons.includes("domain") && !domainPaidFor(server, now) && !hasMainAddress(server) && { customDomain: null }),
         memoryMb: planById(payment.plan).ramGb * 1024,
         paidUntil,
         deletionWarnedAt: null,
@@ -414,7 +414,7 @@ async function stopExpiredDomains(now: Date) {
   const over = await db.server.findMany({ where: { customDomain: { not: null }, domainUntil: { lt: now } } });
   let stopped = 0;
   for (const s of over) {
-    if (hasOwnDomain(s, now)) continue; // the add-on on a paid plan
+    if (hasOwnDomain(s, now) || hasMainAddress(s)) continue; // the add-on on a paid plan, or our own domain
     const { count } = await db.server.updateMany({ where: { id: s.id, domainUntil: { lt: now } }, data: { customDomain: null } });
     if (count === 0) continue;
     console.info("own domain ran out", s.id, s.customDomain, "paid until", s.domainUntil?.toISOString());
