@@ -5,22 +5,23 @@ import { isAdmin } from "@/lib/admin";
 import { getPreferences } from "@/i18n/server";
 import { format, messages } from "@/i18n/messages";
 import { getServerFor } from "@/lib/access";
-import { deleteMessage, postMessage, type SendResult } from "@/lib/support";
+import { deleteMessage, postMessage, seenTime, type SendResult } from "@/lib/support";
 import { askForPerson } from "@/lib/supportBot";
 
 /**
  * Sends a chat message: to the admins from the signed-in user's own chat, or,
- * with `chat` (a user's id), from an admin into that user's chat.
+ * with `chat` (a user's id), from an admin into that user's chat. `seen` is the
+ * newest message the open chat had when they sent it.
  */
-export async function sendSupportMessage(text: string, chat?: string): Promise<SendResult | { ok: false; error: "signedOut" }> {
+export async function sendSupportMessage(text: string, seen: string | undefined, chat?: string): Promise<SendResult | { ok: false; error: "signedOut" }> {
   const session = await getSession();
   if (!session?.user?.id) return { ok: false, error: "signedOut" };
   const { locale } = await getPreferences();
   if (chat !== undefined) {
     if (!(await isAdmin(session.user.id))) return { ok: false, error: "signedOut" };
-    return postMessage(chat, "staff", session.user.id, String(text), locale);
+    return postMessage(chat, "staff", session.user.id, String(text), locale, { seen: seenTime(seen) });
   }
-  return postMessage(session.user.id, "user", session.user.id, String(text), locale);
+  return postMessage(session.user.id, "user", session.user.id, String(text), locale, { seen: seenTime(seen) });
 }
 
 /** An admin removes a message from a user's chat. */
@@ -43,7 +44,7 @@ export async function sendConsoleToAdmin(serverId: string, log: string): Promise
   if (!text) return { ok: false, error: "empty" };
   const { locale } = await getPreferences();
   const body = format(messages[locale].support.consoleMessage, { name: server.name });
-  return postMessage(session.user.id, "user", session.user.id, body, locale, undefined, { text, server: server.id });
+  return postMessage(session.user.id, "user", session.user.id, body, locale, { log: { text, server: server.id } });
 }
 
 /** The user wants a person, not the support bot: the chat goes to the admins. */

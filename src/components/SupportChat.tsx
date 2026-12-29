@@ -20,10 +20,8 @@ type Props = {
   otherName: string;
   maxLength: number;
   rate: ChatRate;
-  /** There were unread messages, which opening the chat marks read, so the badges should update. */
+  /** There were unread messages, which the open chat's polls mark read, so the badges should update. */
   hadUnread: boolean;
-  /** `initial` was loaded ahead without marking the chat read: its first poll does that. */
-  peeked?: boolean;
   /** A message written ahead for the user, put in the box to send or change (an empty box only). */
   draft?: string;
 };
@@ -91,7 +89,7 @@ function merge(list: ChatMessage[], more: ChatMessage[]) {
 }
 
 /** The chat window: messages that update every few seconds while the page is visible, and a box to write in. */
-export default function SupportChat({ t, initial, chat, otherName, maxLength, rate, hadUnread, peeked = false, draft }: Props) {
+export default function SupportChat({ t, initial, chat, otherName, maxLength, rate, hadUnread, draft }: Props) {
   const router = useRouter();
   const [messages, setMessages] = useState(initial.messages);
   const [seenAt, setSeenAt] = useState(initial.seenAt);
@@ -120,8 +118,10 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true); // keep the newest message in view unless the reader scrolled up
-  const [synced, setSynced] = useState(!peeked);
-  const last = messages.at(-1)?.at;
+  const [synced, setSynced] = useState(false); // a poll told the server that everything arrived
+  // The newest message that came from the server, not counting what was just sent from here:
+  // the other side may have written in the meantime.
+  const newest = useRef(initial.messages.at(-1)?.at);
   const staff = chat !== undefined;
 
   // Tell the top bar and the admin tabs that this chat has been read.
@@ -132,28 +132,36 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
   }, [hadUnread, synced, router]);
 
   const poll = useCallback(async () => {
-    const params = new URLSearchParams({ since: last ?? new Date(0).toISOString() });
-    if (chat) params.set("chat", chat);
     try {
-      const res = await fetch(`/api/support?${params}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const state = (await res.json()) as ChatState;
-      setSeenAt(state.seenAt);
-      if (state.bot) setBot(state.bot);
-      const gone = new Set(state.deleted ?? []);
-      if (state.messages.length > 0 || gone.size > 0) {
-        setMessages((list) => merge(list, state.messages).filter((m) => !gone.has(m.id)));
+      // Asked again as long as something new came: only a poll that brings nothing new
+      // tells the server that the messages arrived, which marks them read (readChat).
+      let brought = false;
+      for (let more = true; more; ) {
+        const since = newest.current ?? new Date(0).toISOString();
+        const params = new URLSearchParams({ since });
+        if (chat) params.set("chat", chat);
+        const res = await fetch(`/api/support?${params}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const state = (await res.json()) as ChatState;
+        setSeenAt(state.seenAt);
+        if (state.bot) setBot(state.bot);
+        const gone = new Set(state.deleted ?? []);
+        if (state.messages.length > 0 || gone.size > 0) {
+          setMessages((list) => merge(list, state.messages).filter((m) => !gone.has(m.id)));
+        }
+        const at = state.messages.at(-1)?.at;
+        if (at && at > (newest.current ?? "")) newest.current = at;
+        more = state.messages.some((m) => m.fromStaff !== staff && m.at > since);
+        brought ||= more;
+        // Closed or put aside while it loaded: they haven't seen it.
+        if (more && (!log.current || document.visibilityState !== "visible")) return;
       }
+      setSynced(true);
+      if (brought) window.dispatchEvent(new Event("support-read"));
     } catch {
       // Offline for a moment; the next poll catches up.
     }
-  }, [chat, last]);
-
-  // A chat loaded ahead (or opened again) may be behind: catch up and mark it read right away.
-  const first = useRef(poll);
-  useEffect(() => {
-    void first.current().then(() => setSynced(true));
-  }, []);
+  }, [chat, staff]);
 
   // What the user was sending when they turned out to be signed out.
   useEffect(() => {
@@ -174,6 +182,8 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     const tick = () => {
       if (document.visibilityState === "visible") void poll();
     };
+    // The messages this opened with may be behind, and aren't marked read yet.
+    tick();
     const timer = setInterval(tick, POLL_MS);
     document.addEventListener("visibilitychange", tick);
     return () => {
@@ -235,6 +245,7 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     const form = new FormData();
     form.set("text", body);
     if (chat) form.set("chat", chat);
+    if (newest.current) form.set("seen", newest.current);
     form.set(picture ? "image" : "file", ready);
     if (!picture) {
       upload.current = new AbortController();
@@ -253,7 +264,7 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     setSending(true);
     setError(null);
     try {
-      const result = attached ? await sendAttached(attached.file, body) : await sendSupportMessage(body, chat);
+      const result = attached ? await sendAttached(attached.file, body) : await sendSupportMessage(body, newest.current, chat);
       if (result.ok) {
         stick.current = true;
         setMessages((list) => merge(list, [result.message]));

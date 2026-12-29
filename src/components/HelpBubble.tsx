@@ -61,7 +61,7 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState(false);
   const [sleepNote, setSleepNote] = useState(false);
-  const [chat, setChat] = useState<{ state: ChatState; hadUnread: boolean; peeked: boolean } | null>(null);
+  const [chat, setChat] = useState<ChatState | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [openedUnread, setOpenedUnread] = useState(false);
@@ -170,32 +170,29 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
     }
   }, [signedIn, admin]);
 
-  // Load the conversation soon after the page loads, without marking it read, so
-  // the window opens at once: on a busy machine the request can take a while.
-  // Opened before then (or that load failed): load it now, marking it read.
-  // From then on the chat keeps itself up to date.
+  // Load the conversation soon after the page loads, so the window opens at once:
+  // on a busy machine the request can take a while. Opened before then (or that
+  // load failed): load it now. Loading marks nothing read; the open chat's polls
+  // do that, and keep it up to date from then on.
   useEffect(() => {
     if (!signedIn || admin || chat || loading.current) return;
     if (!open && (hidden || attempt > 0)) return;
-    const peek = !open;
+    const early = !open;
     const timer = setTimeout(() => {
       loading.current = true;
       setFailed(false);
-      const hadUnread = count > 0;
-      fetch(`/api/support?since=${new Date(0).toISOString()}${peek ? "&peek=1" : ""}`, { cache: "no-store" })
+      fetch(`/api/support?since=${new Date(0).toISOString()}`, { cache: "no-store" })
         .then(async (res) => {
           if (!res.ok) throw new Error(String(res.status));
-          setChat({ state: (await res.json()) as ChatState, hadUnread, peeked: peek });
+          setChat((await res.json()) as ChatState);
         })
         // A failed early load tries again when the window opens.
-        .catch(() => (peek ? setAttempt((n) => n + 1) : setFailed(true)))
+        .catch(() => (early ? setAttempt((n) => n + 1) : setFailed(true)))
         .finally(() => {
           loading.current = false;
         });
-    }, peek ? PRELOAD_DELAY_MS : 0);
+    }, early ? PRELOAD_DELAY_MS : 0);
     return () => clearTimeout(timer);
-    // `count` only says whether this load marked replies read; it must not reload the chat.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, signedIn, admin, hidden, chat, attempt]);
 
   // Whether there were unread replies when the window opened, which the chat then marks read.
@@ -236,7 +233,7 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
   if (hidden) return null;
 
   const badge = count > 0 && <span className="count-badge" aria-hidden>{count > 9 ? "9+" : count}</span>;
-  const label = count > 0 ? `${t.bubble.open}: ${t.unread.replace("{n}", String(count))}` : t.bubble.open;
+  const label = count > 0 ? `${t.bubble.open}: ${(admin ? t.admin.waitingCount : t.unread).replace("{n}", String(count))}` : t.bubble.open;
 
   if (admin) {
     return (
@@ -309,12 +306,11 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
           ) : chat ? (
             <SupportChat
               t={t}
-              initial={chat.state}
+              initial={chat}
               otherName={t.staff}
               maxLength={maxLength}
               rate={rate}
-              hadUnread={chat.peeked ? openedUnread : chat.hadUnread}
-              peeked={chat.peeked}
+              hadUnread={openedUnread}
               draft={draft}
             />
           ) : (

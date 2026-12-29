@@ -1655,7 +1655,7 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
 /* The support bot (OpenBot): its messages, "writing" note and the ask-a-person bar. */
 .chat-msg.bot .chat-bubble { border-style: dashed; }
 .chat-typing .chat-bubble p { display: inline-flex; align-items: center; gap: 6px; }
-.support-layout { display: grid; gap: 16px; align-items: start; }
+.support-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 900px) { .support-layout { grid-template-columns: minmax(0, 1fr) 270px; } .bot-side { position: sticky; top: 16px; } }
 .bot-side { padding: 14px; }
 .bot-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1697,7 +1697,10 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
 .chat-servers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .chat-servers .chip { text-decoration: none; }
 .chat-list li + li { border-top: 1px solid var(--border); }
-.chat-list a { display: flex; align-items: center; gap: 14px; padding: 14px 18px; color: var(--fg); text-decoration: none; }
+.chat-list + .chat-list { margin-top: 12px; }
+.chat-list li { display: flex; align-items: center; }
+.chat-list a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 18px; color: var(--fg); text-decoration: none; }
+.chat-list form { flex: none; padding-right: 18px; }
 .chat-list a:hover { background: var(--bg-alt); color: var(--fg); }
 .chat-list a.unread strong { color: var(--accent-strong); }
 .chat-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1709,7 +1712,9 @@ a.kpi.card:hover .kpi-label { color: var(--fg); }
   .chat-msg { max-width: 88%; }
   .chat-form { padding: 10px; }
   .chat-form button { padding: 10px 14px; }
-  .chat-list a { flex-direction: column; align-items: stretch; gap: 6px; }
+  .chat-list li { flex-wrap: wrap; }
+  .chat-list a { flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
+  .chat-list form { padding: 0 18px 14px; }
   .chat-list-side { flex-direction: row; justify-content: space-between; align-items: center; }
 }
 
