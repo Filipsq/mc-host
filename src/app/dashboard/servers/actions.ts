@@ -41,6 +41,7 @@ import { allows, getServerAccess, type ServerNeed } from "@/lib/access";
 import { canStartByLink, serverByStartToken } from "@/lib/startLink";
 import { adminWorking } from "@/lib/adminWork";
 import { JobFailed, jobBlocks, startJob, wantsBackup } from "@/lib/serverJob";
+import { isTestCopy, restoreTestCopy } from "@/lib/testCopy";
 import { planById } from "@/lib/plans";
 import { startCheckout, syncDiskLimits } from "@/lib/billing";
 import { payMethod } from "@/lib/payMethod";
@@ -830,6 +831,7 @@ async function startServer(server: Server): Promise<{ error?: ServerErrorCode; q
   // Unpaid servers stay off until someone pays.
   if (server.status === "SUSPENDED" || server.status === "AWAITING_PAYMENT") return {};
   if (server.deleteAt) return { error: "beingDeleted" };
+  if (server.testCopyUnfinished) return { error: "copyUnfinished" };
   // Being copied to another machine: started now, it would play on in the copy that goes away.
   if (beingMoved(server)) return server.plan === "FREE" ? { queued: true } : { error: "agentUnavailable" };
   // A plugin or mod taken off Modrinth, or needing one that was, would keep the server
@@ -1122,7 +1124,7 @@ export async function restoreBackupAction(id: string, name: string, copyFirst = 
     if (!survivesNewBackup(list.backups, name, backupsFor(server), diskGbFor(server), nextBackupBytes(list.backups, state?.diskMb))) return { error: "noRoomForCopy" };
   }
   await startJob(server.id, "restore", { backup: copyFirst === true, steps: ["restore"] }, async () => {
-    await agent.restoreBackup(server.id, name).catch((err) => {
+    await (isTestCopy(server) ? restoreTestCopy(server, name) : agent.restoreBackup(server.id, name)).catch((err) => {
       console.error("restore failed", server.id, name, err);
       throw new JobFailed("restore");
     });

@@ -12,8 +12,8 @@ import { backupMinutes, jobProgress, type JobStep } from "./jobProgress";
 // Kept in memory: a restart of the site ends the change, and applyToHost's mark
 // has the server's next start finish it.
 
-export type JobKind = "type" | "pack" | "version" | "loader" | "undo" | "minigames" | "reset" | "trim" | "world" | "settings" | "backup" | "restore";
-export type JobError = "backup" | "backupOnly" | "restore" | "unfinished" | "failed" | "curseforge" | "oldMachine";
+export type JobKind = "type" | "pack" | "version" | "loader" | "undo" | "minigames" | "reset" | "trim" | "world" | "settings" | "backup" | "restore" | "copy";
+export type JobError = "backup" | "backupOnly" | "restore" | "copy" | "unfinished" | "failed" | "curseforge" | "oldMachine";
 
 type Job = {
   kind: JobKind;
@@ -21,6 +21,7 @@ type Job = {
   step: number;
   stepAt: number;
   background: boolean;
+  source: string; // whose files it handles
   diskMb?: number;
   expectedBytes?: number; // what the backup should come to
   finished?: Promise<JobError | undefined>; // once it runs, settles when it's done
@@ -71,6 +72,8 @@ type Options = {
   steps: JobStep[];
   /** The panel stays usable meanwhile: the window can be hidden. */
   background?: boolean;
+  /** The server whose files the backup and restore steps handle, when it's another one (src/lib/testCopy.ts). */
+  source?: string;
   /** Runs it before answering instead, for the AI assistant, which goes on once it's done. */
   now?: boolean;
 };
@@ -85,12 +88,12 @@ type Options = {
 export async function startJob(
   id: string,
   kind: JobKind,
-  { backup = false, steps, background = false, now = false }: Options,
+  { backup = false, steps, background = false, source = id, now = false }: Options,
   work: (next: (step: JobStep) => void) => Promise<string | void>,
 ): Promise<JobError | undefined> {
   const before = runningJob(id);
   if (before && !before.background) return now ? "failed" : undefined;
-  const job: Job = { kind, steps: backup ? ["backup", ...steps] : steps, step: 0, stepAt: Date.now(), background };
+  const job: Job = { kind, steps: backup ? ["backup", ...steps] : steps, step: 0, stepAt: Date.now(), background, source };
   jobs.set(id, job);
   const next = (step: JobStep) => {
     job.step = Math.max(job.step, job.steps.indexOf(step));
@@ -100,7 +103,7 @@ export async function startJob(
     try {
       await before?.finished;
       job.stepAt = Date.now();
-      if (job.steps[0] === "backup" || job.steps[0] === "restore") await measure(id, job);
+      if (job.steps[0] === "backup" || job.steps[0] === "restore") await measure(source, job);
       if (backup) {
         await agent.createBackup(id).catch((err) => {
           console.error(`backup before a change (${kind}) failed`, id, err);
@@ -137,7 +140,7 @@ export async function jobView(id: string): Promise<JobView | null> {
   const { kind, steps, step, background, url, error, ended = false } = job;
   const view = { kind, steps, step, background, url, error, ended };
   if (ended) return { ...view, percent: 100 };
-  const making = steps[step] === "backup" && job.expectedBytes ? (await agent.listBackups(id).catch(() => null))?.making : undefined;
+  const making = steps[step] === "backup" && job.expectedBytes ? (await agent.listBackups(job.source).catch(() => null))?.making : undefined;
   return {
     ...view,
     ...jobProgress({

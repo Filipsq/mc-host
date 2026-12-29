@@ -935,6 +935,7 @@ const en: Messages = {
     },
     errors: {
       invalidName: "Name must be 3–32 characters: letters, numbers, spaces, - or _",
+      copyUnfinished: "Copying to this server didn't finish. Click “Refresh the copy” on the players' server's page in the admin panel.",
       beingDeleted: "This server is deleted. Click “Undo deletion” to turn it on again.",
       invalidEdition: "Choose a game",
       invalidSeed: "The seed can have up to 32 characters: letters, digits, spaces, - or _",
@@ -1487,6 +1488,7 @@ const en: Messages = {
       settings: "Saving the settings",
       backup: "Making a backup",
       restore: "Restoring the backup",
+      copy: "Copying the server for tests",
     },
     steps: {
       backup: "Backup of the whole server",
@@ -1506,6 +1508,7 @@ const en: Messages = {
       backup: "We couldn't make the backup, so nothing was changed. Try again in a moment or message us in the help chat.",
       backupOnly: "We couldn't make the backup. Try again in a moment or message us in the help chat.",
       restore: "We couldn't restore the backup. Try again in a moment or message us in the help chat.",
+      copy: "The server couldn't be copied. The players' server runs as before. Click “Refresh the copy” in the admin panel to try again.",
       unfinished: "The change is saved, but the server didn't finish rebuilding. Click Start and it finishes on the way up. If that doesn't help, message us in the help chat.",
       failed: "Something went wrong during the change. Try again in a moment or message us in the help chat.",
       curseforge: "CurseForge isn't answering right now, so we didn't change the version. Try again in a moment.",
@@ -3088,6 +3091,22 @@ const en: Messages = {
       errors: {
         ownDomain: "This server already has its own domain. Remove it on the server's address page first.",
         failed: "That didn't work. Try again.",
+      },
+    },
+    testCopy: {
+      title: "Test copy",
+      hint: "A separate, private server with everything this one has: worlds, plugins, settings and players' progress. Try changes there while players here notice nothing. Only operators and its own whitelist get in. Mcoins bought on the site never go to it.",
+      copyOf: "Test copy of",
+      filled: "files from {date}",
+      unfinished: "being copied, or the copying broke off. If it did, refresh the copy.",
+      create: "Make a test copy",
+      refresh: "Refresh the copy",
+      confirm: "Refresh the copy? Everything on the test server goes away, also changes put there to try, and is replaced with how this server is now.",
+      errors: {
+        notYours: "You can only make a test copy of your own server.",
+        notPossible: "This server can't be copied now. It must be paid for and have backups in its plan.",
+        busy: "Another change is running on this server or its copy. Try again in a few minutes.",
+        soldOut: "No machine has room for the copy now.",
       },
     },
     deployKey: {

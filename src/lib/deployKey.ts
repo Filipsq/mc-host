@@ -5,6 +5,7 @@ import { db } from "./db";
 import * as agent from "./agent";
 import { agentSpec } from "./servers";
 import { clientIp, hit, isLimited } from "./rateLimit";
+import { jobBlocks } from "./serverJob";
 
 // A deploy key lets a script put plugins on one server and restart it without signing in:
 // GitHub Actions in Filipsq/mc-server builds the network's plugins and puts them on the test
@@ -57,6 +58,15 @@ async function serverFor(key: string) {
  */
 export function isDeployPath(path: string) {
   return /^plugins\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\/)?[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/.test(path);
+}
+
+/**
+ * The answer while the server can't take a deploy: its files are being replaced (a test copy being
+ * filled, src/lib/testCopy.ts, or a backup put back) and what a deploy put there would be lost.
+ */
+export function deployHeld(server: Server) {
+  const error = server.testCopyUnfinished ? "copyUnfinished" : jobBlocks(server.id) ? "busy" : null;
+  return error && Response.json({ error }, { status: 409 });
 }
 
 /** Stops the server and starts it again so it loads the new plugins. */

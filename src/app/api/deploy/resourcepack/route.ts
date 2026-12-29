@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { writeFile } from "@/lib/agent";
-import { serverForDeployKey } from "@/lib/deployKey";
+import { deployHeld, serverForDeployKey } from "@/lib/deployKey";
 import { fileError } from "@/lib/files";
 import { logServerEvent } from "@/lib/serverEvents";
 import { PACK_MAX_BYTES, PACK_NEW_FILE, dropUnusedPacks, takeNewPack, uploadedPackUrl } from "@/lib/resourcePack";
@@ -18,6 +18,8 @@ const PROMPT = "Paczka serwera: menu gier i wygląd broni.";
 export async function PUT(req: Request) {
   const server = await serverForDeployKey(req);
   if (!server) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const held = deployHeld(server);
+  if (held) return held;
   if (server.edition !== "JAVA") return Response.json({ error: "notJava" }, { status: 400 });
   const length = Number(req.headers.get("content-length") ?? NaN);
   if (!req.body || !Number.isFinite(length) || length <= 0) return Response.json({ error: "lengthRequired" }, { status: 411 });

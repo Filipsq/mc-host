@@ -429,6 +429,14 @@ function compareReleases(a: string, b: string) {
   return 0;
 }
 
+/**
+ * Nothing starts a test copy whose files aren't all in place (src/lib/testCopy.ts): it may
+ * still have the original's mcoin key, and would take mcoins its players paid for.
+ */
+function refuseUnfinished(server: Pick<Server, "id" | "testCopyUnfinished">) {
+  if (server.testCopyUnfinished) throw new Error(`the test copy ${server.id} is unfinished, it must be filled again`);
+}
+
 /** Whether the server is on the game host: paid for (or free) and not suspended. */
 export const onHost = (s: Pick<Server, "status">) => ["RUNNING", "STOPPED", "SLEEPING"].includes(s.status);
 
@@ -455,6 +463,7 @@ export async function applyToHost(server: Server) {
  * it would start there with a new, empty world (domestos, 2026-12-28).
  */
 export async function buildAndStart(server: Server) {
+  refuseUnfinished(server);
   // A machine that can't tell is left to answer the rebuild itself.
   if (!(await hasFiles(server.id, nodeById(server.node)).catch(() => true))) {
     // A machine that doesn't answer doesn't keep a new server from its first start.
@@ -486,6 +495,7 @@ export async function wrongContainer(server: Server) {
  * Returns the server as it now is, or null if no port worked.
  */
 export async function startOnFreePort(server: Server): Promise<Server | null> {
+  refuseUnfinished(server);
   const busy = new Set<number>();
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
