@@ -509,6 +509,7 @@ const en: Messages = {
     checkFromOutside: "Check if players can reach it",
     bedrockJoin: "In Bedrock, enter the address and port separately under Servers → Add Server.",
     javaAddress: "From computers (Java)",
+    devices: { computer: "Computer", phone: "Phone", console: "Console", windows: "Windows 10/11" },
     crossplayAddress: "From phones, consoles and Windows 10/11 (Bedrock)",
     crossplayOff: "Off. Turn it on and the address and port show up here.",
     crossplayNone: "They can't join this server. Crossplay works without mods, and on Fabric and NeoForge from Minecraft 26.3 (not 26.4).",

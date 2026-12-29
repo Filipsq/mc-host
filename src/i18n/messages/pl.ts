@@ -508,6 +508,7 @@ const pl = {
     checkFromOutside: "Sprawdź, czy da się wejść z internetu",
     bedrockJoin: "W Bedrock wpisz adres i port osobno w zakładce Serwery → Dodaj serwer.",
     javaAddress: "Z komputera (Java)",
+    devices: { computer: "Komputer", phone: "Telefon", console: "Konsola", windows: "Windows 10/11" },
     crossplayAddress: "Z telefonu, konsoli i Windows 10/11 (Bedrock)",
     crossplayOff: "Wyłączone. Po włączeniu pojawi się tu adres i port.",
     crossplayNone: "Nie wejdą na ten serwer. Crossplay działa bez modów oraz na Fabricu i NeoForge od Minecrafta 26.3 (bez 26.4).",

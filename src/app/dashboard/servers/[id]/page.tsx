@@ -21,7 +21,7 @@ import { LOGIN_MODS, canCrossplay, canRunNonPremium, loginLoader } from "@/lib/p
 import { usesClassicPanel } from "@/lib/panelView";
 import { kindLabel, shownVersion } from "@/lib/serverType";
 import { allLoaderVersions, latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
-import { Activity, ArrowUpCircle, ChevronRight, Gift, Globe, Joystick } from "lucide-react";
+import { Activity, ArrowUpCircle, ChevronRight, Gamepad2, Gift, Globe, Joystick, Laptop, Monitor, Smartphone, type LucideIcon } from "lucide-react";
 import { activeLevel } from "@/lib/worlds";
 import { isTerrariaKind, isWorldDifficulty, isWorldSize } from "@/lib/terraria";
 import { isMinecraft, isOtherGame, isValheimPreset } from "@/lib/otherGames";
@@ -274,16 +274,23 @@ export default async function ServerPage({ params, searchParams }: Props) {
         />
       )}
       <div className="card stack">
-        <div className="address-card">
-          <div>
-            <p className="address-label">{server.edition === "JAVA" ? t.javaAddress : t.address}</p>
+        <div className="address-card join-box">
+          <div className="join-main">
             {server.edition === "JAVA" ? (
-              <span className="address-value">{breakable(host)}</span>
+              <Devices devices={[[Monitor, t.devices.computer]]} edition="Java" label={t.javaAddress} />
+            ) : server.edition === "BEDROCK" ? (
+              <Devices devices={bedrockDevices(t.devices)} edition="Bedrock" label={t.crossplayAddress} />
             ) : (
-              <span className="address-value">
-                {breakable(host)} <span className="muted">· {t.port}</span> {port}
-              </span>
+              <p className="address-label">{t.address}</p>
             )}
+            <span className="join-line">
+              <span className="address-value join-host">{breakable(host)}</span>
+              {server.edition !== "JAVA" && (
+                <span className="join-port">
+                  {t.port} <strong>{port}</strong>
+                </span>
+              )}
+            </span>
           </div>
           <span className="row">
             {/* "Zmień adres" outside Settings, leading with the own domain (Fiq, 2026-11-16). */}
@@ -297,12 +304,15 @@ export default async function ServerPage({ params, searchParams }: Props) {
           </span>
         </div>
         {bedrock && (
-          <div className="address-card">
-            <div>
-              <p className="address-label">{t.crossplayAddress}</p>
-              <span className="address-value">{breakable(bedrock.host)}</span>
-              <p className="address-label">{t.port}</p>
-              <span className="address-value">{bedrock.port}</span>
+          <div className="address-card join-box">
+            <div className="join-main">
+              <Devices devices={bedrockDevices(t.devices)} edition="Bedrock" label={t.crossplayAddress} />
+              <span className="join-line">
+                <span className="address-value join-host">{breakable(bedrock.host)}</span>
+                <span className="join-port">
+                  {t.port} <strong>{bedrock.port}</strong>
+                </span>
+              </span>
             </div>
             <span className="row">
               <CopyButton text={bedrock.host} label={t.copyAddress} copiedLabel={t.copied} />
@@ -311,9 +321,9 @@ export default async function ServerPage({ params, searchParams }: Props) {
           </div>
         )}
         {server.edition === "JAVA" && !bedrock && (
-          <div className="address-card">
-            <div>
-              <p className="address-label">{t.crossplayAddress}</p>
+          <div className="address-card join-box">
+            <div className="join-main">
+              <Devices devices={bedrockDevices(t.devices)} edition="Bedrock" label={t.crossplayAddress} />
               <span className="muted small">{canCrossplay(server) ? t.crossplayOff : t.crossplayNone}</span>
             </div>
             {canCrossplay(server) && can("settings") && !unpaid && (
@@ -516,6 +526,31 @@ export default async function ServerPage({ params, searchParams }: Props) {
 }
 
 // Lets a long address wrap before a dot on narrow screens instead of mid-word.
+type DeviceNames = { computer: string; phone: string; console: string; windows: string };
+
+function bedrockDevices(d: DeviceNames): [LucideIcon, string][] {
+  return [
+    [Smartphone, d.phone],
+    [Gamepad2, d.console],
+    [Laptop, d.windows],
+  ];
+}
+
+/** Device icons above a join address, so players see at a glance which address is theirs (Fiq, 2026-12-19). */
+function Devices({ devices, edition, label }: { devices: [LucideIcon, string][]; edition: string; label: string }) {
+  return (
+    <div className="join-devices" role="group" aria-label={label}>
+      {devices.map(([Icon, name]) => (
+        <span key={name} className="join-device">
+          <Icon size={14} aria-hidden />
+          <span>{name}</span>
+        </span>
+      ))}
+      <span className="join-edition">{edition}</span>
+    </div>
+  );
+}
+
 function breakable(host: string) {
   return host.split(".").map((part, i) => (i === 0 ? part : <span key={i}><wbr />.{part}</span>));
 }
