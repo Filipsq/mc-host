@@ -3099,6 +3099,76 @@ body:has(.server-tabbar) .ui-toast-area { bottom: max(98px, calc(env(safe-area-i
 .lobby-menu .chip { cursor: pointer; font: inherit; font-size: 0.85rem; padding: 6px 12px; min-height: 36px; box-shadow: none; display: inline-flex; align-items: center; gap: 5px; }
 .lobby-menu .small { display: inline-flex; align-items: center; gap: 4px; }
 .lobby-cancel { color: var(--muted); }
+/* Answers: the message pulled to the right by a finger (useSwipeReply.ts), the quote in the bubble. */
+.lobby .chat-log { overflow-x: hidden; }
+.lobby-msg { position: relative; }
+.lobby-swipe {
+  position: absolute; left: 4px; top: 50%; width: 34px; height: 34px; margin-top: -17px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--surface-2); color: var(--muted); opacity: 0; transform: scale(0.6); pointer-events: none;
+}
+.lobby-msg[data-swipe] .chat-row { transform: translate3d(var(--swipe, 0), 0, 0); }
+.lobby-msg[data-swipe="move"] .lobby-swipe { opacity: 0.7; transform: scale(0.85); }
+.lobby-msg[data-swipe="ready"] .lobby-swipe { opacity: 1; transform: none; background: var(--accent); color: var(--accent-ink); }
+.lobby-msg[data-swipe] .lobby-swipe { transition: transform var(--dur-press) var(--ease-out-ui), opacity var(--dur-press); }
+.lobby-msg[data-swipe="back"] .chat-row { transition: transform 0.22s var(--ease-out-ui); }
+.lobby-quoted {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; min-height: 0; margin-bottom: 6px; padding: 5px 10px;
+  border: 0; border-left: 3px solid var(--accent); border-radius: 6px; background: rgb(0 0 0 / 0.22); box-shadow: none;
+  color: var(--muted); font: inherit; font-size: 0.85rem; line-height: 1.35; text-align: left; white-space: normal;
+}
+.lobby-quoted:hover:not([aria-disabled="true"]) { background: rgb(0 0 0 / 0.35); transform: none; }
+.lobby-quoted[aria-disabled="true"] { cursor: default; }
+.lobby-quoted[aria-disabled="true"]:hover { background: rgb(0 0 0 / 0.22); transform: none; }
+.lobby-quoted strong { color: var(--fg); }
+.lobby-quoted span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.lobby-msg .chat-bubble { transition: background-color 0.4s, border-color 0.4s; }
+.lobby-msg.shown .chat-bubble { background: rgb(91 194 54 / 0.3); border-color: var(--accent); }
+/* Tags: green in the text, and a message for the viewer has a gold edge. */
+.lobby-tag { padding: 0 3px; border-radius: 4px; background: rgb(91 194 54 / 0.18); color: var(--accent-strong); font-weight: 600; }
+.lobby-msg.for-me:not(.own) .chat-bubble { border-color: rgb(242 193 78 / 0.55); background: rgb(242 193 78 / 0.1); }
+.lobby-compose { position: relative; border-top: 1px solid var(--border); background: var(--bg-alt); }
+.lobby-compose .chat-form { border-top: 0; }
+.lobby-people {
+  position: absolute; z-index: 4; bottom: calc(100% + 6px); left: 10px; min-width: 200px; max-width: calc(100% - 20px); display: flex; flex-direction: column; padding: 5px;
+  border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  animation: ui-enter var(--dur-enter) var(--ease-out-ui); transform-origin: bottom left;
+}
+.lobby-people button {
+  justify-content: flex-start; min-height: 38px; padding: 6px 12px; border: 0; border-radius: 7px; background: none; box-shadow: none; color: var(--fg); font: inherit; font-weight: 600; text-align: left;
+}
+.lobby-people button:hover, .lobby-people button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-strong); transform: none; }
+.lobby-replying { display: flex; align-items: center; gap: 10px; padding: 8px 6px 0 16px; }
+.lobby-replying > svg { flex: none; color: var(--accent-strong); }
+.lobby-replying > span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.lobby-replying > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-replying .lobby-icon, .help-panel .lobby-replying .lobby-icon { width: 44px; height: 44px; padding: 0; justify-content: center; }
+/* Reactions: the emojis to pick from, and those given with their counts. */
+.lobby-emojis { display: flex; gap: 2px; padding: 3px 5px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface-2); }
+.lobby-emojis button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; font-size: 1.4rem; line-height: 1; transition: transform var(--dur-press) var(--ease-out-ui); }
+.lobby-emojis button:hover { background: none; transform: scale(1.2); }
+.lobby-emojis button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.lobby-menu-more { display: none; flex-wrap: wrap; gap: 6px; }
+.lobby-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 2px 0; }
+.lobby-reactions button {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-2); box-shadow: none; color: var(--muted); font: inherit; font-size: 0.85rem; font-weight: 600; line-height: 1.2;
+}
+.lobby-reactions button:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-2); color: var(--fg); }
+.lobby-reactions button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.lobby-reactions button:disabled { opacity: 1; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .lobby-touch { display: none; }
+}
+@media not all and (hover: hover) and (pointer: fine) {
+  .lobby-mouse { display: none; }
+  .lobby-menu-more { display: flex; }
+  .lobby-menu .chip, .lobby-people button { min-height: 44px; }
+  /* Sideways pulls and holding are the message's own; its text is copied from its menu. */
+  .lobby-msg { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .lobby-reactions { gap: 6px; }
+  .lobby-reactions button { min-height: 32px; }
+  .lobby-reactions button::after { content: ""; position: absolute; inset: -6px -2px; }
+}
 .lobby-note { color: var(--accent-strong); font-weight: 600; }
 .lobby-pick { padding: 10px 14px; border-top: 1px solid var(--border); background: var(--bg-alt); animation: ui-enter var(--dur-enter) var(--ease-out-ui); transform-origin: bottom left; }
 .lobby-pick-head { display: flex; align-items: center; justify-content: space-between; }
@@ -3130,7 +3200,7 @@ body:has(.server-tabbar) .ui-toast-area { bottom: max(98px, calc(env(safe-area-i
 .lobby-muted-list li + li { border-top: 1px solid var(--border); }
 .lobby-muted-list li > span:first-child { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .lobby-msg, .lobby-menu, .lobby-pick, .lobby-rules { animation: none; }
+  .lobby-msg, .lobby-menu, .lobby-pick, .lobby-rules, .lobby-people { animation: none; }
 }
 .lobby .tabular { font-variant-numeric: tabular-nums; }
 

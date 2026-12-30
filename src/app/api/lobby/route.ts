@@ -7,8 +7,8 @@ import { readLobby } from "@/lib/lobby";
 export const dynamic = "force-dynamic";
 
 /**
- * Polled by an open players' chat: `?since=` returns the messages from then on
- * and those removed since; without it the latest ones and the viewer's servers.
+ * Polled by an open players' chat: `?since=` (the last answer's `cursor`)
+ * returns the messages new or changed from then on and those removed since; without it the latest ones and the viewer's servers.
  */
 export async function GET(req: NextRequest) {
   const session = await getApiSession();

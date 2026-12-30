@@ -78,7 +78,7 @@ export default function PrivacyEn({ site }: { site: string }) {
               <td>art. 6(1)(b), (c) and (f)</td>
             </tr>
             <tr>
-              <td>Players’ chat: nickname, message contents, a shared Server (name and address), message reports</td>
+              <td>Players’ chat: nickname, message contents, a shared Server (name and address), tags and reactions, message reports</td>
               <td>A public conversation between Users and its moderation (deleting messages, muting)</td>
               <td>art. 6(1)(b) and (f): the contract and legitimate interest (Users’ safety)</td>
             </tr>

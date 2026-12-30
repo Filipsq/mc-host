@@ -57,6 +57,8 @@ function storage(fn: (s: Storage) => string | null | void, kind: "session" | "lo
 export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, maxLength, rate }: Props) {
   const path = usePathname();
   const [count, setCount] = useState(0);
+  /** Tags and answers in the players' chat since they last had it open. */
+  const [tagged, setTagged] = useState(0);
   const [online, setOnline] = useState(adminOnline);
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState(false);
@@ -93,9 +95,12 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
     if (!signedIn) return;
     try {
       const res = await fetch("/api/support", { cache: "no-store" });
-      if (res.ok) setCount(((await res.json()) as { count: number }).count);
+      if (!res.ok) return;
+      const n = (await res.json()) as { count: number; lobby?: number };
+      setCount(n.count);
+      setTagged(n.lobby ?? 0);
     } catch {
-      // Keep the last count.
+      // Keep the last counts.
     }
   }, [signedIn, admin]);
 
@@ -206,9 +211,15 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
     if (open && chat && !onLobby) setCount(0);
   }, [open, chat, onLobby]);
 
-  // New replies from the admin come first: the window opens on that tab.
+  useEffect(() => {
+    if (open && onLobby && tagged) setTagged(0);
+  }, [open, onLobby, tagged]);
+
+  // New replies from the admin come first: the window opens on that tab, or on
+  // the players' chat if someone tagged or answered them there.
   useEffect(() => {
     if (open && count > 0) setTabState("help");
+    else if (open && tagged > 0) setTabState("lobby");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -217,7 +228,7 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
     setTip(false);
     panel.current?.querySelector<HTMLElement>("textarea, a, button:not(.help-close)")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         setOpen(false);
         button.current?.focus();
       }
@@ -232,8 +243,14 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
 
   if (hidden) return null;
 
-  const badge = count > 0 && <span className="count-badge" aria-hidden>{count > 9 ? "9+" : count}</span>;
-  const label = count > 0 ? `${t.bubble.open}: ${(admin ? t.admin.waitingCount : t.unread).replace("{n}", String(count))}` : t.bubble.open;
+  const inLobby = lobby ? tagged : 0;
+  const total = count + inLobby;
+  const badge = total > 0 && <span className="count-badge" aria-hidden>{total > 9 ? "9+" : total}</span>;
+  const news = [
+    count > 0 && (admin ? t.admin.waitingCount : t.unread).replace("{n}", String(count)),
+    inLobby > 0 && lobby?.t.tagged.replace("{n}", String(inLobby)),
+  ].filter(Boolean);
+  const label = news.length ? `${t.bubble.open}: ${news.join(", ")}` : t.bubble.open;
 
   if (admin) {
     return (
@@ -278,6 +295,7 @@ export default function HelpBubble({ t, lobby, signedIn, admin, adminOnline, max
               </button>
               <button type="button" role="tab" aria-selected={onLobby} className={onLobby ? "active" : undefined} onClick={() => setTab("lobby")}>
                 <MessagesSquare size={16} aria-hidden /> {lobby.t.tab}
+                {inLobby > 0 && <span className="count-badge" aria-hidden>{inLobby > 9 ? "9+" : inLobby}</span>}
               </button>
             </div>
           )}

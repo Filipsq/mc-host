@@ -77,7 +77,7 @@ export default function PrivacyPl({ site }: { site: string }) {
               <td>art. 6 ust. 1 lit. b, c i f</td>
             </tr>
             <tr>
-              <td>Czat graczy: nick, treść wiadomości, polecany Serwer (nazwa i adres), zgłoszenia wiadomości</td>
+              <td>Czat graczy: nick, treść wiadomości, polecany Serwer (nazwa i adres), oznaczenia i reakcje, zgłoszenia wiadomości</td>
               <td>Publiczna rozmowa Użytkowników i jej moderacja (usuwanie wiadomości, wyciszanie)</td>
               <td>art. 6 ust. 1 lit. b i f – umowa i prawnie uzasadniony interes (bezpieczeństwo Użytkowników)</td>
             </tr>
