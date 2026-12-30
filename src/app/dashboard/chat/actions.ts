@@ -8,6 +8,7 @@ import {
   keepLobbyMessage,
   muteUser,
   postLobby,
+  reactLobby,
   removeAllBy,
   removeLobbyMessage,
   reportLobby,
@@ -16,6 +17,7 @@ import {
   setLobbyOn,
   unmuteUser,
   type PostResult,
+  type ReactResult,
 } from "@/lib/lobby";
 
 async function viewer() {
@@ -32,12 +34,22 @@ export async function setChatNameAction(name: string) {
   return setChatName(v.id, v.admin, String(name));
 }
 
-/** Sends a message to the players' chat, optionally with one of the user's servers. */
-export async function sendLobbyMessage(text: string, serverId?: string): Promise<PostResult> {
+/** Sends a message to the players' chat, optionally with one of the user's servers or as an answer to another message. */
+export async function sendLobbyMessage(text: string, serverId?: string, replyToId?: string): Promise<PostResult> {
   const v = await viewer();
   if (!v) return { ok: false, error: "signedOut" };
   const { locale } = await getPreferences();
-  return postLobby(v.id, v.admin, String(text), locale, serverId ? String(serverId) : undefined);
+  return postLobby(v.id, v.admin, String(text), locale, {
+    serverId: serverId ? String(serverId) : undefined,
+    replyToId: replyToId ? String(replyToId) : undefined,
+  });
+}
+
+/** Puts the user's emoji under a message, or takes it back (null). */
+export async function reactToLobbyMessage(messageId: string, emoji: string | null): Promise<ReactResult> {
+  const v = await viewer();
+  if (!v) return { ok: false, error: "signedOut" };
+  return reactLobby(v.id, v.admin, String(messageId), emoji === null ? null : String(emoji));
 }
 
 export async function reportLobbyMessage(messageId: string, reason: string) {

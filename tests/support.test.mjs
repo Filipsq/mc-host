@@ -1,10 +1,10 @@
-// The Help chat's tests, on a test database (see README.md here).
+// The tests of both chats, on a test database (see README.md here).
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) {
-  test("the Help chat", { skip: "it needs a database in TEST_DATABASE_URL, see tests/README.md" });
+  test("the chats", { skip: "they need a database in TEST_DATABASE_URL, see tests/README.md" });
 } else {
   // They delete every user, so they only run on a database made for them.
   if (!new URL(url).pathname.endsWith("test")) throw new Error('The name of the database in TEST_DATABASE_URL must end in "test"');
@@ -16,4 +16,5 @@ if (!url) {
   if (migrated.status !== 0) throw new Error(migrated.stdout + migrated.stderr);
   await import("./support/setup.mjs");
   await import("./support/cases.ts");
+  await import("./support/lobby.ts");
 }

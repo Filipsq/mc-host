@@ -11,6 +11,7 @@ import { addressLabel } from "./servers";
 import { timeFormat } from "./support";
 import { censor } from "./profanity";
 import { checkName, cleanMessage, type LobbyTextError, type NameError } from "./lobbyFilter";
+import { isReaction, REACTIONS, taggedNames, type Reaction } from "./lobbyTags";
 
 // The players' chat ("Czat graczy"): one room next to the help chat where
 // every signed-in user can talk, recommend their servers and swap tips about
@@ -20,6 +21,9 @@ import { checkName, cleanMessage, type LobbyTextError, type NameError } from "./
 // report a message, a message reported by LOBBY_HIDE_REPORTS people hides
 // until an admin looks, and an admin can delete messages, mute people and
 // switch the whole chat off. Open chats poll /api/lobby.
+// A message can answer another, tag people with "@nick" and get emoji reactions;
+// whoever it's for (LobbyPing) sees a number on the help bubble and gets a phone
+// notification if they turned those on.
 
 /** How many of the latest messages the chat shows. */
 export const LOBBY_SHOWN = 80;
@@ -33,6 +37,17 @@ export const LOBBY_RATE = { count: 5, windowMs: 60_000, gapMs: 3000 };
 export const SHARE_RATE = { count: 3, windowMs: 10 * 60_000 };
 /** Reports per user, so nobody can bury the admin in them. */
 const REPORT_RATE = { count: 10, windowMs: 60 * 60_000 };
+/** Reactions per user. */
+const REACT_RATE = { count: 30, windowMs: 60_000 };
+/** Phone notifications about tags and answers: from one person to another, and to one person in all. */
+const PUSH_FROM_RATE = { count: 1, windowMs: 5 * 60_000 };
+const PUSH_TO_RATE = { count: 6, windowMs: 60 * 60_000 };
+/** Someone who polled this recently is looking at the chat and needs no notification. */
+const LOOKING_MS = 15_000;
+/** How much of a message its answers quote. */
+const QUOTE_LENGTH = 120;
+/** A poll asks again from this long before the last one, for what was being saved just then. */
+const OVERLAP_MS = 3000;
 /** Someone who polled this recently counts as in the chat. */
 const ONLINE_MS = 60_000;
 /** A mute "for good". */
@@ -57,7 +72,19 @@ export type LobbyMessage = {
   time: string;
   /** A server its owner shared. */
   server?: { name: string; address: string };
+  /** The message this one answers; `gone` once it was removed. */
+  reply?: LobbyQuote;
+  /** Nicknames really tagged in `body`, to colour them. */
+  tags?: string[];
+  /** Tags the viewer or answers them. */
+  forMe?: true;
+  reactions?: LobbyReactions;
 };
+
+export type LobbyQuote = { id: string; author: string; own?: true; text: string; gone?: true };
+
+/** The emojis under a message in the order of REACTIONS, with who gave each (the first few). */
+export type LobbyReactions = { emoji: Reaction; n: number; by: string[]; mine?: true }[];
 
 export type LobbyMe = {
   /** The viewer's nickname, or null until they pick one. */
@@ -70,6 +97,8 @@ export type LobbyMe = {
 export type LobbyState = {
   on: boolean;
   messages: LobbyMessage[];
+  /** The next poll's `since`. */
+  cursor: string;
   /** Messages removed since the poll's `since`, which open chats drop. */
   deleted?: string[];
   me: LobbyMe;
@@ -79,7 +108,7 @@ export type LobbyState = {
   servers?: { id: string; name: string; address: string }[];
 };
 
-export type LobbyError = LobbyTextError | NameError | "off" | "muted" | "noName" | "tooFast" | "tooMany" | "repeat" | "shareTooMany" | "server" | "nameTaken" | "signedOut";
+export type LobbyError = LobbyTextError | NameError | "off" | "muted" | "noName" | "tooFast" | "tooMany" | "repeat" | "shareTooMany" | "server" | "nameTaken" | "replyGone" | "signedOut";
 
 // Kept in memory, like the admin's presence (src/lib/presence.ts): the site runs as one process.
 const store = globalThis as unknown as {
@@ -140,9 +169,37 @@ type Row = {
   serverAddress: string | null;
   createdAt: Date;
   user: { chatName: string | null };
+  replyTo: { id: string; userId: string; body: string; serverName: string | null; deletedAt: Date | null; user: { chatName: string | null } } | null;
+  reactions: { emoji: string; userId: string; user: { chatName: string | null } }[];
+  pings: { userId: string; name: string | null }[];
 };
 
+function toQuote(row: NonNullable<Row["replyTo"]>, viewerId: string): LobbyQuote {
+  if (row.deletedAt) return { id: row.id, author: "", text: "", gone: true };
+  const text = [...(row.body || row.serverName || "").replace(/\s+/g, " ")];
+  return {
+    id: row.id,
+    author: row.user.chatName ?? "?",
+    ...(row.userId === viewerId ? { own: true as const } : {}),
+    text: text.length > QUOTE_LENGTH ? `${text.slice(0, QUOTE_LENGTH).join("")}…` : text.join(""),
+  };
+}
+
+function toReactions(rows: Row["reactions"], viewerId: string): LobbyReactions {
+  return REACTIONS.flatMap((emoji) => {
+    const given = rows.filter((r) => r.emoji === emoji);
+    if (!given.length) return [];
+    return {
+      emoji,
+      n: given.length,
+      by: given.slice(0, 10).map((r) => r.user.chatName ?? "?"),
+      ...(given.some((r) => r.userId === viewerId) ? { mine: true as const } : {}),
+    };
+  });
+}
+
 function toMessage(row: Row, viewerId: string, admin: boolean, time: (d: Date) => string): LobbyMessage {
+  const tags = row.pings.flatMap((p) => p.name ?? []);
   return {
     id: row.id,
     author: row.user.chatName ?? "?",
@@ -153,6 +210,10 @@ function toMessage(row: Row, viewerId: string, admin: boolean, time: (d: Date) =
     at: row.createdAt.toISOString(),
     time: time(row.createdAt),
     ...(row.serverName && row.serverAddress ? { server: { name: row.serverName, address: row.serverAddress } } : {}),
+    ...(row.replyTo ? { reply: toQuote(row.replyTo, viewerId) } : {}),
+    ...(tags.length ? { tags } : {}),
+    ...(row.pings.some((p) => p.userId === viewerId) ? { forMe: true as const } : {}),
+    ...(row.reactions.length ? { reactions: toReactions(row.reactions, viewerId) } : {}),
   };
 }
 
@@ -165,6 +226,9 @@ const ROW = {
   serverAddress: true,
   createdAt: true,
   user: { select: { chatName: true } },
+  replyTo: { select: { id: true, userId: true, body: true, serverName: true, deletedAt: true, user: { select: { chatName: true } } } },
+  reactions: { orderBy: { createdAt: "asc" }, select: { emoji: true, userId: true, user: { select: { chatName: true } } } },
+  pings: { select: { userId: true, name: true } },
 } as const;
 
 function mutedLabel(until: Date | null, locale: string) {
@@ -173,14 +237,16 @@ function mutedLabel(until: Date | null, locale: string) {
   return timeFormat(locale)(until);
 }
 
-/** The chat as the viewer sees it: the latest messages (or those from `since` on). */
+/** The chat as the viewer sees it: the latest messages (or those new or changed from `since` on). */
 export async function readLobby(viewerId: string, admin: boolean, locale: string, since?: Date): Promise<LobbyState> {
+  const cursor = new Date(Date.now() - OVERLAP_MS).toISOString();
   markSeen(viewerId);
   sweepOld();
+  after(() => markPingsSeen(viewerId));
   const [on, rows, gone, me, servers] = await Promise.all([
     lobbyOn(),
     db.lobbyMessage.findMany({
-      where: { deletedAt: null, ...(since ? { createdAt: { gte: since } } : {}) },
+      where: { deletedAt: null, ...(since ? { OR: [{ createdAt: { gte: since } }, { touchedAt: { gte: since } }] } : {}) },
       orderBy: { createdAt: "desc" },
       take: LOBBY_SHOWN,
       select: ROW,
@@ -193,11 +259,47 @@ export async function readLobby(viewerId: string, admin: boolean, locale: string
   return {
     on,
     messages: rows.reverse().map((r) => toMessage(r, viewerId, admin, time)),
+    cursor,
     ...(since ? { deleted: gone.map((g) => g.id) } : {}),
     me: { name: me?.chatName ?? null, muted: mutedLabel(me?.chatMutedUntil ?? null, locale), admin },
     online: seen.size,
     ...(servers ? { servers: servers.map((s) => ({ id: s.id, name: censor(s.name), address: addressLabel(s) })) } : {}),
   };
+}
+
+/** The viewer has the chat open: the tags and answers for them are seen. */
+async function markPingsSeen(userId: string) {
+  try {
+    await db.lobbyPing.updateMany({ where: { userId, seenAt: null }, data: { seenAt: new Date() } });
+  } catch (err) {
+    console.error("lobby: marking tags seen failed", err);
+  }
+}
+
+/** How many messages tagged the user or answered them since they last had the chat open. */
+export async function unseenPings(userId: string) {
+  try {
+    if (!(await lobbyOn())) return 0;
+    return await db.lobbyPing.count({ where: { userId, seenAt: null, message: { deletedAt: null } } });
+  } catch {
+    return 0;
+  }
+}
+
+/** Nicknames starting with `typed` of people who wrote in the chat, for the list under "@". */
+export async function lobbyPeople(viewerId: string, typed: string): Promise<string[]> {
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(typed)) return [];
+  const key = `lobby:people:${viewerId}`;
+  if (isLimited(key, 60, 60_000)) return [];
+  hit(key);
+  const rows = await db.user.findMany({
+    // "_" would match any letter.
+    where: { chatNameKey: { startsWith: typed.toLowerCase().replace(/_/g, "\\_") }, id: { not: viewerId }, lobbyMessages: { some: { deletedAt: null } } },
+    orderBy: { chatNameKey: "asc" },
+    take: 6,
+    select: { chatName: true },
+  });
+  return rows.flatMap((u) => u.chatName ?? []);
 }
 
 /** Picks (or changes) the viewer's nickname. */
@@ -217,8 +319,14 @@ export async function setChatName(userId: string, admin: boolean, raw: string): 
 
 export type PostResult = { ok: true; message: LobbyMessage } | { ok: false; error: LobbyError };
 
-/** Posts a message to the players' chat, with one of the author's servers if they chose to share it. */
-export async function postLobby(userId: string, admin: boolean, raw: string, locale: string, serverId?: string): Promise<PostResult> {
+/** Posts a message to the players' chat, with one of the author's servers if they chose to share it, or as an answer to another. */
+export async function postLobby(
+  userId: string,
+  admin: boolean,
+  raw: string,
+  locale: string,
+  { serverId, replyToId }: { serverId?: string; replyToId?: string } = {},
+): Promise<PostResult> {
   const cleaned = cleanMessage(String(raw), !!serverId);
   if (!cleaned.ok) return cleaned;
   const [on, user] = await Promise.all([
@@ -237,6 +345,11 @@ export async function postLobby(userId: string, admin: boolean, raw: string, loc
     server = { name: censor(s.name).slice(0, 60), address: addressLabel(s) };
   }
 
+  const replyTo = replyToId
+    ? await db.lobbyMessage.findFirst({ where: { id: replyToId, deletedAt: null }, select: { id: true, userId: true } })
+    : null;
+  if (replyToId && !replyTo) return { ok: false, error: "replyGone" };
+
   if (!admin) {
     const gapKey = `lobby:gap:${userId}`;
     const minuteKey = `lobby:min:${userId}`;
@@ -247,9 +360,9 @@ export async function postLobby(userId: string, admin: boolean, raw: string, loc
     const last = await db.lobbyMessage.findFirst({
       where: { userId, createdAt: { gte: new Date(Date.now() - 5 * 60_000) } },
       orderBy: { createdAt: "desc" },
-      select: { body: true, serverName: true },
+      select: { body: true, serverName: true, replyToId: true },
     });
-    if (last && cleaned.text && last.body.toLowerCase() === cleaned.text.toLowerCase() && !!last.serverName === !!server) {
+    if (last && cleaned.text && last.replyToId === (replyTo?.id ?? null) && last.body.toLowerCase() === cleaned.text.toLowerCase() && !!last.serverName === !!server) {
       return { ok: false, error: "repeat" };
     }
     hit(gapKey);
@@ -257,17 +370,85 @@ export async function postLobby(userId: string, admin: boolean, raw: string, loc
     if (server) hit(`lobby:share:${userId}`);
   }
 
+  // Who it's for: the people tagged in it and the author of the message it answers.
+  const names = taggedNames(cleaned.text);
+  const tagged = names.length
+    ? await db.user.findMany({ where: { chatNameKey: { in: names }, id: { not: userId }, deletedAt: null }, select: { id: true, chatName: true } })
+    : [];
+  const pings: { userId: string; name: string | null }[] = tagged.map((u) => ({ userId: u.id, name: u.chatName }));
+  if (replyTo && replyTo.userId !== userId && !tagged.some((u) => u.id === replyTo.userId)) pings.push({ userId: replyTo.userId, name: null });
+
   const row = await db.lobbyMessage.create({
     data: {
       userId,
       fromAdmin: admin,
       body: cleaned.text,
+      createdAt: new Date(), // by the clock the polls go by
       ...(server && serverId ? { serverId, serverName: server.name, serverAddress: server.address } : {}),
+      ...(replyTo ? { replyToId: replyTo.id } : {}),
+      ...(pings.length ? { pings: { create: pings } } : {}),
     },
     select: ROW,
   });
   markSeen(userId);
+  if (pings.length) after(() => notifyPinged(userId, user.chatName!, cleaned.text || server?.name || "", pings));
   return { ok: true, message: toMessage(row, userId, admin, timeFormat(locale)) };
+}
+
+/** Phone notifications for people tagged or answered who aren't looking at the chat, at most one from the same person every few minutes. */
+async function notifyPinged(fromId: string, author: string, text: string, pings: { userId: string; name: string | null }[]) {
+  const away = pings.filter((p) => {
+    if (Date.now() - (seen.get(p.userId) ?? 0) < LOOKING_MS) return false;
+    const from = `lobby:push:${fromId}:${p.userId}`;
+    const to = `lobby:push:${p.userId}`;
+    if (isLimited(from, PUSH_FROM_RATE.count, PUSH_FROM_RATE.windowMs) || isLimited(to, PUSH_TO_RATE.count, PUSH_TO_RATE.windowMs)) return false;
+    hit(from);
+    hit(to);
+    return true;
+  });
+  if (!away.length) return;
+  try {
+    const users = await db.user.findMany({ where: { id: { in: away.map((p) => p.userId) } }, select: { id: true, locale: true } });
+    await Promise.all(
+      users.map((u) => {
+        const t = messages[isLocale(u.locale) ? u.locale : defaultLocale].lobby.push;
+        const tagged = away.find((p) => p.userId === u.id)?.name;
+        return sendPush([u.id], { title: format(tagged ? t.tagged : t.answered, { name: author }), body: text.slice(0, 160), url: `${process.env.APP_URL ?? "http://localhost:3000"}/dashboard/chat` });
+      }),
+    );
+  } catch (err) {
+    console.error("lobby: notifying tagged people failed", err);
+  }
+}
+
+export type ReactResult = { ok: true; reactions: LobbyReactions } | { ok: false; error: LobbyError | "gone" };
+
+/** Puts the user's emoji under a message, instead of the one they had there; null takes it back. */
+export async function reactLobby(userId: string, admin: boolean, messageId: string, emoji: string | null): Promise<ReactResult> {
+  if (emoji !== null && !isReaction(emoji)) return { ok: false, error: "gone" };
+  const [on, user, message] = await Promise.all([
+    lobbyOn(),
+    db.user.findUnique({ where: { id: userId }, select: { chatName: true, chatMutedUntil: true, deletedAt: true } }),
+    db.lobbyMessage.findFirst({ where: { id: messageId, deletedAt: null }, select: { id: true } }),
+  ]);
+  if (!user || user.deletedAt) return { ok: false, error: "signedOut" };
+  if (!on && !admin) return { ok: false, error: "off" };
+  if (!user.chatName) return { ok: false, error: "noName" };
+  if (user.chatMutedUntil && user.chatMutedUntil > new Date()) return { ok: false, error: "muted" };
+  if (!message) return { ok: false, error: "gone" };
+  const key = `lobby:react:${userId}`;
+  if (isLimited(key, REACT_RATE.count, REACT_RATE.windowMs)) return { ok: false, error: "tooFast" };
+  hit(key);
+
+  const own = { messageId_userId: { messageId, userId } };
+  await db.$transaction([
+    emoji
+      ? db.lobbyReaction.upsert({ where: own, create: { messageId, userId, emoji }, update: { emoji } })
+      : db.lobbyReaction.deleteMany({ where: { messageId, userId } }),
+    db.lobbyMessage.update({ where: { id: messageId }, data: { touchedAt: new Date() } }),
+  ]);
+  const rows = await db.lobbyReaction.findMany({ where: { messageId }, ...ROW.reactions });
+  return { ok: true, reactions: toReactions(rows, userId) };
 }
 
 /** A user reports someone else's message. The admins hear about a message's first report. */

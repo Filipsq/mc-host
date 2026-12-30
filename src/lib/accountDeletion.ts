@@ -75,8 +75,10 @@ export async function deleteAccount(userId: string): Promise<DeleteResult> {
     await tx.pushSubscription.deleteMany({ where: { userId } });
     await tx.passwordReset.deleteMany({ where: { userId } });
     await tx.supportChat.deleteMany({ where: { userId } });
-    // The players' chat: what they wrote and the reports they made.
+    // The players' chat: what they wrote, their reactions and tags, and the reports they made.
     await tx.lobbyMessage.deleteMany({ where: { userId } });
+    await tx.lobbyReaction.deleteMany({ where: { userId } });
+    await tx.lobbyPing.deleteMany({ where: { userId } });
     await tx.lobbyReport.deleteMany({ where: { reporterId: userId } });
     await tx.review.deleteMany({ where: { userId } });
     await tx.aiUsage.deleteMany({ where: { userId } });

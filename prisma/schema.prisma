@@ -89,6 +89,8 @@ model User {
   chatMutedUntil     DateTime?
   lobbyMessages      LobbyMessage[]
   lobbyReports       LobbyReport[]
+  lobbyReactions     LobbyReaction[]
+  lobbyPings         LobbyPing[]
 
   @@index([referredById])
 }
@@ -170,14 +172,14 @@ model Announcement {
 // The AI assistant's chat on a server (src/lib/assistant.ts): what the owner
 // asked and what it answered, with the steps it took.
 model AiMessage {
-  id        String   @id @default(cuid())
-  server    Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
-  serverId  String
-  role      String // "user" or "assistant"
-  text      String
-  steps     String[] @default([])
+  id          String   @id @default(cuid())
+  server      Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    String
+  role        String // "user" or "assistant"
+  text        String
+  steps       String[] @default([])
   usedPercent Float? // the assistant's answer: how much of the limit the request used up
-  createdAt DateTime @default(now())
+  createdAt   DateTime @default(now())
 
   @@index([serverId, createdAt])
 }
@@ -835,25 +837,63 @@ model Refusal {
 // The players' chat: one room every signed-in user can read and write in
 // (src/lib/lobby.ts). Messages are kept for LOBBY_KEEP_DAYS.
 model LobbyMessage {
-  id              String        @id @default(cuid())
+  id              String          @id @default(cuid())
   userId          String
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   // Written by an admin: shows a badge.
-  fromAdmin       Boolean       @default(false)
+  fromAdmin       Boolean         @default(false)
   body            String
   // A server its owner shared with "Wklej mój serwer": its name and address as they were then.
   serverId        String?
   serverName      String?
   serverAddress   String?
-  createdAt       DateTime      @default(now())
+  createdAt       DateTime        @default(now())
   // Removed by an admin, or hidden after LOBBY_HIDE_REPORTS reports (hiddenByReports) until an admin looks.
   deletedAt       DateTime?
-  hiddenByReports Boolean       @default(false)
+  hiddenByReports Boolean         @default(false)
+  // The message this one answers; its text is read live, so it's gone from the quote once deleted.
+  replyTo         LobbyMessage?   @relation("LobbyReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replyToId       String?
+  replies         LobbyMessage[]  @relation("LobbyReply")
+  // When its reactions last changed, so open chats that already have the message get it again.
+  touchedAt       DateTime?
   reports         LobbyReport[]
+  reactions       LobbyReaction[]
+  pings           LobbyPing[]
 
   @@index([createdAt])
   @@index([deletedAt])
+  @@index([touchedAt])
+  @@index([replyToId])
   @@index([userId, createdAt])
+}
+
+// An emoji under a message in the players' chat: one per person and message.
+model LobbyReaction {
+  messageId String
+  message   LobbyMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String
+  createdAt DateTime     @default(now())
+
+  @@id([messageId, userId])
+  @@index([userId])
+}
+
+// Someone a message in the players' chat is for: tagged in it with "@nick", or the author of
+// the message it answers. Unseen ones are the number on the help bubble.
+model LobbyPing {
+  messageId String
+  message   LobbyMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The nickname as it was tagged; null when the message only answers theirs.
+  name      String?
+  seenAt    DateTime?
+
+  @@id([messageId, userId])
+  @@index([userId, seenAt])
 }
 
 // A user reported a message in the players' chat; an admin resolves it.
