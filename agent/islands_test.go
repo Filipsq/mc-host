@@ -267,7 +267,7 @@ esac
 
 func TestPackScriptRemovesModsForgeCouldNotLoad(t *testing.T) {
 	dir := t.TempDir()
-	for _, d := range []string{"mods", "crash-reports", "libraries/net/minecraftforge"} {
+	for _, d := range []string{"mods", "crash-reports", "libraries/net/minecraftforge/forge"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -674,5 +674,80 @@ func TestPackRemoveScriptKeepsRequiredMod(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".mchost-mod-index")); err == nil {
 		t.Error("index left behind")
+	}
+}
+
+// A server that ran Paper before keeps Paper's libraries/net/neoforged and
+// net/minecraftforge (its plugin remapper), which must not make a Fabric pack
+// look like NeoForge: it then got no Chunky and no missing libraries.
+func TestPackScriptKnowsTheLoaderAfterPaper(t *testing.T) {
+	fake := `#!/bin/bash
+url="${@: -1}"; out=; prev=
+for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
+echo "$url" >>"$LOG"
+case $url in
+  *api.modrinth.com/v2/project/*) name=${url#*project/}; name=${name%%/*}; echo '[{"files":[{"primary":true,"url":"https://cdn/'$name'.jar","filename":"'$name'.jar"}]}]' ;;
+  *) echo jar >"$out" ;;
+esac
+`
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(manifest string, env ...string) (dir, fetched string) {
+		dir = t.TempDir()
+		for _, d := range []string{"mods", "libraries/net/neoforged/AutoRenamingTool", "libraries/net/neoforged/srgutils", "libraries/net/minecraftforge/srgutils"} {
+			if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f, err := os.Create(filepath.Join(dir, "mods", "netherportalfix.jar"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		z := zip.NewWriter(f)
+		w, _ := z.Create("fabric.mod.json")
+		w.Write([]byte(`{"id": "netherportalfix", "depends": {"balm-fabric": "*"}}`))
+		z.Close()
+		f.Close()
+		if manifest != "" {
+			if err := os.WriteFile(filepath.Join(dir, ".modrinth-modpack-manifest.json"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		log := filepath.Join(t.TempDir(), "log")
+		cmd := exec.Command("bash", "-c", packScript)
+		cmd.Dir = dir
+		cmd.Env = append(append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "VERSION=1.20.1", "LOG="+log), env...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		got, _ := os.ReadFile(log)
+		return dir, string(got)
+	}
+	fabric := map[string][]any{
+		"the image's TYPE":        {"", "TYPE=FABRIC"},
+		"the pack's manifest":     {`{"versionId": "M5BnAIQy", "dependencies": {"minecraft": "1.20.1", "fabric-loader": "0.19.3"}}`, "TYPE=MODRINTH"},
+		"no loader folder at all": {"", "TYPE=MODRINTH"},
+	}
+	for name, c := range fabric {
+		dir, fetched := run(c[0].(string), c[1].(string))
+		if !strings.Contains(fetched, "project/chunky/version?loaders=%5B%22fabric%22%5D") {
+			t.Errorf("%s: Chunky not asked for Fabric:\n%s", name, fetched)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "mods", "balm.jar")); err != nil {
+			t.Errorf("%s: Balm not added:\n%s", name, fetched)
+		}
+	}
+	// A Forge or NeoForge pack still gets its own Chunky and no Fabric libraries.
+	other := map[string][]any{
+		"neoforge": {"", "TYPE=NEOFORGE"},
+		"forge":    {`{"dependencies": {"minecraft": "1.20.1", "forge": "47.3.0"}}`, "TYPE=MODRINTH"},
+	}
+	for loader, c := range other {
+		_, fetched := run(c[0].(string), c[1].(string))
+		if !strings.Contains(fetched, "project/chunky/version?loaders=%5B%22"+loader+"%22%5D") || strings.Contains(fetched, "balm") {
+			t.Errorf("%s:\n%s", loader, fetched)
+		}
 	}
 }

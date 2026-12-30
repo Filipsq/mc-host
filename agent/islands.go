@@ -196,7 +196,31 @@ rm -f .mchost-mod-index
 // (pregen.go): big packs build new chunks slowly while people play.
 //
 // Last, loginScript adds the password login mod on a non-premium pack.
-var packScript = "#!/bin/bash\n" + packRemoveScript + `if [ -d libraries/net/neoforged ]; then loader=neoforge; elif [ -d libraries/net/minecraftforge ]; then loader=forge; else loader=fabric; fi
+var packScript = "#!/bin/bash\n" + packRemoveScript + `# Which loader the pack runs on. The image says so itself once it has
+# installed the pack (TYPE), and so does the pack's list of what it needs. The
+# folders in libraries/ only decide when neither does, and then only a
+# loader's own folder counts: a server that was on Paper before keeps Paper's
+# libraries/net/neoforged (its plugin remapper), which made a Fabric pack look
+# like NeoForge, so it got no Chunky and none of its missing libraries
+# (Better MC after Paper 1.21.4, 2026-12-30).
+loader=
+case "${TYPE^^}" in
+  NEOFORGE) loader=neoforge ;;
+  FORGE) loader=forge ;;
+  FABRIC|QUILT) loader=fabric ;;
+esac
+if [ -z "$loader" ] && [ -f .modrinth-modpack-manifest.json ] && command -v jq >/dev/null; then
+  case " $(jq -r '(.dependencies // {}) | keys | join(" ")' .modrinth-modpack-manifest.json 2>/dev/null) " in
+    *" neoforge "*) loader=neoforge ;;
+    *" forge "*) loader=forge ;;
+    *" fabric-loader "*|*" quilt-loader "*) loader=fabric ;;
+  esac
+fi
+if [ -z "$loader" ]; then
+  if [ -d libraries/net/neoforged/neoforge ] || [ -d libraries/net/neoforged/forge ]; then loader=neoforge
+  elif [ -d libraries/net/minecraftforge/forge ]; then loader=forge
+  else loader=fabric; fi
+fi
 if [ -d mods ] && ! ls mods | grep -qi '^chunky' && command -v jq >/dev/null && command -v curl >/dev/null; then
   read -r url file < <(curl -fsS "https://api.modrinth.com/v2/project/chunky/version?loaders=%5B%22$loader%22%5D&game_versions=%5B%22$VERSION%22%5D" |
     jq -r '[.[0].files[] | select(.primary)][0] | .url + " " + .filename' 2>/dev/null)
@@ -251,7 +275,7 @@ if [ -d mods ] && [ -n "$MODRINTH_VERSION" ] && command -v unzip >/dev/null && c
 fi
 # older A B: version A is below B (build tags after + or - ignored).
 older() { local a=${1%%[+-]*} b=${2%%[+-]*}; [ "$a" != "$b" ] && [ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | head -1)" = "$a" ]; }
-if [ -d mods ] && [ ! -d libraries/net/minecraftforge ] && [ ! -d libraries/net/neoforged ] && command -v unzip >/dev/null && command -v jq >/dev/null && command -v curl >/dev/null; then
+if [ -d mods ] && [ "$loader" = fabric ] && command -v unzip >/dev/null && command -v jq >/dev/null && command -v curl >/dev/null; then
   have=" " need=" "
   declare -A ver=() at=() least=()
   for jar in mods/*.jar; do
