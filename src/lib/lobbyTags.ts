@@ -1,13 +1,5 @@
-// "@nick" and emoji reactions in the players' chat, shared by the site (src/lib/lobby.ts)
+// "@nick" in the players' chat, shared by the site (src/lib/lobby.ts)
 // and the chat window (src/components/LobbyChat.tsx).
-
-/** The emojis people can put under a message. */
-export const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"] as const;
-export type Reaction = (typeof REACTIONS)[number];
-
-export function isReaction(value: unknown): value is Reaction {
-  return (REACTIONS as readonly unknown[]).includes(value);
-}
 
 /** At most this many people can be tagged in one message; more would only be a nuisance. */
 export const TAGS_MAX = 5;

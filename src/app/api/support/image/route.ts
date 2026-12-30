@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Sends a chat message with a picture, as multipart form data: `image`, an
- * optional `text`, `seen` (the newest message the open chat had), and `chat`
+ * optional `text`, `seen` (the newest message the open chat had), `replyTo`
+ * (the message it answers), and `chat`
  * (a user's id) when an admin answers that user.
  * Text-only messages go through the sendSupportMessage server action.
  */
@@ -36,12 +37,13 @@ export async function POST(req: NextRequest) {
   const text = String(form.get("text") ?? "");
   const chat = form.get("chat");
   const seen = seenTime(form.get("seen"));
+  const replyToId = String(form.get("replyTo") ?? "") || undefined;
   const { locale } = await getPreferences();
 
   const userId = session.user.id;
   if (typeof chat === "string" && chat) {
     if (!(await isAdmin(userId))) return NextResponse.json({ ok: false, error: "signedOut" }, { status: 403 });
-    return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, { picture, seen }));
+    return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, { picture, seen, replyToId }));
   }
-  return NextResponse.json(await postMessage(userId, "user", userId, text, locale, { picture, seen }));
+  return NextResponse.json(await postMessage(userId, "user", userId, text, locale, { picture, seen, replyToId }));
 }

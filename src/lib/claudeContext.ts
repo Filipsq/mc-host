@@ -1,5 +1,6 @@
 import "server-only";
 import type { Server } from "@prisma/client";
+import { quoteText } from "./chatMessages";
 import { db } from "./db";
 import { membershipsOf } from "./access";
 import { readLogTail } from "./agent";
@@ -81,14 +82,14 @@ async function chatLines(userId: string, take: number) {
     where: { chatId: userId, deletedAt: null },
     orderBy: { createdAt: "desc" },
     take,
-    select: { fromStaff: true, bot: true, body: true, createdAt: true, log: true, logServer: true, image: { select: { id: true } }, file: { select: { name: true } } },
+    select: { fromStaff: true, bot: true, body: true, createdAt: true, log: true, logServer: true, image: { select: { id: true } }, file: { select: { name: true } }, replyTo: { select: { body: true, deletedAt: true } } },
   });
   return recent.reverse();
 }
 
 const chatText = (messages: Awaited<ReturnType<typeof chatLines>>) =>
   messages
-    .map((m) => `[${time(m.createdAt)}] ${m.bot ? "Bot" : m.fromStaff ? "Admin" : "Klient"}: ${m.body}${m.image ? " [wysłał zdjęcie]" : ""}${m.file ? ` [wysłał plik ${m.file.name}]` : ""}${m.log ? ` [dołączył konsolę serwera ${m.logServer}]` : ""}`)
+    .map((m) => `[${time(m.createdAt)}] ${m.bot ? "Bot" : m.fromStaff ? "Admin" : "Klient"}: ${m.replyTo?.body && !m.replyTo.deletedAt ? `[odpowiada na „${quoteText(m.replyTo.body)}”] ` : ""}${m.body}${m.image ? " [wysłał zdjęcie]" : ""}${m.file ? ` [wysłał plik ${m.file.name}]` : ""}${m.log ? ` [dołączył konsolę serwera ${m.logServer}]` : ""}`)
     .join("\n");
 
 /** The text for a customer's chat: who they are, their servers (consoles of those that are down) and the chat. */

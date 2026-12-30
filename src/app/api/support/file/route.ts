@@ -19,8 +19,8 @@ const refuse = (error: SendError | "signedOut", status: number) => NextResponse.
 
 /**
  * Sends a chat message with a file of any type, as multipart form data:
- * `file`, an optional `text`, `seen` (the newest message the open chat had), and
- * `chat` (a user's id) when an admin answers that user. Pictures to show in the chat go to ../image.
+ * `file`, an optional `text`, `seen` (the newest message the open chat had), `replyTo`
+ * (the message it answers), and `chat` (a user's id) when an admin answers that user. Pictures to show in the chat go to ../image.
  */
 export async function POST(req: NextRequest) {
   // Only the site's own pages may post here.
@@ -49,12 +49,13 @@ export async function POST(req: NextRequest) {
     const text = String(form.get("text") ?? "");
     const chat = form.get("chat");
     const seen = seenTime(form.get("seen"));
+    const replyToId = String(form.get("replyTo") ?? "") || undefined;
     const { locale } = await getPreferences();
     if (typeof chat === "string" && chat) {
       if (!admin) return refuse("signedOut", 403);
-      return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, { file: sent, seen }));
+      return NextResponse.json(await postMessage(chat, "staff", userId, text, locale, { file: sent, seen, replyToId }));
     }
-    return NextResponse.json(await postMessage(userId, "user", userId, text, locale, { file: sent, seen }));
+    return NextResponse.json(await postMessage(userId, "user", userId, text, locale, { file: sent, seen, replyToId }));
   } finally {
     sending.delete(userId);
   }

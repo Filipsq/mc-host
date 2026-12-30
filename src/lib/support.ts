@@ -5,6 +5,9 @@ import { fileSize } from "./fileSize";
 import { botActive, BOT_PAUSE_MS } from "./supportBotState";
 import { onlyThanks } from "./onlyThanks";
 import { tellSoon } from "./supportTell";
+import { isReaction, quoteText, type Reaction } from "./chatMessages";
+import { hit, isLimited } from "./rateLimit";
+import type { Prisma } from "@prisma/client";
 
 // The "Help" chat: each user has one conversation with the admins. The pages
 // poll /api/support for new messages while they're open and visible, and whoever
@@ -33,6 +36,8 @@ export const FILE_RATE_COUNT = 10;
 /** Files live in the database on the small main machine, so a user's may add up to this much per FILE_TOTAL_DAYS. */
 export const FILE_TOTAL_BYTES = 150 * 1024 * 1024;
 export const FILE_TOTAL_DAYS = 30;
+/** Reactions a user may give or change per minute. */
+const REACT_RATE = 30;
 /** The limits the chat window tells people about. */
 export type ChatRate = {
   count: number;
@@ -73,7 +78,13 @@ export type ChatMessage = {
   file?: { url: string; name: string; size: string };
   /** A server console the user sent from its console page. */
   log?: { text: string; server: string };
+  /** The message this one answers; `gone` once an admin deleted it. */
+  reply?: ChatQuote;
+  /** The emoji each side put under it. */
+  reactions?: { user?: Reaction; staff?: Reaction };
 };
+
+export type ChatQuote = { id: string; fromStaff: boolean; bot?: true; text: string; /** Only a picture: nothing to quote. */ photo?: true; gone?: true };
 
 /** `deleted` lists messages an admin removed since the poll's `since`, which open chats drop. */
 export type ChatState = { messages: ChatMessage[]; seenAt: string | null; deleted?: string[]; bot?: BotState };
@@ -93,6 +104,45 @@ const fileLink = (f: { id: string; name: string; size: number }, locale: string)
   name: f.name,
   size: fileSize(f.size, locale),
 });
+
+/** What a chat shows of its messages: everything but the bytes of their pictures and files. */
+const SHOW = {
+  image: { select: { id: true } },
+  file: { select: FILE_FIELDS },
+  replyTo: { select: { id: true, fromStaff: true, bot: true, body: true, deletedAt: true, image: { select: { id: true } }, file: { select: { name: true } } } },
+} as const satisfies Prisma.SupportMessageInclude;
+type Row = Prisma.SupportMessageGetPayload<{ include: typeof SHOW }>;
+
+function toQuote(m: NonNullable<Row["replyTo"]>): ChatQuote {
+  return {
+    id: m.id,
+    fromStaff: m.fromStaff,
+    ...(m.bot ? { bot: true as const } : {}),
+    text: m.deletedAt ? "" : quoteText(m.body || m.file?.name || ""),
+    ...(!m.deletedAt && !m.body && m.image ? { photo: true as const } : {}),
+    ...(m.deletedAt ? { gone: true as const } : {}),
+  };
+}
+
+function toMessage(m: Row, when: (d: Date) => string, locale: string): ChatMessage {
+  const reactions = {
+    ...(isReaction(m.userReaction) ? { user: m.userReaction } : {}),
+    ...(isReaction(m.staffReaction) ? { staff: m.staffReaction } : {}),
+  };
+  return {
+    id: m.id,
+    body: m.body,
+    fromStaff: m.fromStaff,
+    ...(m.bot ? { bot: true as const } : {}),
+    at: m.createdAt.toISOString(),
+    time: when(m.createdAt),
+    ...(m.image ? { image: imageUrl(m.image.id) } : {}),
+    ...(m.file ? { file: fileLink(m.file, locale) } : {}),
+    ...(m.log && m.logServer ? { log: { text: m.log, server: m.logServer } } : {}),
+    ...(m.replyTo ? { reply: toQuote(m.replyTo) } : {}),
+    ...(reactions.user || reactions.staff ? { reactions } : {}),
+  };
+}
 
 /**
  * A sent file's name, safe to show and to save under: no folders, control
@@ -148,7 +198,7 @@ const READ_REFRESH_MS = 20_000;
 const LATE_MS = 10_000;
 
 /**
- * The chat's messages (the latest SHOWN, or those from `since` on) and when the other
+ * The chat's messages (the latest SHOWN, or those new or with new reactions from `since` on) and when the other
  * side last looked at it, which shows as "Seen". `since` is the newest message the open
  * chat got from here before, so a poll with nothing newer from the other side proves they
  * have everything: only that marks the chat read. A page that never arrives, or closes
@@ -158,17 +208,16 @@ export async function readChat(userId: string, side: Side, locale: string, since
   // First, so that a message saved meanwhile is among the rows or changes lastMessageAt.
   // There's no chat until its first message.
   const chat = await db.supportChat.findUnique({ where: { userId } });
+  const from = since && new Date(since.getTime() - LATE_MS);
   const [rows, gone] = await Promise.all([
     db.supportMessage.findMany({
-      where: { chatId: userId, deletedAt: null, ...(since ? { createdAt: { gte: new Date(since.getTime() - LATE_MS) } } : {}) },
+      where: { chatId: userId, deletedAt: null, ...(from ? { OR: [{ createdAt: { gte: from } }, { touchedAt: { gte: from } }] } : {}) },
       orderBy: { createdAt: "desc" },
       take: SHOWN,
-      include: { image: { select: { id: true } }, file: { select: FILE_FIELDS } },
+      include: SHOW,
     }),
     // Deleted after the poller's newest message, so it may still be showing it.
-    since
-      ? db.supportMessage.findMany({ where: { chatId: userId, deletedAt: { gte: new Date(since.getTime() - LATE_MS) } }, select: { id: true } })
-      : [],
+    from ? db.supportMessage.findMany({ where: { chatId: userId, deletedAt: { gte: from } }, select: { id: true } }) : [],
   ]);
   const got = !!since && !rows.some((m) => m.fromStaff === (side === "user") && m.createdAt > since);
   if (chat && got) {
@@ -193,17 +242,7 @@ export async function readChat(userId: string, side: Side, locale: string, since
   const seen = side === "user" ? chat?.staffReadAt : chat?.userReadAt;
   const active = side === "user" && (await botActive());
   return {
-    messages: rows.reverse().map((m) => ({
-      id: m.id,
-      body: m.body,
-      fromStaff: m.fromStaff,
-      ...(m.bot ? { bot: true as const } : {}),
-      at: m.createdAt.toISOString(),
-      time: when(m.createdAt),
-      ...(m.image ? { image: imageUrl(m.image.id) } : {}),
-      ...(m.file ? { file: fileLink(m.file, locale) } : {}),
-      ...(m.log && m.logServer ? { log: { text: m.log, server: m.logServer } } : {}),
-    })),
+    messages: rows.reverse().map((m) => toMessage(m, when, locale)),
     seenAt: seen?.toISOString() ?? null,
     ...(since ? { deleted: gone.map((m) => m.id) } : {}),
     ...(side === "user"
@@ -218,7 +257,7 @@ export async function readChat(userId: string, side: Side, locale: string, since
   };
 }
 
-export type SendError = "empty" | "tooLong" | "tooMany" | "imageTooBig" | "imageType" | "imageTooMany" | "fileTooBig" | "fileEmpty" | "fileTooMany" | "fileTotal";
+export type SendError = "empty" | "tooLong" | "tooMany" | "imageTooBig" | "imageType" | "imageTooMany" | "fileTooBig" | "fileEmpty" | "fileTooMany" | "fileTotal" | "replyGone";
 export type SendResult = { ok: true; message: ChatMessage } | { ok: false; error: SendError };
 
 /** Whether the user may send another file of `size` bytes now, or which limit stops them. */
@@ -237,6 +276,8 @@ type Extra = {
   picture?: Uint8Array;
   log?: { text: string; server: string };
   file?: { name: string; data: Uint8Array };
+  /** The message in this chat it answers. */
+  replyToId?: string;
   /** The newest message the writer's open chat had. Without it, what they had when they last looked. */
   seen?: Date;
   /**
@@ -257,7 +298,7 @@ export async function postMessage(
   authorId: string | null,
   text: string,
   locale: string,
-  { picture, log, file, seen, quiet = false }: Extra = {},
+  { picture, log, file, replyToId, seen, quiet = false }: Extra = {},
 ): Promise<SendResult> {
   const body = text.replace(/\r\n?/g, "\n").trim();
   if (!body && !picture && !file) return { ok: false, error: "empty" };
@@ -267,6 +308,7 @@ export async function postMessage(
   if (picture && !type) return { ok: false, error: "imageType" };
   if (file && file.data.byteLength > FILE_MAX_BYTES) return { ok: false, error: "fileTooBig" };
   if (file && file.data.byteLength === 0) return { ok: false, error: "fileEmpty" };
+  if (replyToId && !(await db.supportMessage.count({ where: { id: replyToId, chatId: userId, deletedAt: null } }))) return { ok: false, error: "replyGone" };
   if (side === "user") {
     const recentWhere = { chatId: userId, fromStaff: false, createdAt: { gte: new Date(Date.now() - RATE_MINUTES * 60_000) } };
     const recent = await db.supportMessage.count({ where: recentWhere });
@@ -331,8 +373,9 @@ export async function postMessage(
         ...(picture && type ? { image: { create: { type, size: picture.byteLength, data: picture } } } : {}),
         ...(file ? { file: { create: { name: safeFileName(file.name), size: file.data.byteLength, data: file.data } } } : {}),
         ...(log ? { log: log.text.slice(-LOG_MAX), logServer: log.server } : {}),
+        ...(replyToId ? { replyToId } : {}),
       },
-      include: { image: { select: { id: true } }, file: { select: FILE_FIELDS } },
+      include: SHOW,
     }),
     // The first message of a run sets these; later ones leave them.
     ...(staff
@@ -349,19 +392,25 @@ export async function postMessage(
   // An admin answered while the bot was still thinking: for the bot's report.
   if (staff && !quiet) await db.supportBotCase.updateMany({ where: { userId, result: null }, data: { result: "admin" } }).catch(() => {});
   if (toBot) after(async () => (await import("./supportBot")).askBot(userId, message.id));
-  return {
-    ok: true,
-    message: {
-      id: message.id,
-      body,
-      fromStaff: staff,
-      at: now.toISOString(),
-      time: timeFormat(locale)(now),
-      ...(message.image ? { image: imageUrl(message.image.id) } : {}),
-      ...(message.file ? { file: fileLink(message.file, locale) } : {}),
-      ...(message.log && message.logServer ? { log: { text: message.log, server: message.logServer } } : {}),
-    },
-  };
+  return { ok: true, message: toMessage(message, timeFormat(locale), locale) };
+}
+
+/**
+ * Puts one side's emoji under a message, instead of the one it had there; null takes it
+ * back. It isn't an answer: nobody is told, and a chat that waits for one keeps waiting.
+ */
+export async function reactInChat(userId: string, side: Side, messageId: string, emoji: string | null): Promise<{ ok: boolean }> {
+  if (emoji !== null && !isReaction(emoji)) return { ok: false };
+  const key = `support:react:${userId}`;
+  if (side === "user") {
+    if (isLimited(key, REACT_RATE, 60_000)) return { ok: false };
+    hit(key);
+  }
+  const { count } = await db.supportMessage.updateMany({
+    where: { id: messageId, chatId: userId, deletedAt: null },
+    data: { [side === "user" ? "userReaction" : "staffReaction"]: emoji, touchedAt: new Date() },
+  });
+  return { ok: count > 0 };
 }
 
 /**
