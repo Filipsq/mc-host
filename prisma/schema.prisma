@@ -241,28 +241,39 @@ model SupportChat {
 }
 
 model SupportMessage {
-  id        String        @id @default(cuid())
-  chatId    String
-  chat      SupportChat   @relation(fields: [chatId], references: [userId], onDelete: Cascade)
+  id            String           @id @default(cuid())
+  chatId        String
+  chat          SupportChat      @relation(fields: [chatId], references: [userId], onDelete: Cascade)
   // Written by an admin (authorId) rather than by the chat's user.
-  fromStaff Boolean       @default(false)
+  fromStaff     Boolean          @default(false)
   // Written by the support bot (fromStaff is set too, authorId is empty).
-  bot       Boolean       @default(false)
-  authorId  String?
-  body      String
-  createdAt DateTime      @default(now())
+  bot           Boolean          @default(false)
+  authorId      String?
+  body          String
+  createdAt     DateTime         @default(now())
   // Set when an admin deleted the message: its text and picture are gone and
   // the open chats drop it on their next poll.
-  deletedAt DateTime?
-  image     SupportImage?
-  file      SupportFile?
+  deletedAt     DateTime?
+  image         SupportImage?
+  file          SupportFile?
   // A server console the user sent from the console page ("Skopiuj i wyślij
   // do admina"): the log text and which server it came from.
-  log       String?
-  logServer String?
+  log           String?
+  logServer     String?
+  // The message this one answers; its text is read live, so it's gone from the quote once deleted.
+  replyTo       SupportMessage?  @relation("SupportReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replyToId     String?
+  replies       SupportMessage[] @relation("SupportReply")
+  // The emoji the user put under it, and the one from the admins (they answer as one).
+  userReaction  String?
+  staffReaction String?
+  // When those last changed, so open chats that already have the message get it again.
+  touchedAt     DateTime?
 
   @@index([chatId, createdAt])
   @@index([chatId, deletedAt])
+  @@index([chatId, touchedAt])
+  @@index([replyToId])
 }
 
 // A picture sent with a chat message (screenshots, mostly). Kept in the

@@ -5,23 +5,32 @@ import { isAdmin } from "@/lib/admin";
 import { getPreferences } from "@/i18n/server";
 import { format, messages } from "@/i18n/messages";
 import { getServerFor } from "@/lib/access";
-import { deleteMessage, postMessage, seenTime, type SendResult } from "@/lib/support";
+import { deleteMessage, postMessage, reactInChat, seenTime, type SendResult } from "@/lib/support";
 import { askForPerson } from "@/lib/supportBot";
 
 /**
  * Sends a chat message: to the admins from the signed-in user's own chat, or,
  * with `chat` (a user's id), from an admin into that user's chat. `seen` is the
- * newest message the open chat had when they sent it.
+ * newest message the open chat had when they sent it, `replyTo` the message it answers.
  */
-export async function sendSupportMessage(text: string, seen: string | undefined, chat?: string): Promise<SendResult | { ok: false; error: "signedOut" }> {
+export async function sendSupportMessage(text: string, seen: string | undefined, chat?: string, replyTo?: string): Promise<SendResult | { ok: false; error: "signedOut" }> {
   const session = await getSession();
   if (!session?.user?.id) return { ok: false, error: "signedOut" };
   const { locale } = await getPreferences();
+  const extra = { seen: seenTime(seen), replyToId: replyTo ? String(replyTo) : undefined };
   if (chat !== undefined) {
     if (!(await isAdmin(session.user.id))) return { ok: false, error: "signedOut" };
-    return postMessage(chat, "staff", session.user.id, String(text), locale, { seen: seenTime(seen) });
+    return postMessage(chat, "staff", session.user.id, String(text), locale, extra);
   }
-  return postMessage(session.user.id, "user", session.user.id, String(text), locale, { seen: seenTime(seen) });
+  return postMessage(session.user.id, "user", session.user.id, String(text), locale, extra);
+}
+
+/** Puts an emoji under a message of the user's own chat, or, with `chat`, of the user's an admin answers; null takes it back. */
+export async function reactToSupportMessage(messageId: string, emoji: string | null, chat?: string): Promise<{ ok: boolean }> {
+  const session = await getSession();
+  if (!session?.user?.id) return { ok: false };
+  if (chat !== undefined && !(await isAdmin(session.user.id))) return { ok: false };
+  return reactInChat(chat === undefined ? session.user.id : String(chat), chat === undefined ? "user" : "staff", String(messageId), emoji === null ? null : String(emoji));
 }
 
 /** An admin removes a message from a user's chat. */

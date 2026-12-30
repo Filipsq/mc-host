@@ -3,7 +3,7 @@
 import { after, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "@/lib/db";
-import { deleteMessage, readChat, settleChat, unreadCount, unsettleChat, waitingCount } from "@/lib/support";
+import { deleteMessage, postMessage, reactInChat, readChat, settleChat, unreadCount, unsettleChat, waitingCount } from "@/lib/support";
 import { askForPerson, catchUpChats, handleBotReply } from "@/lib/supportBot";
 import { markAdminSeen } from "@/lib/presence";
 import { autoPaymentHelp } from "@/lib/paymentHelp";
@@ -670,5 +670,59 @@ describe("the question about an unfinished payment", () => {
     await c.staff.send("Świat wrócił.");
     await wait(35 * SEC);
     assert.equal(mails.length, before + 1);
+  });
+});
+
+describe("answers to a message and reactions", () => {
+  beforeEach(() => start());
+
+  /** What the user's open chat gets when it asks for what's new since `since`. */
+  const news = async (id: string, since: Date) => (await readChat(id, "user", "pl", since)).messages;
+
+  test("an answer quotes the message, until an admin deletes it", async () => {
+    const c = await customer();
+    const question = await c.user.send("Serwer nie wstaje\npo dodaniu moda");
+    await c.staff.look();
+    await c.staff.send("Którego?", { replyToId: question.id });
+    const quote = async () => (await readChat(c.id, "user", "pl")).messages.at(-1)!.reply;
+    assert.deepEqual(await quote(), { id: question.id, fromStaff: false, text: "Serwer nie wstaje po dodaniu moda" });
+    await deleteMessage(c.id, question.id);
+    assert.deepEqual(await quote(), { id: question.id, fromStaff: false, text: "", gone: true });
+    assert.deepEqual(await postMessage(c.id, "user", c.id, "Tego", "pl", { replyToId: question.id }), { ok: false, error: "replyGone" });
+  });
+
+  test("a message from someone else's chat can't be answered or reacted to", async () => {
+    const [c, other] = [await customer(), await customer()];
+    const secret = await other.user.send("Moje hasło to...");
+    assert.deepEqual(await postMessage(c.id, "user", c.id, "Hej", "pl", { replyToId: secret.id }), { ok: false, error: "replyGone" });
+    assert.deepEqual(await reactInChat(c.id, "user", secret.id, "👍"), { ok: false });
+  });
+
+  test("each side has one reaction, and open chats get it on old messages too", async () => {
+    const c = await customer();
+    const old = await c.user.send("Dzięki za pomoc wczoraj");
+    await wait(5 * MIN);
+    const since = (await c.user.send("Mam pytanie")).at;
+    await wait(MIN);
+    assert.equal((await news(c.id, since)).some((m) => m.id === old.id), false);
+    await reactInChat(c.id, "staff", old.id, "👍");
+    await reactInChat(c.id, "staff", old.id, "❤️");
+    await reactInChat(c.id, "user", old.id, "🔥");
+    assert.deepEqual((await news(c.id, since)).find((m) => m.id === old.id)?.reactions, { user: "🔥", staff: "❤️" });
+    await reactInChat(c.id, "user", old.id, null);
+    assert.deepEqual((await news(c.id, since)).find((m) => m.id === old.id)?.reactions, { staff: "❤️" });
+    assert.deepEqual(await reactInChat(c.id, "user", old.id, "💩"), { ok: false });
+  });
+
+  test("a reaction isn't an answer: the chat keeps waiting and nobody gets an email about it", async () => {
+    const c = await customer();
+    const question = await c.user.send("Serwer nie wstaje");
+    await wait(MIN);
+    const [user, staff] = [c.mails().length, c.adminMails().length];
+    await reactInChat(c.id, "staff", question.id, "👍");
+    await wait(MIN);
+    assert.equal(await waitingCount(), 1);
+    assert.equal(await unreadCount(c.id, false), 0);
+    assert.deepEqual([c.mails().length, c.adminMails().length], [user, staff]);
   });
 });

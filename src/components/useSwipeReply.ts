@@ -47,7 +47,8 @@ export function useSwipeReply({ onReply, onHold }: { onReply?: (id: string) => v
       if (!e.isPrimary) return finish(false);
       const target = e.target as Element;
       const el = target.closest<HTMLElement>("[data-msg]");
-      if (!el) return;
+      // A sent console scrolls and is copied from by itself.
+      if (!el || target.closest("pre")) return;
       const id = el.dataset.msg!;
       const hold = setTimeout(() => {
         if (drag.current?.el !== el || drag.current.moving) return;
@@ -97,7 +98,7 @@ export function useSwipeReply({ onReply, onHold }: { onReply?: (id: string) => v
     },
     // Holding a finger down would also open the browser's own menu (Android).
     onContextMenu(e: MouseEvent<HTMLElement>) {
-      if (touched.current && !(e.target as Element).closest("a")) e.preventDefault();
+      if (touched.current && !(e.target as Element).closest("a, pre")) e.preventDefault();
     },
   };
 }

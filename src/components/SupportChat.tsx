@@ -4,10 +4,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { Camera, Download, FileText, Image as Picture, MessageCircle, Paperclip, Send, Trash2, UserRound, X } from "lucide-react";
+import { Camera, Copy, Download, FileText, Image as Picture, MessageCircle, Paperclip, Reply, Send, SmilePlus, Trash2, UserRound, X } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
-import { askForPersonAction, deleteSupportMessage, sendSupportMessage } from "@/app/dashboard/support/actions";
+import { askForPersonAction, deleteSupportMessage, reactToSupportMessage, sendSupportMessage } from "@/app/dashboard/support/actions";
 import CopyButton from "./CopyButton";
+import { EmojiBar, Quoted, ReactionChips, ReplyBar, SwipeMark } from "./ChatParts";
+import { useSwipeReply } from "./useSwipeReply";
+import { dropMessages, mergeMessages, REACTIONS, updateMessages, type Reaction, type Reactions } from "@/lib/chatMessages";
 import { fileSize } from "@/lib/fileSize";
 import type { ChatMessage, ChatRate, ChatState, SendError, SendResult } from "@/lib/support";
 
@@ -82,13 +85,14 @@ function uploadFile(form: FormData, signal: AbortSignal, onProgress: (percent: n
   });
 }
 
-function merge(list: ChatMessage[], more: ChatMessage[]) {
-  const byId = new Map(list.map((m) => [m.id, m]));
-  for (const m of more) byId.set(m.id, m);
-  return [...byId.values()].sort((a, b) => a.at.localeCompare(b.at));
-}
+/** Where a list starts in the middle: the first load brings at most this many (SHOWN). */
+const FULL = 200;
 
-/** The chat window: messages that update every few seconds while the page is visible, and a box to write in. */
+/**
+ * The chat window: messages that update every few seconds while the page is visible, and a box to
+ * write in. A message is answered with its button or, on a touch screen, by pulling it to the
+ * right; holding it there opens its menu with the reactions.
+ */
 export default function SupportChat({ t, initial, chat, otherName, maxLength, rate, hadUnread, draft }: Props) {
   const router = useRouter();
   const [messages, setMessages] = useState(initial.messages);
@@ -99,6 +103,12 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
   const [error, setError] = useState<string | null>(null);
   // A picture (with a preview url) or any other file, waiting to be sent.
   const [attached, setAttached] = useState<{ file: File; url?: string } | null>(null);
+  const [reply, setReply] = useState<ChatMessage | null>(null);
+  /** The message whose menu is open. */
+  const [menu, setMenu] = useState<string | null>(null);
+  /** The quoted message just jumped to. */
+  const [shown, setShown] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const upload = useRef<AbortController | null>(null);
   // A chat picture opened large over the page (Fiq asked 2026-11-18: not in a new tab).
@@ -147,7 +157,8 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
         if (state.bot) setBot(state.bot);
         const gone = new Set(state.deleted ?? []);
         if (state.messages.length > 0 || gone.size > 0) {
-          setMessages((list) => merge(list, state.messages).filter((m) => !gone.has(m.id)));
+          setMessages((list) => dropMessages(updateMessages(list, state.messages, FULL), gone));
+          setReply((m) => (m && gone.has(m.id) ? null : m));
         }
         const at = state.messages.at(-1)?.at;
         if (at && at > (newest.current ?? "")) newest.current = at;
@@ -195,7 +206,21 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
   useLayoutEffect(() => {
     const el = log.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages, seenAt]);
+  }, [messages, seenAt, reply, menu]);
+
+  // A menu opened on a message at the edge of the log is brought into view.
+  useEffect(() => {
+    if (menu) log.current?.querySelector(".chat-menu")?.scrollIntoView({ block: "nearest" });
+  }, [menu]);
+
+  useEffect(() => {
+    if (!shown && !copied) return;
+    const timer = setTimeout(() => {
+      setShown(null);
+      setCopied(null);
+    }, 1600);
+    return () => clearTimeout(timer);
+  }, [shown, copied]);
 
   useEffect(() => () => {
     if (attached?.url) URL.revokeObjectURL(attached.url);
@@ -246,6 +271,7 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     form.set("text", body);
     if (chat) form.set("chat", chat);
     if (newest.current) form.set("seen", newest.current);
+    if (reply) form.set("replyTo", reply.id);
     form.set(picture ? "image" : "file", ready);
     if (!picture) {
       upload.current = new AbortController();
@@ -264,20 +290,22 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     setSending(true);
     setError(null);
     try {
-      const result = attached ? await sendAttached(attached.file, body) : await sendSupportMessage(body, newest.current, chat);
+      const result = attached ? await sendAttached(attached.file, body) : await sendSupportMessage(body, newest.current, chat, reply?.id);
       if (result.ok) {
         stick.current = true;
-        setMessages((list) => merge(list, [result.message]));
+        setMessages((list) => mergeMessages(list, [result.message]));
         // The bot starts on it right away; the next poll confirms.
         if (!staff && bot?.on) setBot({ on: true, waiting: true });
         setText("");
         setAttached(null);
+        setReply(null);
       } else if (result.error === "signedOut") {
         // Kept for after signing in again, so the message isn't typed twice.
         sessionStorage.setItem(UNSENT_KEY, body);
         router.push("/login?callbackUrl=/dashboard/support");
       } else {
         setError(errorText(result.error));
+        if (result.error === "replyGone") setReply(null);
       }
     } catch (err) {
       // The sender cancelled the upload: nothing went wrong.
@@ -292,10 +320,13 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
 
   async function remove(m: ChatMessage) {
     if (!chat || !window.confirm(t.deleteConfirm)) return;
+    setMenu(null);
     try {
       const result = await deleteSupportMessage(chat, m.id);
-      if (result.ok) setMessages((list) => list.filter((x) => x.id !== m.id));
-      else setError(t.deleteFailed);
+      if (result.ok) {
+        setMessages((list) => dropMessages(list, new Set([m.id])));
+        setReply((r) => (r?.id === m.id ? null : r));
+      } else setError(t.deleteFailed);
     } catch {
       setError(t.deleteFailed);
     }
@@ -311,7 +342,56 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
     }
   }
 
+  function answer(id: string) {
+    const m = messages.find((x) => x.id === id);
+    if (!m) return;
+    setMenu(null);
+    setReply(m);
+    setError(null);
+    input.current?.focus();
+  }
+
+  const gestures = useSwipeReply({ onReply: answer, onHold: setMenu });
+
+  const side = staff ? "staff" : "user";
+  async function react(m: ChatMessage, emoji: Reaction) {
+    setMenu(null);
+    setError(null);
+    const before = m.reactions?.[side];
+    const put = (mine: Reaction | undefined) =>
+      setMessages((list) => list.map((x) => (x.id === m.id ? { ...x, reactions: { ...x.reactions, [side]: mine } } : x)));
+    const next = before === emoji ? undefined : emoji;
+    put(next);
+    const ok = await reactToSupportMessage(m.id, next ?? null, chat).then((r) => r.ok, () => false);
+    if (ok) return;
+    put(before);
+    setError(t.reactFailed);
+  }
+
+  async function copy(m: ChatMessage) {
+    setMenu(null);
+    try {
+      await navigator.clipboard.writeText(m.body);
+      setCopied(m.id);
+    } catch {
+      // The browser refused; nothing to say.
+    }
+  }
+
+  function showQuoted(id: string) {
+    stick.current = false;
+    log.current?.querySelector(`[data-msg="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setShown(id);
+  }
+
   const mine = (m: ChatMessage) => m.fromStaff === staff;
+  /** Who wrote it, as the viewer calls them. */
+  const nameOf = (m: { fromStaff: boolean; bot?: true }) => (m.bot ? t.bot : m.fromStaff === staff ? t.you : otherName);
+  const chips = ({ reactions = {} }: ChatMessage): Reactions =>
+    REACTIONS.flatMap((emoji) => {
+      const by = (["user", "staff"] as const).filter((s) => reactions[s] === emoji);
+      return by.length ? { emoji, n: by.length, by: by.map((s) => (s === side ? t.you : otherName)), ...(by.includes(side) ? { mine: true as const } : {}) } : [];
+    });
   const lastMine = [...messages].reverse().find(mine);
   const lastIsMine = messages.length > 0 && messages.at(-1) === lastMine;
 
@@ -362,15 +442,31 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
             )}
           </div>
         ) : (
-          <ol className="chat-messages">
+          <ol className="chat-messages" {...gestures}>
             {messages.map((m, i) => {
               const own = mine(m);
-              const first = i === 0 || messages[i - 1].fromStaff !== m.fromStaff || !messages[i - 1].bot !== !m.bot;
+              const opened = menu === m.id;
+              const quoted = m.reply && messages.some((x) => x.id === m.reply!.id);
+              const first = i === 0 || !!m.reply || messages[i - 1].fromStaff !== m.fromStaff || !messages[i - 1].bot !== !m.bot;
               return (
-                <li key={m.id} className={`chat-msg${own ? " own" : ""}${m.fromStaff ? " staff" : ""}${m.bot ? " bot" : ""}${first ? " first" : ""}`}>
-                  {first && <span className="chat-author">{m.bot ? t.bot : own ? t.you : otherName}</span>}
+                <li
+                  key={m.id}
+                  data-msg={m.id}
+                  className={`chat-msg${own ? " own" : ""}${m.fromStaff ? " staff" : ""}${m.bot ? " bot" : ""}${first ? " first" : ""}${shown === m.id ? " shown" : ""}`}
+                >
+                  <SwipeMark />
+                  {first && <span className="chat-author">{nameOf(m)}</span>}
                   <div className="chat-row">
                     <div className={`chat-bubble${m.image ? " with-image" : ""}`}>
+                      {m.reply && (
+                        <Quoted
+                          author={nameOf(m.reply)}
+                          text={m.reply.photo ? t.photo : m.reply.text}
+                          gone={m.reply.gone && t.replyRemoved}
+                          title={t.replyShow}
+                          onShow={quoted ? () => showQuoted(m.reply!.id) : undefined}
+                        />
+                      )}
                       {m.image && (
                         <a
                           className="chat-image"
@@ -421,14 +517,43 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
                         </details>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      className="chat-act"
+                      aria-label={t.react}
+                      title={t.react}
+                      aria-expanded={opened}
+                      onClick={() => setMenu(opened ? null : m.id)}
+                    >
+                      <SmilePlus size={17} aria-hidden />
+                    </button>
+                    <button type="button" className="chat-act chat-mouse" aria-label={t.reply} title={t.reply} onClick={() => answer(m.id)}>
+                      <Reply size={17} aria-hidden />
+                    </button>
                     {staff && (
-                      <button type="button" className="chat-delete" onClick={() => void remove(m)} aria-label={t.deleteMessage} title={t.deleteMessage}>
+                      <button type="button" className="chat-act chat-mouse" onClick={() => void remove(m)} aria-label={t.deleteMessage} title={t.deleteMessage}>
                         <Trash2 size={15} aria-hidden />
                       </button>
                     )}
                   </div>
-                  <span className="chat-time">
-                    {m.time}
+                  <ReactionChips reactions={chips(m)} onPick={(e) => void react(m, e)} />
+                  {opened && (
+                    <div className="chat-menu" role="group" aria-label={t.react}>
+                      <EmojiBar mine={m.reactions?.[side]} onPick={(e) => void react(m, e)} />
+                      {/* With a mouse these are buttons next to the message. */}
+                      <div className="chat-menu-more">
+                        <button type="button" className="chip" onClick={() => answer(m.id)}><Reply size={14} aria-hidden /> {t.reply}</button>
+                        {m.body && (
+                          <button type="button" className="chip" onClick={() => void copy(m)}><Copy size={14} aria-hidden /> {t.copy}</button>
+                        )}
+                        {staff && (
+                          <button type="button" className="chip bad" onClick={() => void remove(m)}><Trash2 size={14} aria-hidden /> {t.deleteMessage}</button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <span className="chat-time" role={copied === m.id ? "status" : undefined}>
+                    {copied === m.id ? t.copied : m.time}
                     {lastIsMine && m === lastMine && seenAt && seenAt >= m.at ? ` · ${t.seen}` : ""}
                   </span>
                 </li>
@@ -444,6 +569,17 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
           </ol>
         )}
       </div>
+      {reply && (
+        <ReplyBar
+          label={mine(reply) && !reply.bot ? t.replyToMe : format(t.replyTo, { name: nameOf(reply) })}
+          text={reply.body || reply.file?.name || (reply.image ? t.photo : "")}
+          cancel={t.replyCancel}
+          onCancel={() => {
+            setReply(null);
+            input.current?.focus();
+          }}
+        />
+      )}
       {attached && (
         <div className="chat-attachment">
           {attached.url ? (
@@ -511,6 +647,9 @@ export default function SupportChat({ t, initial, chat, otherName, maxLength, ra
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void send();
+            } else if (e.key === "Escape" && reply) {
+              e.preventDefault(); // or the help window would close
+              setReply(null);
             }
           }}
         />

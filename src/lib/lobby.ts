@@ -11,7 +11,8 @@ import { addressLabel } from "./servers";
 import { timeFormat } from "./support";
 import { censor } from "./profanity";
 import { checkName, cleanMessage, type LobbyTextError, type NameError } from "./lobbyFilter";
-import { isReaction, REACTIONS, taggedNames, type Reaction } from "./lobbyTags";
+import { isReaction, quoteText, REACTIONS, type Reactions } from "./chatMessages";
+import { taggedNames } from "./lobbyTags";
 
 // The players' chat ("Czat graczy"): one room next to the help chat where
 // every signed-in user can talk, recommend their servers and swap tips about
@@ -44,8 +45,6 @@ const PUSH_FROM_RATE = { count: 1, windowMs: 5 * 60_000 };
 const PUSH_TO_RATE = { count: 6, windowMs: 60 * 60_000 };
 /** Someone who polled this recently is looking at the chat and needs no notification. */
 const LOOKING_MS = 15_000;
-/** How much of a message its answers quote. */
-const QUOTE_LENGTH = 120;
 /** A poll asks again from this long before the last one, for what was being saved just then. */
 const OVERLAP_MS = 3000;
 /** Someone who polled this recently counts as in the chat. */
@@ -78,13 +77,10 @@ export type LobbyMessage = {
   tags?: string[];
   /** Tags the viewer or answers them. */
   forMe?: true;
-  reactions?: LobbyReactions;
+  reactions?: Reactions;
 };
 
 export type LobbyQuote = { id: string; author: string; own?: true; text: string; gone?: true };
-
-/** The emojis under a message in the order of REACTIONS, with who gave each (the first few). */
-export type LobbyReactions = { emoji: Reaction; n: number; by: string[]; mine?: true }[];
 
 export type LobbyMe = {
   /** The viewer's nickname, or null until they pick one. */
@@ -176,16 +172,15 @@ type Row = {
 
 function toQuote(row: NonNullable<Row["replyTo"]>, viewerId: string): LobbyQuote {
   if (row.deletedAt) return { id: row.id, author: "", text: "", gone: true };
-  const text = [...(row.body || row.serverName || "").replace(/\s+/g, " ")];
   return {
     id: row.id,
     author: row.user.chatName ?? "?",
     ...(row.userId === viewerId ? { own: true as const } : {}),
-    text: text.length > QUOTE_LENGTH ? `${text.slice(0, QUOTE_LENGTH).join("")}…` : text.join(""),
+    text: quoteText(row.body || row.serverName || ""),
   };
 }
 
-function toReactions(rows: Row["reactions"], viewerId: string): LobbyReactions {
+function toReactions(rows: Row["reactions"], viewerId: string): Reactions {
   return REACTIONS.flatMap((emoji) => {
     const given = rows.filter((r) => r.emoji === emoji);
     if (!given.length) return [];
@@ -421,7 +416,7 @@ async function notifyPinged(fromId: string, author: string, text: string, pings:
   }
 }
 
-export type ReactResult = { ok: true; reactions: LobbyReactions } | { ok: false; error: LobbyError | "gone" };
+export type ReactResult = { ok: true; reactions: Reactions } | { ok: false; error: LobbyError | "gone" };
 
 /** Puts the user's emoji under a message, instead of the one they had there; null takes it back. */
 export async function reactLobby(userId: string, admin: boolean, messageId: string, emoji: string | null): Promise<ReactResult> {

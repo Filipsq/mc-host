@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { Ban, Copy, Flag, Info, MessagesSquare, MoreHorizontal, Reply, Send, Server, SmilePlus, Trash2, X } from "lucide-react";
 import { format, type Messages } from "@/i18n/messages";
 import { moderateLobby, reactToLobbyMessage, reportLobbyMessage, sendLobbyMessage, setChatNameAction, type ModAction } from "@/app/dashboard/chat/actions";
-import type { LobbyError, LobbyMessage, LobbyReactions, LobbyState, ReportReason } from "@/lib/lobby";
-import { completeTag, REACTIONS, splitTags, typedTag, type Reaction } from "@/lib/lobbyTags";
+import type { LobbyError, LobbyMessage, LobbyState, ReportReason } from "@/lib/lobby";
+import { dropMessages, mergeMessages, REACTIONS, updateMessages, type Reaction, type Reactions } from "@/lib/chatMessages";
+import { completeTag, splitTags, typedTag } from "@/lib/lobbyTags";
+import { EmojiBar, Quoted, ReactionChips, ReplyBar, SwipeMark } from "./ChatParts";
 import CopyButton from "./CopyButton";
 import { useSwipeReply } from "./useSwipeReply";
 
@@ -22,28 +24,11 @@ const POLL_MS = 5000;
 const REASONS: ReportReason[] = ["rude", "spam", "personal", "other"];
 const MUTE_HOURS = [1, 24, 168] as const;
 
-function merge(list: LobbyMessage[], more: LobbyMessage[]) {
-  const byId = new Map(list.map((m) => [m.id, m]));
-  for (const m of more) byId.set(m.id, m);
-  return [...byId.values()].sort((a, b) => a.at.localeCompare(b.at)).slice(-200);
-}
-
-/** What a poll brought: new messages, and changed ones if the list has them (not those from before it starts). */
-function update(list: LobbyMessage[], more: LobbyMessage[]) {
-  const known = new Set(list.map((m) => m.id));
-  return merge(list, more.filter((m) => known.has(m.id) || !list.length || m.at >= list[0].at));
-}
-
-/** The list without these messages; answers to them no longer quote them. */
-function drop(list: LobbyMessage[], gone: Set<string>) {
-  if (!gone.size) return list;
-  return list
-    .filter((m) => !gone.has(m.id))
-    .map((m) => (m.reply && gone.has(m.reply.id) ? { ...m, reply: { id: m.reply.id, author: "", text: "", gone: true as const } } : m));
-}
+/** Where a list starts in the middle: the first load brings at most this many (LOBBY_SHOWN). */
+const FULL = 80;
 
 /** The reactions once the viewer (`me`) puts `emoji` there, before the server confirms it. */
-function withMine(list: LobbyReactions, emoji: Reaction | null, me: string): LobbyReactions {
+function withMine(list: Reactions, emoji: Reaction | null, me: string): Reactions {
   const others = list.map((r) => (r.mine ? { emoji: r.emoji, n: r.n - 1, by: r.by.filter((b) => b !== me) } : r));
   return REACTIONS.flatMap((e) => {
     const r = others.find((o) => o.emoji === e) ?? { emoji: e, n: 0, by: [] };
@@ -122,7 +107,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
           me: next.me,
           online: next.online,
           cursor: next.cursor,
-          messages: drop(update(s.messages, next.messages), gone),
+          messages: dropMessages(updateMessages(s.messages, next.messages, FULL), gone).slice(-200),
         },
       );
       setReply((m) => (m && gone.has(m.id) ? null : m));
@@ -150,7 +135,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
 
   // A menu opened on a message at the edge of the log is brought into view.
   useEffect(() => {
-    if (menu) log.current?.querySelector(".lobby-menu")?.scrollIntoView({ block: "nearest" });
+    if (menu) log.current?.querySelector(".chat-menu")?.scrollIntoView({ block: "nearest" });
   }, [menu]);
 
   // "@": people from the messages on screen first, then others who wrote before.
@@ -233,7 +218,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
     setMenu(null);
     const before = m.reactions ?? [];
     const next = before.some((r) => r.mine && r.emoji === emoji) ? null : emoji;
-    const put = (reactions: LobbyReactions) =>
+    const put = (reactions: Reactions) =>
       setState((s) => s && { ...s, messages: s.messages.map((x) => (x.id === m.id ? { ...x, reactions } : x)) });
     put(withMine(before, next, state?.me.name ?? ""));
     try {
@@ -290,7 +275,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
       const result = await sendLobbyMessage(body, server ?? undefined, reply?.id);
       if (result.ok) {
         stick.current = true;
-        setState((s) => s && { ...s, messages: merge(s.messages, [result.message]) });
+        setState((s) => s && { ...s, messages: mergeMessages(s.messages, [result.message]) });
         setText("");
         setServer(null);
         setReply(null);
@@ -324,8 +309,8 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
     try {
       const r = await moderateLobby(action);
       if (!r.ok) return setNote({ id: m.id, text: t.mod.failed });
-      if (action.kind === "delete") setState((s) => s && { ...s, messages: drop(s.messages, new Set([m.id])) });
-      else if (action.kind === "removeAll") setState((s) => s && { ...s, messages: drop(s.messages, new Set(s.messages.filter((x) => x.uid === m.uid).map((x) => x.id))) });
+      if (action.kind === "delete") setState((s) => s && { ...s, messages: dropMessages(s.messages, new Set([m.id])) });
+      else if (action.kind === "removeAll") setState((s) => s && { ...s, messages: dropMessages(s.messages, new Set(s.messages.filter((x) => x.uid === m.uid).map((x) => x.id))) });
       else setNote({ id: m.id, text: t.mod.done });
     } catch {
       setNote({ id: m.id, text: t.mod.failed });
@@ -423,7 +408,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                     data-msg={m.id}
                     className={`chat-msg lobby-msg${m.own ? " own" : ""}${m.admin ? " staff" : ""}${first ? " first" : ""}${m.forMe ? " for-me" : ""}${shown === m.id ? " shown" : ""}`}
                   >
-                    <span className="lobby-swipe" aria-hidden><Reply size={18} /></span>
+                    <SwipeMark />
                     {first && (
                       <span className="chat-author">
                         {m.admin && <span className="lobby-owner">{t.adminBadge}</span>}
@@ -433,22 +418,13 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                     <div className="chat-row">
                       <div className="chat-bubble">
                         {m.reply && (
-                          <button
-                            type="button"
-                            className="lobby-quoted"
-                            aria-disabled={!quoted}
-                            title={quoted ? t.replyShow : undefined}
-                            onClick={() => showQuoted(m.reply!.id)}
-                          >
-                            {m.reply.gone ? (
-                              <em>{t.replyRemoved}</em>
-                            ) : (
-                              <>
-                                <strong>{m.reply.own ? t.you : m.reply.author}</strong>
-                                <span>{m.reply.text}</span>
-                              </>
-                            )}
-                          </button>
+                          <Quoted
+                            author={m.reply.own ? t.you : m.reply.author}
+                            text={m.reply.text}
+                            gone={m.reply.gone && t.replyRemoved}
+                            title={t.replyShow}
+                            onShow={quoted ? () => showQuoted(m.reply!.id) : undefined}
+                          />
                         )}
                         {m.body && (
                           <p>
@@ -472,7 +448,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                       </div>
                       <button
                         type="button"
-                        className={`lobby-act${canWrite ? "" : " lobby-touch"}`}
+                        className={`chat-act${canWrite ? "" : " chat-touch"}`}
                         aria-label={canWrite ? t.react : t.more}
                         title={canWrite ? t.react : t.more}
                         aria-expanded={opened === "react"}
@@ -481,14 +457,14 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                         {canWrite ? <SmilePlus size={17} aria-hidden /> : <MoreHorizontal size={16} aria-hidden />}
                       </button>
                       {canWrite && (
-                        <button type="button" className="lobby-act lobby-mouse" aria-label={t.reply} title={t.reply} onClick={() => answer(m.id)}>
+                        <button type="button" className="chat-act chat-mouse" aria-label={t.reply} title={t.reply} onClick={() => answer(m.id)}>
                           <Reply size={17} aria-hidden />
                         </button>
                       )}
                       {!m.own && !admin && (
                         <button
                           type="button"
-                          className="lobby-act lobby-mouse"
+                          className="chat-act chat-mouse"
                           aria-label={t.report}
                           title={t.report}
                           aria-expanded={opened === "report"}
@@ -500,7 +476,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                       {admin && !m.own && (
                         <button
                           type="button"
-                          className="lobby-act lobby-mouse"
+                          className="chat-act chat-mouse"
                           aria-label={t.more}
                           title={t.more}
                           aria-expanded={opened === "mod"}
@@ -510,41 +486,17 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                         </button>
                       )}
                       {admin && m.own && (
-                        <button type="button" className="lobby-act lobby-mouse" aria-label={t.mod.delete} title={t.mod.delete} onClick={() => void moderate(m, { kind: "delete", messageId: m.id })}>
+                        <button type="button" className="chat-act chat-mouse" aria-label={t.mod.delete} title={t.mod.delete} onClick={() => void moderate(m, { kind: "delete", messageId: m.id })}>
                           <Trash2 size={15} aria-hidden />
                         </button>
                       )}
                     </div>
-                    {!!m.reactions?.length && (
-                      <div className="lobby-reactions">
-                        {m.reactions.map((r) => (
-                          <button
-                            key={r.emoji}
-                            type="button"
-                            aria-pressed={!!r.mine}
-                            aria-label={`${r.emoji} ${r.n}: ${r.by.join(", ")}`}
-                            title={r.by.join(", ") + (r.n > r.by.length ? ` +${r.n - r.by.length}` : "")}
-                            disabled={!canWrite}
-                            onClick={() => void react(m, r.emoji)}
-                          >
-                            {r.emoji} <span className="tabular">{r.n}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    <ReactionChips reactions={m.reactions} disabled={!canWrite} onPick={(e) => void react(m, e)} />
                     {opened === "react" && (
-                      <div className="lobby-menu" role="group" aria-label={canWrite ? t.react : t.more}>
-                        {canWrite && (
-                          <div className="lobby-emojis">
-                            {REACTIONS.map((e) => (
-                              <button key={e} type="button" aria-pressed={!!m.reactions?.some((r) => r.mine && r.emoji === e)} onClick={() => void react(m, e)}>
-                                {e}
-                              </button>
-                            ))}
-                          </div>
-                        )}
+                      <div className="chat-menu" role="group" aria-label={canWrite ? t.react : t.more}>
+                        {canWrite && <EmojiBar mine={m.reactions?.find((r) => r.mine)?.emoji} onPick={(e) => void react(m, e)} />}
                         {/* With a mouse these are buttons next to the message. */}
-                        <div className="lobby-menu-more">
+                        <div className="chat-menu-more">
                           {canWrite && (
                             <button type="button" className="chip" onClick={() => answer(m.id)}><Reply size={14} aria-hidden /> {t.reply}</button>
                           )}
@@ -564,7 +516,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                       </div>
                     )}
                     {opened === "report" && (
-                      <div className="lobby-menu" role="group" aria-label={t.reportTitle}>
+                      <div className="chat-menu" role="group" aria-label={t.reportTitle}>
                         <span className="small muted">{t.reportTitle}</span>
                         {REASONS.map((r) => (
                           <button key={r} type="button" className="chip" onClick={() => void report(m, r)}>{t.reasons[r]}</button>
@@ -573,7 +525,7 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                       </div>
                     )}
                     {opened === "mod" && m.uid && (
-                      <div className="lobby-menu" role="group" aria-label={t.more}>
+                      <div className="chat-menu" role="group" aria-label={t.more}>
                         <button type="button" className="chip bad" onClick={() => void moderate(m, { kind: "delete", messageId: m.id })}>
                           <Trash2 size={14} aria-hidden /> {t.mod.delete}
                         </button>
@@ -673,16 +625,12 @@ export default function LobbyChat({ t, initial, maxLength }: Props) {
                 </div>
               )}
               {reply && (
-                <div className="lobby-replying">
-                  <Reply size={18} aria-hidden />
-                  <span className="small">
-                    <strong>{reply.own ? t.replyToMe : format(t.replyTo, { name: reply.author })}</strong>
-                    <span className="muted">{reply.body || reply.server?.name}</span>
-                  </span>
-                  <button type="button" className="lobby-icon" aria-label={t.replyCancel} title={t.replyCancel} onClick={() => { setReply(null); input.current?.focus(); }}>
-                    <X size={16} aria-hidden />
-                  </button>
-                </div>
+                <ReplyBar
+                  label={reply.own ? t.replyToMe : format(t.replyTo, { name: reply.author })}
+                  text={reply.body || reply.server?.name || ""}
+                  cancel={t.replyCancel}
+                  onCancel={() => { setReply(null); input.current?.focus(); }}
+                />
               )}
               <form
                 className="chat-form"
