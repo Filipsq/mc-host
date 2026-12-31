@@ -29,7 +29,6 @@ import "./wizard.css";
 import { LoaderFields, PackFields, pickedCurseforge, versionFor, type CurseforgeOption } from "./ModFields";
 import { huntFound } from "@/components/Halloween";
 import { HUNT_PUMPKINS } from "@/lib/halloween";
-import { CHRISTMAS_CODE } from "@/lib/christmas";
 
 type Props = {
   title: string;
@@ -72,7 +71,7 @@ type Props = {
     discount: number;
     days: number;
     // Seasonal code, while the event lasts.
-    promo?: { code: string; discount: number; hint: string; label: string };
+    promos: { code: string; discount: number; hint: string; label: string; storage?: string }[];
   };
   // A gift code opened on the redeem page (gifts.ts): its plan is paid for with it.
   gift?: { code: string; plan: Plan; label: string; hint: string };
@@ -152,19 +151,22 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
   const [freeStarter, setFreeStarter] = useState(v.freeStarter === "on" || (v.name === undefined && creator.freeStarters > 0));
   // Carry the reward through sign-up without replacing a code from a link.
   useEffect(() => {
-    if (creatorCode || !creator.promo) return;
-    if (creator.promo.code === CHRISTMAS_CODE) {
+    if (creatorCode) return;
+    for (const promo of creator.promos) {
       try {
-        const saved = localStorage.getItem("christmas-2026");
-        if (saved === CHRISTMAS_CODE.toUpperCase()) setCreatorCode(saved);
+        const won = promo.storage
+          ? localStorage.getItem(promo.storage) === promo.code.toUpperCase()
+          : huntFound().length >= HUNT_PUMPKINS;
+        if (won) {
+          setCreatorCode(promo.code.toUpperCase());
+          break;
+        }
       } catch { /* Manual entry still works. */ }
-      return;
     }
-    if (huntFound().length >= HUNT_PUMPKINS) setCreatorCode(creator.promo.code.toUpperCase());
     // Only once, on opening the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const promoTyped = !!creator.promo && creatorCode.toLowerCase().replace(/\s+/g, "") === creator.promo.code;
+  const promoTyped = creator.promos.find((p) => p.code === creatorCode.toLowerCase().replace(/\s+/g, ""));
   // The total from the plan picker, shown on the pay button that stays on screen.
   const [period, setPeriod] = useState<PeriodDays>(DEFAULT_PERIOD);
   const [total, setTotal] = useState<string | null>(null);
@@ -692,8 +694,8 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
         defaultDays={period}
         onDaysChange={setPeriod}
         onTotalChange={setTotal}
-        sale={gifted ? undefined : sale ?? (paying && promoTyped && creator.promo?.code === CHRISTMAS_CODE
-          ? { percent: creator.promo.discount, note: format(creator.promo.hint, { percent: creator.promo.discount }) }
+        sale={gifted ? undefined : sale ?? (paying && promoTyped
+          ? { percent: promoTyped.discount, note: format(promoTyped.hint, { percent: promoTyped.discount }) }
           : undefined)}
         // A gift pays for the plan alone; add-ons can be bought later in the panel.
         addons={gifted ? undefined : {
@@ -740,7 +742,7 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
       <div className="stack" hidden={stage!==3}>
       {paying && (
         <label>
-          {creator.promo?.label ?? c.codeField}
+          {creator.promos[0]?.label ?? c.codeField}
           <input
             name="creatorCode"
             value={creatorCode}
@@ -751,11 +753,9 @@ export default function CreateServerForm({ title, t, paidAddons, terraria, gameS
             spellCheck={false}
             placeholder={c.codePlaceholder}
           />
-          {!(promoTyped && creator.promo?.code === CHRISTMAS_CODE) && (
+          {!promoTyped && (
             <span className="muted small">
-              {promoTyped
-                ? format(creator.promo!.hint, { percent: creator.promo!.discount })
-                : format(creatorCode.trim() ? c.codeApplied : c.codeFieldHint, { percent: creator.discount })}
+              {format(creatorCode.trim() ? c.codeApplied : c.codeFieldHint, { percent: creator.discount })}
             </span>
           )}
         </label>
