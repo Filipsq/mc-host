@@ -18,8 +18,8 @@ import { planFromLink } from "@/lib/startPack";
 import { isAdmin } from "@/lib/admin";
 import { CREATOR_DISCOUNT, FREE_STARTER_DAYS, suggestedCreatorCode } from "@/lib/creator";
 import { usableGift } from "@/lib/gifts";
-import { HALLOWEEN_CODE, HALLOWEEN_DISCOUNT, halloweenOn } from "@/lib/halloween";
-import { CHRISTMAS_CODE, CHRISTMAS_DISCOUNT, christmasOn } from "@/lib/christmas";
+import { halloweenOn } from "@/lib/halloween";
+import { seasonalPromos } from "@/lib/seasonal";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn } from "@/lib/blackFriday";
 import CreateServerForm from "./CreateServerForm";
 import { allLoaderVersions, latestVersionNumber, offeredVersions } from "@/lib/addonVersions";
@@ -150,9 +150,11 @@ export default async function NewServerPage({ searchParams }: Props) {
           freeStarters: forUser ? 0 : freeStarters,
           discount: CREATOR_DISCOUNT,
           days: FREE_STARTER_DAYS,
-          promo: christmasOn()
-            ? { code: CHRISTMAS_CODE, discount: CHRISTMAS_DISCOUNT, hint: t.christmas.applied, label: t.christmas.label }
-            : halloweenOn() ? { code: HALLOWEEN_CODE, discount: HALLOWEEN_DISCOUNT, hint: t.halloween.codeApplied, label: t.halloween.codeField } : undefined,
+          promos: seasonalPromos().map((promo) => ({
+            ...promo,
+            hint: promo.key === "halloween" ? t.halloween.codeApplied : t[promo.key].applied,
+            label: promo.key === "halloween" ? t.halloween.codeField : t[promo.key].label,
+          })),
         }}
         gift={
           gift

@@ -12,9 +12,8 @@ import { formatPrice, plans } from "@/lib/plans";
 import { canUpgrade } from "@/lib/upgrade";
 import { START_OFFER_DISCOUNT, startOfferEnds } from "@/lib/startOffer";
 import { BLACK_FRIDAY_DISCOUNT, blackFridayOn } from "@/lib/blackFriday";
-import { CHRISTMAS_DISCOUNT, isChristmasCode } from "@/lib/christmas";
+import { checkoutPromo } from "@/lib/seasonal";
 import { CREATOR_DISCOUNT } from "@/lib/creator";
-import { HALLOWEEN_DISCOUNT, isHalloweenCode } from "@/lib/halloween";
 import { RENEW_CODE_DISCOUNT, activeRenewCode } from "@/lib/renewCode";
 import { RENEW_BEFORE_MS } from "@/lib/renewal";
 import { renewalPriceFor } from "@/lib/priceChange";
@@ -41,7 +40,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
 
   const [t, { locale, currency }] = await Promise.all([getMessages(), getPreferences()]);
   const b = t.billing;
-  const christmas = server.status === "AWAITING_PAYMENT" && isChristmasCode(server.promoCode ?? "");
+  const promo = checkoutPromo(server.status, server.promoCode);
   const now = new Date();
   const activePaid = server.plan !== "FREE" && server.paidUntil && server.paidUntil > now;
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Warsaw" });
@@ -57,13 +56,11 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
     ? { percent: BLACK_FRIDAY_DISCOUNT, note: format(t.blackFriday.note, { percent: BLACK_FRIDAY_DISCOUNT }), first: true }
     : firstPayment && server.creatorId
       ? { percent: CREATOR_DISCOUNT }
-      : christmas
-        ? { percent: CHRISTMAS_DISCOUNT, note: format(t.christmas.applied, { percent: CHRISTMAS_DISCOUNT }) }
-        : firstPayment && isHalloweenCode(server.promoCode ?? "")
-          ? { percent: HALLOWEEN_DISCOUNT }
-          : offerEnds
-            ? { percent: START_OFFER_DISCOUNT }
-            : undefined;
+      : promo
+        ? { percent: promo.discount, note: format(promo.key === "halloween" ? t.halloween.codeApplied : t[promo.key].applied, { percent: promo.discount }) }
+        : offerEnds
+          ? { percent: START_OFFER_DISCOUNT }
+          : undefined;
 
   const status =
     server.plan === "FREE"
@@ -157,7 +154,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
         </p>
       )}
 
-      {offerEnds && !christmas && !blackFridayOn() && (
+      {offerEnds && !promo && !blackFridayOn() && (
         <p className="notice success">
           {format(t.startOffer.billing, {
             n: START_OFFER_DISCOUNT,

@@ -16,6 +16,7 @@ import RouteProgress from "@/components/RouteProgress";
 import ActionNudge from "@/components/ActionNudge";
 import UiFeel from "@/components/UiFeel";
 import HalloweenDecor from "@/components/HalloweenDecor";
+import { newYearOn } from "@/lib/seasonal";
 import { christmasOn } from "@/lib/christmas";
 import { getMessages, getPreferences } from "@/i18n/server";
 import { BRAND_NAME } from "@/lib/brand";
@@ -77,7 +78,7 @@ export default async function RootLayout({
   const lobby = await lobbyOn();
   // Switches itself off after the event (lib/halloween.ts).
   const halloween = halloweenOn();
-  const winter = christmasOn();
+  const winter = christmasOn() && !newYearOn();
 
   return (
     <html lang={locale}>

@@ -26,8 +26,7 @@ import { REFERRAL_DAYS, claimReferral, sendReferralMail, type Inviter } from "./
 import { countCreatorServer, sendCreatorRewardMail, withCreatorDiscount, type CreatorReward } from "./creator";
 import { fulfillGiftPurchase } from "./gifts";
 import { fulfillMcoinPurchase } from "./mcoins";
-import { isHalloweenCode, withHalloweenDiscount } from "./halloween";
-import { CHRISTMAS_CODE, CHRISTMAS_DISCOUNT, isChristmasCode } from "./christmas";
+import { checkoutPromo } from "./seasonal";
 import { BLACK_FRIDAY_CODE, blackFridayOn, withBlackFridayDiscount } from "./blackFriday";
 import { startOffers, startOfferEnds, withStartOfferDiscount } from "./startOffer";
 import { RENEW_CODE_DISCOUNT, isRenewCodeFor, issueRenewCode, normalizeRenewCode, renewCodeDiscount } from "./renewCode";
@@ -66,7 +65,7 @@ export type AssistantOrder = { days: number; amount: number; level?: AiLevel; cr
 /** Creates a pending payment and its payment page (CashBill, or Stripe Checkout outside PLN); returns the page URL. */
 export async function startCheckout(opts: {
   user: Pick<User, "id" | "email">;
-  server: Pick<Server, "id" | "name">;
+  server: Pick<Server, "id" | "name"> & { status?: string };
   plan: Plan;
   days: PeriodDays | 0; // 0 for an upgrade
   currency: Currency;
@@ -109,8 +108,8 @@ export async function startCheckout(opts: {
   const sale = plain && blackFridayOn();
   const creatorId = plain ? opts.creatorId : undefined;
   const seasonal = plain && !sale && !creatorId ? opts.promoCode : undefined;
-  const promoCode = seasonal && isChristmasCode(seasonal) ? CHRISTMAS_CODE
-    : seasonal && isHalloweenCode(seasonal) ? seasonal : undefined;
+  const promo = checkoutPromo(server.status, seasonal);
+  const promoCode = promo?.code;
   // Without a code, a first payment while the user's start offer runs (startOffer.ts) is cheaper too.
   const renewCode =
     plain && !sale && !creatorId && !promoCode && opts.renewCode && (await renewCodeFits(server.id, opts.renewCode)) ? normalizeRenewCode(opts.renewCode) : undefined;
@@ -121,8 +120,8 @@ export async function startCheckout(opts: {
       ? withBlackFridayDiscount(full)
       : creatorId
       ? withCreatorDiscount(full)
-      : promoCode
-        ? (promoCode === CHRISTMAS_CODE ? Math.round(full * (100 - CHRISTMAS_DISCOUNT) / 100) : withHalloweenDiscount(full))
+      : promo
+        ? Math.round((full * (100 - promo.discount)) / 100)
         : renewCode
           ? full - renewCodeDiscount(full, Math.round(priceFor(plan, 30, currency, addons) * 100))
           : startOffer

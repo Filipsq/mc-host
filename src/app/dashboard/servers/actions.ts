@@ -54,8 +54,7 @@ import { canSellMemory, heldMemoryMb, rankNodes } from "@/lib/capacity";
 import { logRefusal } from "@/lib/refusals";
 import { isAdmin } from "@/lib/admin";
 import { FREE_STARTER_DAYS, checkCreatorCode, giveBackFreeStarter, takeFreeStarter } from "@/lib/creator";
-import { HALLOWEEN_CODE, isHalloweenCode } from "@/lib/halloween";
-import { CHRISTMAS_CODE, isChristmasCode } from "@/lib/christmas";
+import { seasonalPromo } from "@/lib/seasonal";
 import { redeemGift, usableGift } from "@/lib/gifts";
 import { GIFT_COOKIE } from "@/lib/giftCookie";
 import {
@@ -164,7 +163,7 @@ async function requireUser() {
 
 async function checkoutUrl(
   user: { id: string; email: string },
-  server: { id: string; name: string },
+  server: { id: string; name: string; status: string },
   plan: z.infer<typeof planField>,
   days: PeriodDays,
   autoRenew = false,
@@ -282,7 +281,7 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
   // Someone's creator code: a tenth off this first payment, and the server counts for them.
   // Seasonal codes share the same field.
   const code = paying ? String(form.get("creatorCode") ?? "").trim() : "";
-  const promoCode = isChristmasCode(code) ? CHRISTMAS_CODE : isHalloweenCode(code) ? HALLOWEEN_CODE : undefined;
+  const promoCode = seasonalPromo(code)?.code;
   const creator = code && !promoCode ? await checkCreatorCode(code, user.id) : null;
   if (creator && "error" in creator) return { error: creator.error, values };
 
@@ -524,7 +523,7 @@ export async function checkoutAction(id: string, _: CheckoutState, form: FormDat
       formAddons(form, parsed.data.plan, server.edition),
       // The first payment of a server made with a creator code, paid here after the first checkout was left.
       server.status === "AWAITING_PAYMENT" ? (server.creatorId ?? undefined) : undefined,
-      // Likewise the Halloween code, while the event lasts (startCheckout checks).
+      // Likewise the seasonal code, while the event lasts (startCheckout checks).
       server.status === "AWAITING_PAYMENT" ? (server.promoCode ?? undefined) : undefined,
       adminTest,
       renewCode || undefined,
