@@ -2721,30 +2721,20 @@ button.pay-button { display: flex; flex-wrap: wrap; align-items: center; justify
 .reviews-head { display: flex; align-items: baseline; justify-content: center; gap: 8px 18px; flex-wrap: wrap; text-align: center; }
 .reviews-head h2 { margin: 0; font-size: 1.4rem; }
 .review-marquee {
-  overflow: hidden; margin: 0 -8px; padding: 6px 8px 10px;
+  overflow: clip; margin: 0 -8px; padding: 6px 0 10px;
   cursor: grab; user-select: none; -webkit-user-select: none;
   touch-action: pan-y pinch-zoom; /* sideways pulls move the row, up and down still scrolls the page */
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
 }
-.review-track { display: flex; align-items: stretch; gap: 14px; width: max-content; animation: review-slide 60s linear infinite; }
+.review-track { display: flex; align-items: stretch; gap: 14px; width: max-content; }
 .review-marquee.dragging { cursor: grabbing; }
-.review-marquee:focus-within .review-track { animation-play-state: paused; }
-/* Only for a real mouse: phones keep "hover" after a tap and the row would never move again. */
-@media (hover: hover) { .review-marquee:hover .review-track { animation-play-state: paused; } }
-/* Half the row plus half a gap: the copy then sits exactly where the original started. */
-@keyframes review-slide { to { transform: translateX(calc(-50% - 7px)); } }
-.review-slide { flex: 0 0 280px; gap: 8px; padding: 14px 16px; }
+.review-slide { flex: 0 0 280px; min-width: 0; overflow-wrap: anywhere; gap: 8px; padding: 14px 16px; }
 .review-slide .review-text { flex: 1; font-size: 0.92rem; }
 .review-slide .review-reply { padding: 6px 10px; }
 .review-slide .review-reply p { font-size: 0.85rem; white-space: normal; }
 @media (max-width: 640px) { .review-slide { flex-basis: 240px; } }
-@media (prefers-reduced-motion: reduce) {
-  .review-track { animation: none; }
-  .review-marquee { overflow-x: auto; touch-action: auto; -webkit-mask-image: none; mask-image: none; scroll-snap-type: x mandatory; }
-  .review-slide { scroll-snap-align: start; }
-  .review-copy { display: none; }
-}
+.review-marquee:focus-visible { outline: 2px solid var(--accent); }
 
 /* Server overview: the steps of a start, so a slow start visibly moves. */
 .start-steps { display: grid; gap: 12px; }
