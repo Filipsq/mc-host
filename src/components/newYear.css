@@ -45,6 +45,8 @@
 .ny-hero .hero-art .demo-window { zoom: 1.01; box-shadow: 0 30px 70px #0007, 0 0 0 1px #bc9cff4d; }
 .ny-playing .hero-art { min-height: 490px; }
 .ny-playing .hero-panel { visibility: hidden; pointer-events: none; }
+/* The unsolicited chat bubble covers the rockets on phones. Keep the chat button. */
+body:has(.ny-playing) .help :is(.help-tip, .help-sleep) { display: none; }
 .ny-playing .hero-island { scale: .78; transform-origin: top right; }
 .ny-thanks, .ny-year {
   position: absolute; z-index: 1; transform: rotate(-6deg); font: 400 112px/1 var(--font-display);
