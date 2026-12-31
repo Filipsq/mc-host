@@ -19,7 +19,6 @@ export const REVIEW_REPLY_MAX = 500;
 const ASK_AFTER_DAYS = 7; // the server is at least this old
 const PLAYED_DAYS = 3; // and someone played on it at least this long after it was made
 const HOME_MIN = 3; // fewer shown opinions than this and the home page leaves the section out
-const HOME_MAX = 12; // the newest ones, sliding in a loop on the home page
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -56,19 +55,15 @@ export type HomeReviews = {
 
 /** What the home page shows, or null while there are too few shown opinions. */
 export async function homeReviews(): Promise<HomeReviews | null> {
-  const [all, items] = await Promise.all([
-    db.review.aggregate({ where: { shown: true }, _avg: { stars: true }, _count: true }),
-    db.review.findMany({
-      where: { shown: true },
-      orderBy: { createdAt: "desc" },
-      take: HOME_MAX,
-      select: { id: true, stars: true, text: true, name: true, game: true, reply: true, createdAt: true },
-    }),
-  ]);
+  const items = await db.review.findMany({
+    where: { shown: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true, stars: true, text: true, name: true, game: true, reply: true, createdAt: true },
+  });
   if (items.length < HOME_MIN) return null;
   return {
-    average: Math.round((all._avg.stars ?? 0) * 10) / 10,
-    count: all._count,
+    average: Math.round(items.reduce((sum, item) => sum + item.stars, 0) * 10 / items.length) / 10,
+    count: items.length,
     items: items.map((r) => ({ ...r, text: censor(r.text), name: censor(r.name), game: r.game && r.game in EDITION_LABEL ? EDITION_LABEL[r.game as Edition] : null })),
   };
 }
