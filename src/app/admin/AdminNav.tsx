@@ -13,6 +13,7 @@ const LINKS = [
   ["/admin/chat", "chat"],
   ["/admin/announcement", "announcement"],
   ["/admin/reviews", "reviews"],
+  ["/admin/zyczenia", "wishes"],
   ["/admin/hytale", "hytale"],
   ["/admin/claude", "claude"],
 ] as const;
