@@ -935,3 +935,14 @@ model DiscordLink {
   startToken String
   createdAt  DateTime @default(now())
 }
+
+model NewYearWish {
+  id        String   @id @default(cuid())
+  text      String
+  nick      String?
+  onStream  Boolean  @default(false)
+  favorite  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt, id])
+}

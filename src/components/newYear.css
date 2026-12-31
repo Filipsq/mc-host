@@ -208,3 +208,7 @@ body:has(.ny-playing) .help :is(.help-tip, .help-sleep) { display: none; }
   .ny-sky i, .ny-hero .ny-starter, .ny-field .ny-rocket, .ny-heart i, .ny-thanks i { animation: none; }
   .ny-hit { display: none; }
 }
+
+.ny-card .ny-note, .ny-card .ny-consent { display: block; margin-top: 10px; font-size: 13px; line-height: 1.4; color: #d7d9f6; }
+.ny-card .ny-consent { display: flex; flex-direction: row; align-items: flex-start; gap: 9px; color: white; cursor: pointer; }
+.ny-card .ny-consent input { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--gold); }

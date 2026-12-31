@@ -1,0 +1,12 @@
+.wish-head, .wish-item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.wish-item { padding:18px 0 0; border-top:1px solid #ffffff20; }
+.wish-item > div:first-child { flex:1 1 270px; min-width:0; }
+.wish-item p { margin:8px 0 0; overflow-wrap:anywhere; }
+.wish-item button { padding:10px; }
+.wish-stage { position:fixed; inset:0; z-index:2147483647; background:radial-gradient(ellipse at 50% 30%, #30225b, #0b1120 75%); color:white; display:flex; align-items:center; flex-direction:column; justify-content:safe center; text-align:center; gap:4vh; padding:5vw; overflow:auto; }
+.wish-stage strong, .wish-stage h2 { font:400 clamp(30px,5vw,68px)/1 var(--font-display); color:#ffda80; }
+.wish-stage strong { color:#80e85c; }
+.wish-stage strong span { color:white; }
+.wish-stage blockquote { max-width:min(100%, 24em); font-size:clamp(24px,4.4vw,70px); line-height:1.2; margin:0; overflow-wrap:anywhere; font-weight:700; }
+body:has(.wish-stage) { overflow:hidden; }
+body:has(.wish-stage) .help { display:none; }

@@ -1,5 +1,6 @@
 "use client";
 
+import { sendWish } from "@/app/sendWish";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -16,12 +17,16 @@ const goal = 5;
 
 type Props = { t: Messages["newYear"]; signedIn: boolean; intro: ReactNode; art: ReactNode };
 
-// Clicks only change the state of this page. The wish never leaves the browser.
 export default function NewYearHero({ t, signedIn, intro, art }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<"idle" | "play" | "wish" | "won">("idle");
   const [score, setScore] = useState(0);
   const [wish, setWish] = useState("");
+  const [nick, setNick] = useState("");
+  const [stream, setStream] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
   const [copied, setCopied] = useState(false);
   const [burst, setBurst] = useState({ x: 0, y: 0 });
   const [lastHit, setLastHit] = useState<number | null>(null);
@@ -50,6 +55,10 @@ export default function NewYearHero({ t, signedIn, intro, art }: Props) {
 
   function start(points: number) {
     setWish("");
+    setNick("");
+    setStream(false);
+    setError("");
+    setSent(false);
     setCopied(false);
     setScore(points);
     setLastHit(null);
@@ -58,7 +67,7 @@ export default function NewYearHero({ t, signedIn, intro, art }: Props) {
   }
 
   function close() {
-    setStep("idle");
+    if (!pending) setStep("idle");
     requestAnimationFrame(() => play.current?.focus({ preventScroll: true }));
   }
 
@@ -71,8 +80,22 @@ export default function NewYearHero({ t, signedIn, intro, art }: Props) {
     if (score + 1 === goal) setStep("wish");
   }
 
-  function finish() {
-    if (!wish.trim()) return;
+  async function finish(submit: boolean) {
+    if (pending || (submit && !wish.trim())) return;
+    if (submit) {
+      setPending(true);
+      setError("");
+      try {
+        const result = await sendWish(wish, nick, stream);
+        if (result === "closed") return router.refresh();
+        if (result !== "ok") return setError(t[result]);
+        setSent(true);
+      } catch {
+        return setError(t.fail);
+      } finally {
+        setPending(false);
+      }
+    }
     if (Date.now() >= NEW_YEAR_END) return router.refresh();
     try { localStorage.setItem(NEW_YEAR.storage, code); } catch { /* The code can also be entered manually. */ }
     setStep("won");
@@ -99,7 +122,7 @@ export default function NewYearHero({ t, signedIn, intro, art }: Props) {
             ) : (
               <>
                 <div className="ny-card">
-                  <button className="ny-exit" onClick={close} aria-label={t.close}><X size={17} aria-hidden /></button>
+                  <button className="ny-exit" disabled={pending} onClick={close} aria-label={t.close}><X size={17} aria-hidden /></button>
                   {step === "play" ? (
                     <>
                       <span className="ny-step">{format(t.step, { n: 1 })}</span>
@@ -111,24 +134,32 @@ export default function NewYearHero({ t, signedIn, intro, art }: Props) {
                       </div>
                     </>
                   ) : step === "wish" ? (
-                    <form onSubmit={(e) => { e.preventDefault(); finish(); }}>
+                    <form onSubmit={(e) => { e.preventDefault(); void finish(true); }}>
                       <span className="ny-step">✓ {t.done} · {format(t.step, { n: 2 })}</span>
                       <h2 tabIndex={-1} data-step><label htmlFor="ny-wish">{t.question}</label></h2>
                       <div className="ny-options">
                         {t.options.map((option) => (
-                          <button key={option} type="button" onClick={() => setWish(option)} aria-pressed={option === wish}>{option}</button>
+                          <button disabled={pending} key={option} type="button" onClick={() => setWish(option)} aria-pressed={option === wish}>{option}</button>
                         ))}
                       </div>
-                      <input id="ny-wish" maxLength={100} required autoComplete="off" placeholder={t.placeholder} value={wish}
+                      <input disabled={pending} id="ny-wish" maxLength={100} required autoComplete="off" placeholder={t.placeholder} value={wish}
                         onChange={(e) => setWish(e.target.value)} aria-describedby="ny-hint" />
+                      <input maxLength={16} disabled={pending} autoComplete="off" aria-label={t.nick}
+                        placeholder={t.nick} value={nick} onChange={e => setNick(e.target.value)} />
+                      <small className="ny-note" id="ny-hint">{t.local}</small>
+                      <label className="ny-consent">
+                        <input type="checkbox" disabled={pending} checked={stream} onChange={e => setStream(e.target.checked)} />
+                        {t.stream}
+                      </label>
+                      {error && <p role="alert">{error}</p>}
                       <div className="ny-row">
-                        <small id="ny-hint">{t.local}</small>
-                        <button className="ny-gold" disabled={!wish.trim()}>{t.send} <ArrowRight size={18} aria-hidden /></button>
+                        <button className="ny-gold" disabled={pending || !wish.trim()}>{pending ? t.wait : t.send} <ArrowRight size={18} aria-hidden /></button>
+                        <button className="ny-again" type="button" disabled={pending} onClick={() => void finish(false)}>{t.skip}</button>
                       </div>
                     </form>
                   ) : (
                     <>
-                      <span className="ny-step">{t.received} ♥</span>
+                      <span className="ny-step">{sent ? t.received : t.skipped} ♥</span>
                       <h2 tabIndex={-1} data-step>{format(t.won, vars)}</h2>
                       <div className="ny-row">
                         <button className="ny-gold" title={t.copy} onClick={async () => setCopied(await copyText(code))}>
