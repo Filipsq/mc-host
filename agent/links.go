@@ -17,7 +17,7 @@ import (
 // data pack of ours: anyone types /trigger <name> (or clicks the name the
 // server shows in chat when they join) and lands on that server, through the
 // main router like a player who typed its address. Transfer needs permission
-// level 3, so functions run at 3 on a linked server (only the owner adds data
+// level 3, so functions run at 3 or more on a linked server (only the owner adds data
 // packs). Each server keeps its own world, inventory and plugins.
 
 type serverLink struct {
@@ -46,12 +46,12 @@ func validLinks(links []serverLink, self string) error {
 
 // linksEnv lets transferred players in and lets the data pack's functions use transfer.
 // The hub link (hublink.go) needs transferred players in too (they come back with /wroc),
-// but no data pack, so functions stay at level 2.
+// but no data pack, so the function level stays the owner's (functionlevel.go).
 func linksEnv(links []serverLink, hubLink bool) []string {
 	if len(links) == 0 {
-		return []string{fmt.Sprintf("ACCEPTS_TRANSFERS=%v", hubLink), "FUNCTION_PERMISSION_LEVEL=2"}
+		return []string{fmt.Sprintf("ACCEPTS_TRANSFERS=%v", hubLink)}
 	}
-	return []string{"ACCEPTS_TRANSFERS=true", "FUNCTION_PERMISSION_LEVEL=3"}
+	return []string{"ACCEPTS_TRANSFERS=true", fmt.Sprintf("%s%d", functionLevelEnv, linksLevel)}
 }
 
 // clickable is a chat part that runs a command when clicked. Minecraft 1.21.5
@@ -159,11 +159,16 @@ func (a *agent) prepareLinks(ctx context.Context, id, level string, links []serv
 	}
 	defer s.Close()
 	dir := path.Join(level, linksPackDir)
+	_, err = s.root.Stat(dir)
+	wasLinked := err == nil
 	if err := s.root.RemoveAll(dir); err != nil {
 		log.Printf("links %s: %v", id, err)
 		return
 	}
 	if len(links) == 0 {
+		if wasLinked {
+			s.dropLinksLevel()
+		}
 		return
 	}
 	for name, body := range linksPack(links, viaPlugin) {
