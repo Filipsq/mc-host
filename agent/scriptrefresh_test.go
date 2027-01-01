@@ -23,6 +23,11 @@ func TestRefreshScripts(t *testing.T) {
 	if !strings.Contains(got, ".mchost-pack-removed") {
 		t.Error("no removal script")
 	}
+	// An island server made before the script picked its version.
+	old = unfinishedWorldScript + "cat >" + addonsScriptPath + " <<'MCHOST'\n#!/bin/bash\nexit 0\nMCHOST\nchmod 755 " + addonsScriptPath + "\nexec /image/scripts/start\n"
+	if got, want := refreshScripts(old), withUnfinishedWorldCheck(islandsEntrypoint)[2]; got != want {
+		t.Fatalf("refreshed islands:\n%s\nwant:\n%s", got, want)
+	}
 	// Other entrypoints have no scripts of ours.
 	if s := "exec /image/scripts/start\n"; refreshScripts(s) != s {
 		t.Error("changed a plain entrypoint")

@@ -1736,6 +1736,7 @@ const en: Messages = {
     jarOnlyJar: "Pick .jar files.",
     jarFailed: "Couldn't upload {name}. Try again, or upload it under Files.",
     noBuild: "no version for {version}, the server skips it",
+    familyBuild: "not out for {version} yet, the server uses the one for {family}",
     droppedTitle: "We took some plugins and mods off the server",
     droppedBadge: "Don't fit the version",
     droppedOk: "Got it",

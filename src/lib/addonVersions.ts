@@ -203,6 +203,20 @@ const latestCache = new Map<string, { number: string | undefined; until: number 
 /** The one version to download a jar for: what the server runs (for LATEST, the newest Paper, which it starts on). */
 export const downloadVersion = (versions: string[]) => versions[0];
 
+/**
+ * The version a ready game starts on when its plugins have no build for the
+ * newest Minecraft yet: the newest one they all run on, so LifeSteal never
+ * starts without LifeStealZ. Null when "Najnowsza" is fine, or nobody answers.
+ */
+export async function readyGameVersion(kind: string, plugins: string[]): Promise<string | null> {
+  const newest = plugins.length ? await versionsToCheck(kind, "LATEST") : null;
+  if (!newest) return null;
+  const fits = async (v: string) => (await projectsWithoutBuild(plugins, PAPER_INSTALL_LOADERS, [v])).length === 0;
+  if (await fits(downloadVersion(newest))) return null;
+  for (const v of await offeredVersions(kind)) if (v !== "LATEST" && (await fits(v))) return v;
+  return null;
+}
+
 type Fitted = { plugins: string[]; dropped: string[] };
 
 /**

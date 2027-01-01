@@ -3,6 +3,9 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha1"
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,7 +100,7 @@ func TestAddonsScript(t *testing.T) {
 		z := zip.NewWriter(f)
 		for _, e := range entries {
 			w, _ := z.Create(e)
-			w.Write([]byte("name: x\n"))
+			w.Write([]byte("name: " + strings.SplitN(name, "-", 2)[0] + "\n"))
 		}
 		z.Close()
 		f.Close()
@@ -149,6 +152,243 @@ func TestAddonsScript(t *testing.T) {
 	run()
 	if got := list(addons); got != ".mchost-moved AOneBlock-1.23.0.jar Mine.jar" {
 		t.Errorf("after a start with nothing new: %s", got)
+	}
+}
+
+// islandServer is an island server's folder and a stand-in Modrinth for addonsScript.
+type islandServer struct {
+	t        *testing.T
+	dir, bin string
+	env      []string
+}
+
+func newIslandServer(t *testing.T) *islandServer {
+	t.Helper()
+	for _, tool := range []string{"bash", "unzip", "jq", "sha1sum"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("no " + tool)
+		}
+	}
+	s := &islandServer{t: t, dir: t.TempDir(), bin: t.TempDir()}
+	os.MkdirAll(filepath.Join(s.dir, "plugins", "BentoBox", "addons"), 0o755)
+	// Modrinth's answers are files in bin: <project> and the jars by name. Without one it doesn't answer.
+	os.WriteFile(filepath.Join(s.bin, "curl"), []byte(`#!/bin/bash
+url="${@: -1}"; out=; prev=
+for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
+[ -n "$out" ] && { echo "$url" >>"$BIN/log"; cp "$BIN/${url##*/}" "$out"; exit; }
+id=${url#*/project/}; id=${id%%/*}
+[ -f "$BIN/$id" ] || exit 22
+versions=$(sed 's/.*game_versions=//; s/%22/"/g; s/%5B/[/g; s/%5D/]/g' <<<"$url")
+jq --argjson v "$versions" 'map(select(.game_versions | any(. as $g | $v | index($g))))' "$BIN/$id"
+`), 0o755)
+	// The version the image would take ("now"), and the one all the listed projects have when ours are required.
+	os.WriteFile(filepath.Join(s.bin, "mc-image-helper"), []byte(`#!/bin/bash
+case "${@: -1}" in *OWzL9XSJ\?*) cat "$BIN/now" ;; *) cat "$BIN/all" ;; esac
+`), 0o755)
+	s.env = append(os.Environ(), "PATH="+s.bin+":"+os.Getenv("PATH"), "BIN="+s.bin, "VERSION=26.4.1",
+		"MODRINTH_PROJECTS=bentobox,bskyblock,viaversion?,OWzL9XSJ?,XtkUkQ7A?,P08aFayx?")
+	return s
+}
+
+func (s *islandServer) jar(path, name, version string) {
+	s.t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	z := zip.NewWriter(f)
+	w, _ := z.Create("addon.yml")
+	w.Write([]byte("name: " + name + "\nversion: " + version + "\n"))
+	z.Close()
+	f.Close()
+}
+
+// build puts a release on the stand-in Modrinth, as its project's newest.
+func (s *islandServer) build(project, name, version string, gameVersions ...string) {
+	file := name + "-" + version + ".jar"
+	s.jar(filepath.Join(s.bin, file), name, version)
+	b, _ := os.ReadFile(filepath.Join(s.bin, file))
+	var list []any
+	if old, err := os.ReadFile(filepath.Join(s.bin, project)); err == nil {
+		json.Unmarshal(old, &list)
+	}
+	list = append(list, map[string]any{"version_number": version, "version_type": "release", "date_published": fmt.Sprintf("2026-12-%02d", len(list)+1),
+		"game_versions": gameVersions, "files": []any{map[string]any{"primary": true, "url": "https://cdn/" + file, "filename": file,
+			"hashes": map[string]string{"sha1": fmt.Sprintf("%x", sha1.Sum(b))}}}})
+	out, _ := json.Marshal(list)
+	os.WriteFile(filepath.Join(s.bin, project), out, 0o644)
+}
+
+// image is what the image does before the script: its downloads in plugins/, and its list of them.
+func (s *islandServer) image(addons ...string) {
+	files := []string{}
+	for _, a := range addons {
+		name, version, _ := strings.Cut(a, " ")
+		file := "plugins/" + name + "-" + version + ".jar"
+		s.jar(filepath.Join(s.dir, file), name, version)
+		files = append(files, file)
+	}
+	b, _ := json.Marshal(map[string]any{"files": files})
+	os.WriteFile(filepath.Join(s.dir, ".modrinth-manifest.json"), b, 0o644)
+}
+
+func (s *islandServer) run(args ...string) string {
+	s.t.Helper()
+	script := filepath.Join(s.bin, "mchost-addons")
+	os.WriteFile(script, []byte(addonsScript), 0o755)
+	cmd := exec.Command("bash", append([]string{script}, args...)...)
+	cmd.Dir, cmd.Env = s.dir, s.env
+	var errs strings.Builder
+	cmd.Stderr = &errs
+	out, err := cmd.Output()
+	if err != nil {
+		s.t.Fatalf("%v: %s%s", err, out, errs.String())
+	}
+	s.t.Log(string(out) + errs.String())
+	return strings.TrimSpace(string(out))
+}
+
+func (s *islandServer) addons() string {
+	var names []string
+	entries, _ := os.ReadDir(filepath.Join(s.dir, "plugins", "BentoBox", "addons"))
+	for _, e := range entries {
+		if e.Name() != ".mchost-moved" {
+			names = append(names, e.Name())
+		}
+	}
+	return strings.Join(names, " ")
+}
+
+func (s *islandServer) want(when, addons string) {
+	s.t.Helper()
+	if got := s.addons(); got != addons {
+		s.t.Errorf("%s: %s\nwant %s", when, got, addons)
+	}
+}
+
+// Paper 26.4.1 came out and Level, Challenges and Warps had builds for 26.4 only.
+func TestAddonsScriptTakesTheFamilysBuild(t *testing.T) {
+	s := newIslandServer(t)
+	s.build("OWzL9XSJ", "Level", "2.32.0", "26.3")
+	s.build("OWzL9XSJ", "Level", "2.33.0", "26.3", "26.4")
+	s.build("XtkUkQ7A", "Challenges", "1.10.1", "26.4")
+	s.build("P08aFayx", "Warps", "1.19.1", "26.3")
+	s.image("BSkyBlock 1.21.1")
+	out := s.run()
+	s.want("first start", "BSkyBlock-1.21.1.jar Challenges-1.10.1.jar Level-2.33.0.jar")
+	if !strings.Contains(out, "Warps has no build for Minecraft 26.4.1 yet") {
+		t.Errorf("no word on the skipped add-on: %s", out)
+	}
+
+	// The next start downloads nothing again.
+	os.Remove(filepath.Join(s.bin, "log"))
+	s.image("BSkyBlock 1.21.1")
+	s.run()
+	s.want("second start", "BSkyBlock-1.21.1.jar Challenges-1.10.1.jar Level-2.33.0.jar")
+	if b, err := os.ReadFile(filepath.Join(s.bin, "log")); err == nil {
+		t.Errorf("downloaded again: %s", b)
+	}
+
+	// Modrinth doesn't answer: they stay.
+	level, _ := os.ReadFile(filepath.Join(s.bin, "OWzL9XSJ"))
+	os.Remove(filepath.Join(s.bin, "OWzL9XSJ"))
+	s.image("BSkyBlock 1.21.1")
+	s.run()
+	s.want("Modrinth down", "BSkyBlock-1.21.1.jar Challenges-1.10.1.jar Level-2.33.0.jar")
+	os.WriteFile(filepath.Join(s.bin, "OWzL9XSJ"), level, 0o644)
+
+	// Level's build for 26.4.1 is out: the image brings it, and it replaces ours.
+	s.build("OWzL9XSJ", "Level", "2.34.0", "26.4", "26.4.1")
+	s.image("BSkyBlock 1.21.1", "Level 2.34.0")
+	s.run()
+	s.want("official build", "BSkyBlock-1.21.1.jar Challenges-1.10.1.jar Level-2.34.0.jar")
+
+	// The owner takes Level and Challenges off the server.
+	s.env = append(s.env, "MODRINTH_PROJECTS=bentobox,bskyblock,P08aFayx?")
+	s.image("BSkyBlock 1.21.1")
+	s.run()
+	s.want("taken off", "BSkyBlock-1.21.1.jar")
+
+	// 1.21.1 and 1.21.11 aren't a family.
+	s.env = append(s.env, "MODRINTH_PROJECTS=bentobox,bskyblock,OWzL9XSJ?", "VERSION=1.21.11")
+	s.build("OWzL9XSJ", "Level", "2.20.0", "1.21", "1.21.1")
+	s.image("BSkyBlock 1.21.1")
+	s.run()
+	s.want("old version", "BSkyBlock-1.21.1.jar")
+}
+
+func TestAddonsScriptKeepsUploads(t *testing.T) {
+	s := newIslandServer(t)
+	s.build("OWzL9XSJ", "Level", "2.33.0", "26.4")
+	s.env = append(s.env, "MODRINTH_PROJECTS=bentobox,bskyblock,OWzL9XSJ?")
+	plugins := filepath.Join(s.dir, "plugins")
+	// Uploaded by hand under "Wgraj własny plugin .jar": Level, and one we know nothing about.
+	s.image("BSkyBlock 1.21.1")
+	s.jar(filepath.Join(plugins, "moj-level.jar"), "Level", "2.33.0")
+	s.jar(filepath.Join(plugins, "Likes.jar"), "Likes", "2.5.0")
+	s.run()
+	s.want("upload", "BSkyBlock-1.21.1.jar Likes.jar moj-level.jar")
+	// They used to be gone on the second start.
+	s.image("BSkyBlock 1.21.1")
+	s.run()
+	s.want("second start", "BSkyBlock-1.21.1.jar Likes.jar moj-level.jar")
+	// The same version from the image doesn't double it; a newer one takes its place.
+	s.build("OWzL9XSJ", "Level", "2.34.0", "26.4.1")
+	s.image("BSkyBlock 1.21.1", "Level 2.33.0")
+	s.run()
+	s.want("same version", "BSkyBlock-1.21.1.jar Likes.jar moj-level.jar")
+	s.image("BSkyBlock 1.21.1", "Level 2.34.0")
+	s.run()
+	s.want("newer version", "BSkyBlock-1.21.1.jar Level-2.34.0.jar Likes.jar moj-level.jar.old")
+	if left, _ := filepath.Glob(filepath.Join(plugins, "*.jar")); len(left) != 0 {
+		t.Errorf("left in plugins: %v", left)
+	}
+}
+
+func TestAddonsScriptPicksVersion(t *testing.T) {
+	s := newIslandServer(t)
+	set := func(name, v string) { os.WriteFile(filepath.Join(s.bin, name), []byte(v+"\n"), 0o644) }
+	// The script works in /data; the test's folder stands in for it.
+	version := func() string { return s.run("version") }
+	s.build("OWzL9XSJ", "Level", "2.33.0", "26.4")
+	s.build("XtkUkQ7A", "Challenges", "1.10.1", "26.4")
+	s.build("P08aFayx", "Warps", "1.19.2", "26.4")
+	set("all", "26.4")
+
+	// A patch: their builds for the family do.
+	set("now", "26.4.1")
+	if got := version(); got != "26.4.1" {
+		t.Errorf("patch: %q", got)
+	}
+	// A new family they aren't out for: a new server starts on the newest version they all have.
+	set("now", "26.5")
+	if got := version(); got != "26.4" {
+		t.Errorf("new server: %q", got)
+	}
+	// A world that ran stays on its version, and never goes back.
+	world := filepath.Join(s.dir, "world")
+	os.MkdirAll(world, 0o755)
+	if got := version(); got != "26.5" {
+		t.Errorf("world of unknown version: %q", got)
+	}
+	for last, want := range map[string]string{"26.4.1": "26.4.1", "26.5": "26.5", "1.21.11": "26.5"} {
+		os.WriteFile(filepath.Join(world, ".mchost-version"), []byte(last+"\n"), 0o644)
+		if got := version(); got != want {
+			t.Errorf("world from %s: %q, want %s", last, got, want)
+		}
+	}
+	// They're out: everything moves on.
+	os.WriteFile(filepath.Join(world, ".mchost-version"), []byte("26.4.1\n"), 0o644)
+	for id, name := range map[string]string{"OWzL9XSJ": "Level", "XtkUkQ7A": "Challenges", "P08aFayx": "Warps"} {
+		s.build(id, name, "9.0.0", "26.5")
+	}
+	if got := version(); got != "26.5" {
+		t.Errorf("all out: %q", got)
+	}
+	// Modrinth doesn't answer: the image decides.
+	os.WriteFile(filepath.Join(s.bin, "mc-image-helper"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	if got := version(); got != "" {
+		t.Errorf("no answer: %q", got)
 	}
 }
 

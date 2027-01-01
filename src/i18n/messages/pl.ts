@@ -1736,6 +1736,7 @@ const pl = {
     jarOnlyJar: "Wybierz pliki .jar.",
     jarFailed: "Nie udało się wgrać {name}. Spróbuj ponownie albo wgraj go w Plikach.",
     noBuild: "brak wersji na {version}, serwer go pominie",
+    familyBuild: "na {version} jeszcze nie wyszedł, serwer używa wersji dla {family}",
     droppedTitle: "Część pluginów i modów zdjęliśmy z serwera",
     droppedBadge: "Nie pasują do wersji",
     droppedOk: "Rozumiem",
