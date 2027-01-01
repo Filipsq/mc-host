@@ -132,6 +132,7 @@ async function sendInvite(
   const vars = { owner: ownerEmail, server: server.name, brand: BRAND_NAME, email: to };
   const app = siteUrl();
   const mail = buttonMail({
+    kind: "friends",
     to,
     subject: format(t.subject, vars),
     // An account whose address isn't confirmed yet gets the server after confirming it (the panel asks).

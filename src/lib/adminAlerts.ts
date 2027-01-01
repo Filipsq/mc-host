@@ -96,7 +96,7 @@ async function tellAdmins(kind: Kind, vars: Record<string, string | number>, pat
     const body = format(t[kind].text, vars);
     const url = `${siteUrl()}${path}`;
     await sendPush([to.id], { title, body, url });
-    const mail = buttonMail({ to: to.email, subject: title, paragraphs: [body], button: t.button, url, footer: format(kind === "payment" ? t.footerOnce : t.footer, { brand: BRAND_NAME }) });
+    const mail = buttonMail({ kind: "alert", to: to.email, subject: title, paragraphs: [body], button: t.button, url, footer: format(kind === "payment" ? t.footerOnce : t.footer, { brand: BRAND_NAME }) });
     await sendMail(mail).catch((err) => console.error(`[mail] admin alert "${title}" failed:`, err));
   }
 }

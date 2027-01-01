@@ -16,6 +16,7 @@ import { getMessages, getPreferences } from "@/i18n/server";
 import { format } from "@/i18n/messages";
 import { liveStates, machineStats } from "./data";
 import { formats } from "./format";
+import { brevoDays, FREE_DAILY, mailCounts, mailsLeft, type MailKind } from "@/lib/mailBudget";
 import { aiEnabled, aiUsageThisMonth } from "@/lib/ai";
 import RebuildBedrock from "./RebuildBedrock";
 import RevenueChart from "./RevenueChart";
@@ -97,6 +98,9 @@ export default async function AdminOverview() {
         </Suspense>
         <Suspense fallback={<Fold title={t.aiUsage} />}>
           <AiUsage />
+        </Suspense>
+        <Suspense fallback={<Fold title={t.mails.title} />}>
+          <Mails />
         </Suspense>
         <Suspense fallback={null}>
           <PlanEnds />
@@ -346,6 +350,84 @@ async function AiUsage() {
       {aiEnabled() && <Meter share={ai.calls / ai.limit} />}
       <p className="muted small">{t.aiCost.replace("{usd}", usd)}</p>
     </Fold>
+  );
+}
+
+/** How many emails went out today and of what kind, how many are left, and how many Brevo delivered in the last days. */
+async function Mails() {
+  const [{ t }, left, counts, days] = await Promise.all([
+    texts(),
+    mailsLeft(now()),
+    mailCounts(7, now()),
+    process.env.BREVO_API_KEY ? brevoDays(7).catch((err) => (console.error("[mail] no report from Brevo", err), null)) : null,
+  ]);
+  const m = t.mails;
+  if (!left) return <Fold title={m.title} extra={m.off} />;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(now());
+  const byKind = new Map<string, { today: number; week: number; failed: number }>();
+  for (const c of counts) {
+    const sum = byKind.get(c.kind) ?? { today: 0, week: 0, failed: 0 };
+    byKind.set(c.kind, { today: sum.today + (c.day === today ? c.sent : 0), week: sum.week + c.sent, failed: sum.failed + c.failed });
+  }
+  const kinds = [...byKind].sort(([, a], [, b]) => b.week - a.week);
+  return (
+    <>
+      {left.left === 0 && <p className="notice warn">{left.free ? format(m.none, { limit: FREE_DAILY }) : m.nonePaid}</p>}
+      <Fold title={m.title} extra={format(left.free ? m.leftFree : m.left, { n: left.left, limit: FREE_DAILY })}>
+        {left.free && <Meter share={1 - left.left / FREE_DAILY} />}
+        {kinds.length > 0 && (
+          <div className="table-scroll card flush">
+            <table className="admin-table compact">
+              <thead>
+                <tr>
+                  <th>{m.kind}</th>
+                  <th>{m.today}</th>
+                  <th>{m.week}</th>
+                  <th>{m.failed}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kinds.map(([kind, n]) => (
+                  <tr key={kind}>
+                    <td>{m.kinds[kind as MailKind] ?? kind}</td>
+                    <td>{n.today}</td>
+                    <td>{n.week}</td>
+                    <td>{n.failed}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {days ? (
+          <div className="table-scroll card flush">
+            <table className="admin-table compact">
+              <thead>
+                <tr>
+                  <th>{m.day}</th>
+                  <th>{m.requests}</th>
+                  <th>{m.delivered}</th>
+                  <th>{m.refused}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {days.map((d) => (
+                  <tr key={d.date}>
+                    <td>{d.date}</td>
+                    <td>{d.requests}</td>
+                    <td>{d.delivered}</td>
+                    <td>{d.blocked + d.hardBounces + d.softBounces}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted small">{m.noReport}</p>
+        )}
+        <p className="muted small">{m.hint}</p>
+      </Fold>
+    </>
   );
 }
 

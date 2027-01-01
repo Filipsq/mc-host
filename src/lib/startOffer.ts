@@ -4,6 +4,7 @@ import { messages, format } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
+import { mailRoom } from "./mailBudget";
 import { sendPush } from "./push";
 import { unsubscribeUrl } from "./comeback";
 
@@ -56,6 +57,8 @@ export async function startOffers(now: Date, playing: string[]): Promise<number>
   let started = 0;
   for (const [ownerId, server] of byOwner) {
     if (await hasPaid(ownerId)) continue;
+    // Few emails left today: it starts another time they play, so the email comes with it.
+    if (!server.owner.comebackOff && !(await mailRoom("offer"))) continue;
     // Claim first, so overlapping runs don't both send.
     const claim = await db.user.updateMany({ where: { id: ownerId, startOfferAt: null }, data: { startOfferAt: now } });
     if (claim.count === 0) continue;
@@ -72,6 +75,7 @@ export async function startOffers(now: Date, playing: string[]): Promise<number>
     const app = process.env.APP_URL ?? "http://localhost:3000";
     const page = `${app}/dashboard/servers/${server.id}/billing`;
     const mail = buttonMail({
+      kind: "offer",
       to: server.owner.email,
       subject: format(t.mailSubject, vars),
       paragraphs: t.mailParagraphs.map((p) => format(p, vars)),

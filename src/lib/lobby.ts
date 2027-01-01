@@ -5,6 +5,7 @@ import { messages, format } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
+import { mailRoom } from "./mailBudget";
 import { sendPush } from "./push";
 import { hit, isLimited } from "./rateLimit";
 import { addressLabel } from "./servers";
@@ -480,11 +481,12 @@ async function notifyAdmins(author: string, body: string, reason: string, hidden
     const m = t.lobby.mail;
     const subject = format(hidden ? m.hiddenSubject : m.subject, { name: author });
     const preview = `${author}: ${body.slice(0, 300)}`;
-    await sendPush([to.id], { title: subject, body: preview.slice(0, 160), url });
-    if (!mail) continue;
+    const devices = await sendPush([to.id], { title: subject, body: preview.slice(0, 160), url });
+    if (!mail || (devices > 0 && !(await mailRoom("adminChat")))) continue;
     try {
       await sendMail(
         buttonMail({
+          kind: "adminChat",
           to: to.email,
           subject,
           paragraphs: [format(m.intro, { reason: t.lobby.reasons[reason as ReportReason] ?? reason }), preview],

@@ -5,6 +5,7 @@ import { messages, format } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
+import { mailRoom } from "./mailBudget";
 import { sendPush } from "./push";
 
 // "Hey, you haven't played in a while, come back to your server": an email and
@@ -68,6 +69,8 @@ export async function sendComebackReminders(now: Date, unreachable: string[]): P
   for (const [ownerId, servers] of byOwner) {
     const server = servers[0];
     const ids = servers.map((s) => s.id);
+    // Few emails left today: the rest are reminded on another day.
+    if (!(await mailRoom("comeback"))) break;
     // Claim first, so overlapping runs don't both send; give it back if sending fails.
     const claim = await db.server.updateMany({ where: { id: { in: ids }, comebackSentAt: null }, data: { comebackSentAt: now } });
     if (claim.count === 0) continue;
@@ -77,6 +80,7 @@ export async function sendComebackReminders(now: Date, unreachable: string[]): P
     const vars = { server: server.name, days: Math.floor((now.getTime() - server.lastPlayedAt.getTime()) / DAY) };
     const page = `${app}/dashboard/servers/${server.id}`;
     const mail = buttonMail({
+      kind: "comeback",
       to: server.owner.email,
       subject: format(t.subject, vars),
       paragraphs: t.paragraphs.map((p) => format(p, vars)),

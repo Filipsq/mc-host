@@ -44,6 +44,7 @@ export async function tellCrashes(now: Date, stats: ServerStats[]): Promise<numb
     if (s.plan !== "FREE") {
       await sendMail(
         buttonMail({
+          kind: "alert",
           to: s.owner.email,
           subject: format(t.subject, vars),
           paragraphs: t.paragraphs.map((p) => format(p, vars)),

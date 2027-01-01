@@ -8,6 +8,6 @@ TEST_DATABASE_URL=postgresql://postgres:test@localhost:5433/mc_test npm test
 ```
 
 - `support.test.mjs` applies the migrations and starts them. They see no other settings than theirs, so nothing real gets an email or a question.
-- `support/cases.ts` is the Help chat's tests, `support/lobby.ts` the players' chat's.
+- `support/cases.ts` is the Help chat's tests, `support/lobby.ts` the players' chat's, `support/mail.ts` those of the daily email limit.
 - `support/setup.mjs` lets Node load `src/` without Next: the `@/` paths, and stand-ins for `server-only` and `next/server`.
 - `support/chat.ts` has people who write and look, a clock that moves only when told to, and stand-ins for the mail service and OpenBot.

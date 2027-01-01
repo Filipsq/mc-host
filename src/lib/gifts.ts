@@ -149,6 +149,7 @@ async function sendGiftMail(gift: GiftCode & { buyer: Pick<User, "email" | "loca
   try {
     await sendMail(
       buttonMail({
+        kind: "plan",
         to: gift.buyer.email,
         subject: format(t.subject, vars),
         paragraphs: t.paragraphs.map((p) => format(p, vars)),

@@ -127,6 +127,10 @@ appear in `docker compose logs web`.
 Emails come from `no-reply@mchosting.pl`; set `MAIL_FROM` in `deploy/.env` to use another address on
 the same domain. The API goes over HTTPS, so Hetzner's block on outgoing mail ports doesn't matter.
 
+Above 300 emails a day Brevo still accepts them but delivers them late or never. The admin overview
+("Maile dziś") shows how many went out and how many are left. When few are left, the site holds back
+reminders and discounts first (`src/lib/mailBudget.ts`). A bigger Brevo plan is noticed by itself.
+
 ## Phone app and notifications
 
 The site installs as an app: on Android, Chrome offers "Install app" (or the button on the panel's

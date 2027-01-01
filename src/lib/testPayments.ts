@@ -125,6 +125,7 @@ async function sendApology(user: { id: string; email: string; locale: string }, 
   const vars = { server: servers.map((s) => s.name).join(", "), date, days: APOLOGY_DAYS, brand: BRAND_NAME };
   const page = servers.length === 1 ? `${app}/dashboard/servers/${servers[0].id}/billing` : `${app}/dashboard`;
   const mail = buttonMail({
+    kind: "plan",
     to: user.email,
     subject: format(t.subject, vars),
     paragraphs: t.paragraphs.map((p) => format(p, vars)),
