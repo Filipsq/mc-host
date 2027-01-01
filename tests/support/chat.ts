@@ -14,7 +14,7 @@ export let mails: Mail[] = [];
 /** What OpenBot's webhook got: its reply token is in there. */
 export let asked: { token: string; message: string }[] = [];
 /** Set to make the mail service refuse. */
-export const mailService = { down: false };
+export const mailService = { down: false, left: 300 };
 
 process.env.APP_URL = "https://site.test";
 process.env.AUTH_SECRET = "test";
@@ -26,6 +26,7 @@ globalThis.fetch = async (input, init) => {
   const body = init?.body ? JSON.parse(String(init.body)) : {};
   if (url.startsWith("https://mail.test")) {
     if (mailService.down) return new Response("down", { status: 500 });
+    if (url.endsWith("/v3/account")) return Response.json({ plan: [{ type: "free", creditsType: "sendLimit", credits: mailService.left }, { type: "sms", credits: 0 }] });
     mails.push({ to: body.to[0].email, subject: body.subject, text: body.textContent });
     return new Response("{}", { status: 201 });
   }
@@ -48,9 +49,11 @@ export async function start({ bot = false } = {}) {
   mails = [];
   asked = [];
   mailService.down = false;
+  mailService.left = 300;
   process.env.OPENBOT_WEBHOOK_URL = bot ? "https://openbot.test" : "";
   process.env.OPENBOT_WEBHOOK_SECRET = bot ? "test" : "";
   await db.user.deleteMany();
+  await db.mailCount.deleteMany();
   admin = await db.user.create({ data: { email: "admin@site.test", admin: true } });
 }
 

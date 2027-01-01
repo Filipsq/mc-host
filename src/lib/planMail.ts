@@ -68,6 +68,7 @@ export async function sendPlanMail(
     ? { url: worldMapLink(app, server.id, new Date(deleteOn.getTime() + 7 * 86_400_000)), alt: format(all.planMail.mapAlt, vars), caption: format(all.planMail.mapCaption, vars) }
     : undefined;
   const mail = buttonMail({
+    kind: "plan",
     to: server.owner.email,
     subject: format(withCode ? all.planMail.reminderCodeSubject : t.subject, vars),
     // A server that renews by itself says so instead of "it won't renew".

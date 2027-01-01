@@ -15,16 +15,16 @@ export function pushPublicKey(): string | null {
   return process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY ? process.env.VAPID_PUBLIC_KEY : null;
 }
 
-/** Sends to every device of these users that turned notifications on. Never throws. */
-export async function sendPush(userIds: string[], push: Push): Promise<void> {
+/** Sends to every device of these users that turned notifications on; returns how many got it. Never throws. */
+export async function sendPush(userIds: string[], push: Push): Promise<number> {
   const publicKey = pushPublicKey();
-  if (!publicKey || userIds.length === 0) return;
+  if (!publicKey || userIds.length === 0) return 0;
   const subs = await db.pushSubscription.findMany({ where: { userId: { in: userIds } } });
   const payload = JSON.stringify({ ...push, url: new URL(push.url, siteUrl()).pathname });
   // Push services want a way to reach the sender: the site, or a stand-in when testing without HTTPS.
   const subject = siteUrl().startsWith("https:") ? siteUrl() : "mailto:admin@localhost";
   const vapidDetails = { subject, publicKey, privateKey: process.env.VAPID_PRIVATE_KEY! };
-  await Promise.all(
+  const got = await Promise.all(
     subs.map(async (sub) => {
       try {
         await webpush.sendNotification(
@@ -32,6 +32,7 @@ export async function sendPush(userIds: string[], push: Push): Promise<void> {
           payload,
           { vapidDetails, TTL: 24 * 60 * 60, timeout: 10_000 },
         );
+        return true;
       } catch (err) {
         // 404/410: the user turned notifications off in the browser or removed the app.
         const status = (err as { statusCode?: number }).statusCode;
@@ -40,7 +41,9 @@ export async function sendPush(userIds: string[], push: Push): Promise<void> {
         } else {
           console.error(`[push] sending to ${new URL(sub.endpoint).host} failed:`, status ?? err);
         }
+        return false;
       }
     }),
   );
+  return got.filter(Boolean).length;
 }

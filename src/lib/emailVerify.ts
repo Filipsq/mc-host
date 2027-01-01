@@ -59,6 +59,7 @@ export async function sendVerifyMail(user: { id: string; email: string; locale: 
   const vars = { brand: BRAND_NAME, email: user.email, hours: LINK_HOURS };
   await sendMail(
     buttonMail({
+      kind: "verify",
       to: user.email,
       subject: format(t.subject, vars),
       paragraphs: [format(t.intro, vars), format(t.ignore, vars)],

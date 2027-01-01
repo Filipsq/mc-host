@@ -87,6 +87,7 @@ export async function sendCreatorRewardMail(creator: CreatorReward) {
   try {
     await sendMail(
       buttonMail({
+        kind: "plan",
         to: creator.email,
         subject: format(t.subject, vars),
         paragraphs: t.paragraphs.map((p) => format(p, vars)),

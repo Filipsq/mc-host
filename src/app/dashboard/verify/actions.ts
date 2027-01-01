@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { signIn } from "@/auth";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { sendVerifyMail } from "@/lib/emailVerify";
@@ -33,4 +34,12 @@ export async function sendVerifyLinkAction(): Promise<VerifyState> {
     return { error: "failed" };
   }
   return { sent: true };
+}
+
+/** Google proves the address at once, with no email: signing in with it confirms the account (src/lib/googleAuth.ts). */
+export async function googleConfirmAction() {
+  const session = await getSession();
+  if (!session?.user?.email) redirect("/login?callbackUrl=/dashboard");
+  // Google's window starts on this address, so nobody signs in to another one by mistake.
+  await signIn("google", { redirectTo: "/dashboard" }, { login_hint: session.user.email });
 }

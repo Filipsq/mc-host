@@ -4,6 +4,7 @@ import type { Prisma, Server } from "@prisma/client";
 import { db } from "./db";
 import { AgentError, getMetrics, isUnreachable, listBackups, readDiag, readLogTail } from "./agent";
 import { ANSI, describeServer } from "./claudeContext";
+import { brevoDays, mailCounts, mailEvents, mailsLeft } from "./mailBudget";
 import { nodes, type GameNode } from "./nodes";
 import { clientIp, hit, isLimited } from "./rateLimit";
 import { redact } from "./redact";
@@ -94,6 +95,8 @@ const HELP = {
     "machines/{node}": "one machine in full, with its processes",
     "machines/{node}/log?q=&lines=": "the agent's log on it. q: texts separated by |; lines: up to 2000",
     "site/log?q=&lines=": "the website's log",
+    "mails": "emails: how many are left today, how many of each kind went out, and Brevo's numbers of the last 7 days",
+    "mails?q=": "what became of the emails to one address (the whole e-mail) in the last 7 days: requests = Brevo took it, delivered, deferred = tried again later, blocked, bounces",
     "servers?q=": "find servers by name, address, id, port or the owner's whole e-mail",
     "servers/{id}": "one server: settings, state, plugins, history, payments, last numbers",
     "servers/{id}/files": "which machines hold its files: size, worlds, when they last changed, crash reports, backups",
@@ -121,6 +124,7 @@ async function ask(path: string[], params: URLSearchParams): Promise<Answer> {
   if (rest.length > 0) return missing("path");
   if (!what) return ok(HELP);
   if (what === "site" && id === "log" && !part) return ok(await readDiag(nodes()[0], `/diag/log?${logQuery(params, { of: "web" })}`));
+  if (what === "mails" && !id) return ok(await mails(params.get("q") ?? ""));
   if (what === "machines") {
     if (!id) return ok(await machines());
     const node = nodes().find((n) => n.id === id);
@@ -142,6 +146,14 @@ async function ask(path: string[], params: URLSearchParams): Promise<Answer> {
     }
   }
   return missing("path");
+}
+
+async function mails(q: string) {
+  q = q.trim().toLowerCase();
+  const said = <T>(p: Promise<T>) => p.catch((err: unknown) => ({ error: err instanceof Error ? err.message : "failed" }));
+  if (q) return q.includes("@") ? { events: await said(mailEvents(q)) } : { events: [], hint: "q needs a whole e-mail address" };
+  const [left, counts, brevo] = await Promise.all([said(mailsLeft()), mailCounts(7), said(brevoDays(7))]);
+  return { left, counts, brevo };
 }
 
 /** The agent checks q, lines and file itself. */

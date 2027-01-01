@@ -1,8 +1,9 @@
 import "server-only";
 import { BRAND_NAME } from "@/lib/brand";
 import { siteHost } from "@/lib/company";
+import { countMail, type MailKind } from "./mailBudget";
 
-export type Mail = { to: string; subject: string; text: string; html: string; headers?: Record<string, string> };
+export type Mail = { kind: MailKind; to: string; subject: string; text: string; html: string; headers?: Record<string, string> };
 
 // Sends through Brevo's HTTPS API, which also works where a host blocks
 // outgoing mail ports (Hetzner does on new accounts). Without BREVO_API_KEY
@@ -14,20 +15,29 @@ export async function sendMail(mail: Mail): Promise<void> {
     console.warn(`[mail] BREVO_API_KEY is not set, so this was not sent to ${mail.to}: ${mail.subject}\n${mail.text}`);
     return;
   }
-  const res = await fetch(`${process.env.BREVO_API_URL ?? "https://api.brevo.com"}/v3/smtp/email`, {
-    method: "POST",
-    headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({
-      sender: { name: BRAND_NAME, email: process.env.MAIL_FROM || `no-reply@${siteHost()}` },
-      to: [{ email: mail.to }],
-      subject: mail.subject,
-      textContent: mail.text,
-      htmlContent: mail.html,
-      ...(mail.headers && { headers: mail.headers }),
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`Brevo answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  try {
+    const res = await fetch(`${process.env.BREVO_API_URL ?? "https://api.brevo.com"}/v3/smtp/email`, {
+      method: "POST",
+      headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: { name: BRAND_NAME, email: process.env.MAIL_FROM || `no-reply@${siteHost()}` },
+        to: [{ email: mail.to }],
+        subject: mail.subject,
+        textContent: mail.text,
+        htmlContent: mail.html,
+        ...(mail.headers && { headers: mail.headers }),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`Brevo answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    // Brevo's id of the message: what became of it can be looked up there.
+    const { messageId } = (await res.json().catch(() => ({}))) as { messageId?: string };
+    console.info(`[mail] ${mail.kind} accepted by Brevo`, messageId ?? "");
+  } catch (err) {
+    await countMail(mail.kind, false);
+    throw err;
+  }
+  await countMail(mail.kind, true);
 }
 
 const escape = (s: string) =>
@@ -38,6 +48,7 @@ const escape = (s: string) =>
  * With `unsubscribe`, it ends with that link and mail apps show their own unsubscribe button.
  */
 export function buttonMail(o: {
+  kind: MailKind;
   to: string;
   subject: string;
   paragraphs: string[];
@@ -63,5 +74,5 @@ ${u ? `<p style="margin:16px 0 0;font-size:13px;line-height:1.5"><a href="${esca
 </div></body></html>`;
   // One-click unsubscribe (RFC 8058): Gmail and others POST to the link themselves.
   const headers = u ? { "List-Unsubscribe": `<${u.url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;
-  return { to: o.to, subject: o.subject, text, html, headers };
+  return { kind: o.kind, to: o.to, subject: o.subject, text, html, headers };
 }

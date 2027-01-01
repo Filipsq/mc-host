@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { sendVerifyLinkAction } from "./actions";
+import { googleConfirmAction, sendVerifyLinkAction } from "./actions";
 import type { Messages } from "@/i18n/messages";
 import { format } from "@/i18n/messages";
 
@@ -33,7 +33,15 @@ export default function VerifyBanner({ t, email, count, google }: { t: Messages[
           </button>
         </form>
       )}
-      {google && (state.sent || state.error) && <p className="muted small">{format(t.noMail, { email })}</p>}
+      {(state.sent || state.error === "tooMany") && <p className="muted small">{t.noMail}</p>}
+      {google && (
+        <form action={googleConfirmAction} className="stack tight">
+          <p className="muted small">{format(t.googleTip, { email })}</p>
+          <div>
+            <button type="submit" className="button small secondary">{t.google}</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

@@ -90,6 +90,7 @@ export async function notifyReviewReply(reviewId: string) {
   const app = process.env.APP_URL ?? "http://localhost:3000";
   const url = `${app}/dashboard`;
   const mail = buttonMail({
+    kind: "chat",
     to: r.user.email,
     subject: format(t.subject, { brand: BRAND_NAME }),
     paragraphs: [t.intro, `„${r.text}”`, t.answer, ...r.reply.split("\n").map((l) => l.trim()).filter(Boolean)],

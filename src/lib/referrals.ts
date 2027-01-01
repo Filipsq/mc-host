@@ -82,6 +82,7 @@ export async function sendReferralMail(inviter: Inviter) {
   try {
     await sendMail(
       buttonMail({
+        kind: "plan",
         to: inviter.email,
         subject: format(t.subject, vars),
         paragraphs: t.paragraphs.map((p) => format(p, vars)),

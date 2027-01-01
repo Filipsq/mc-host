@@ -135,6 +135,7 @@ export async function requestPasswordReset(_: FormState, form: FormData): Promis
     const url = `${process.env.APP_URL ?? "http://localhost:3000"}/nowe-haslo?token=${token}`;
     const vars = { brand: BRAND_NAME, email, minutes: RESET_LINK_MINUTES };
     const mail = buttonMail({
+      kind: "reset",
       to: email,
       subject: format(t.subject, vars),
       paragraphs: [format(t.intro, vars), format(t.action, vars)],

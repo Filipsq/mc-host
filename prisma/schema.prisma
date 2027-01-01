@@ -810,6 +810,16 @@ model AdminAlert {
   notifiedAt DateTime?
 }
 
+// How many emails of each kind went out on a day, Polish time (src/lib/mailBudget.ts).
+model MailCount {
+  day    String // "2027-01-01"
+  kind   String
+  sent   Int    @default(0)
+  failed Int    @default(0)
+
+  @@id([day, kind])
+}
+
 // The key Claude reads the diagnostics with (src/lib/diag.ts): one at a time, only its SHA-256.
 model DiagKey {
   id         String    @id @default("main")

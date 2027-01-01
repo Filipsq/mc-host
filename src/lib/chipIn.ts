@@ -94,6 +94,7 @@ export async function tellChipIn(chipIn: ChipIn, server: Server & { owner: { loc
   const m = messages[payer].chipIn.mail;
   await sendMail(
     buttonMail({
+      kind: "plan",
       to: chipIn.email,
       subject: format(m.subject, vars(payer)),
       paragraphs: m.paragraphs.map((p) => format(p, vars(payer))),

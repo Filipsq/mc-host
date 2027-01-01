@@ -1,4 +1,4 @@
-// The tests of both chats, on a test database (see README.md here).
+// The tests of both chats and the emails, on a test database (see README.md here).
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
@@ -17,4 +17,5 @@ if (!url) {
   await import("./support/setup.mjs");
   await import("./support/cases.ts");
   await import("./support/lobby.ts");
+  await import("./support/mail.ts");
 }

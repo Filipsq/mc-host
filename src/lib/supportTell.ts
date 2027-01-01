@@ -4,6 +4,7 @@ import { messages, format } from "@/i18n/messages";
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { BRAND_NAME } from "./brand";
 import { buttonMail, sendMail } from "./mail";
+import { mailRoom } from "./mailBudget";
 import { sendPush } from "./push";
 import type { Side } from "./support";
 
@@ -139,7 +140,7 @@ type Unseen = { body: string; bot: boolean; image: { id: string } | null; file: 
 const QUOTED = 5;
 const QUOTED_LENGTH = 600;
 
-/** Returns whether at least one of the emails went out. */
+/** Returns whether at least one of the emails went out, or a phone notification in its place. */
 async function notify(userId: string, side: Side, unseen: Unseen[], push: boolean, handover?: HandoverReason) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, locale: true } });
   if (!user) return true;
@@ -160,6 +161,7 @@ async function notify(userId: string, side: Side, unseen: Unseen[], push: boolea
     ]);
     const lines = [...(unseen.length > QUOTED ? ["…"] : []), ...quoted.filter(Boolean)];
     const mail = buttonMail({
+      kind: side === "staff" ? "adminChat" : "chat",
       to: to.email,
       subject: format(handover ? all.support.mail.handover[handover] : t.subject, vars),
       paragraphs: [format(t.intro, vars), ...lines],
@@ -167,7 +169,12 @@ async function notify(userId: string, side: Side, unseen: Unseen[], push: boolea
       url,
       footer: format(all.planMail.footer, { brand: BRAND_NAME, contact: `${app}/kontakt` }),
     });
-    if (push) await sendPush([to.id], { title: mail.subject, body: lines.join(" ").slice(0, 160), url });
+    const devices = push ? await sendPush([to.id], { title: mail.subject, body: lines.join(" ").slice(0, 160), url }) : 0;
+    // Few emails left today: an admin's phone is enough, the rest are for the customers.
+    if (side === "staff" && devices > 0 && !(await mailRoom("adminChat"))) {
+      sent = true;
+      continue;
+    }
     try {
       await sendMail(mail);
       sent = true;

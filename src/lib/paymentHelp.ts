@@ -128,6 +128,7 @@ export async function sendPaymentHelp(paymentId: string, adminId: string | null,
   const app = process.env.APP_URL ?? "http://localhost:3000";
   const url = `${app}/dashboard/support`;
   const mail = buttonMail({
+    kind: "plan",
     to: user.email,
     subject: format(free && !idle ? t.freeSubject : t.subject, vars),
     paragraphs,
