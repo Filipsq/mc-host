@@ -12,6 +12,7 @@ export const GAMES = [
   // EssentialsX and CoreProtect have no build for 26.x yet, so on Najnowsza the image skips them
   // (no /home, /spawn or rollbacks); it starts on the newest version they all run on.
   { id: "survival-plus", kind: "vanilla", plugins: ["essentialsx", "luckperms", "coreprotect", "griefprevention"], ramGb: 3, version: "1.21.11" },
+  // On Najnowsza it starts on the newest version LifeStealZ has a build for (readyGameVersion).
   { id: "lifesteal", kind: "vanilla", plugins: ["lifestealz"], ramGb: 3 },
   // Classic Skyblock: one shared map with a starting island and a sand island (agent/skymap.go).
   { id: "skymap", kind: "skymap", plugins: [], ramGb: 2 },

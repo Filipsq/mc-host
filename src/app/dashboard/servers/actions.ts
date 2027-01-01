@@ -75,7 +75,7 @@ import { activeLevel, nextWorldName, randomSeed } from "@/lib/worlds";
 import { AD_WATCHES_PER_DAY, AD_WINDOW_MS, adBoostAfterWatch } from "@/lib/adReward";
 import { undoSnapshot } from "@/lib/undoChange";
 import { CURATED_PACKS, LOADER_NAMES, MODPACK_MIN_PLAN, MOD_LOADERS, forgeLoader, isModLoader, planAtLeast, planForRam } from "@/lib/modpacks";
-import { fitAddonsToVersion, offeredLoaderVersions, offeredVersions } from "@/lib/addonVersions";
+import { fitAddonsToVersion, offeredLoaderVersions, offeredVersions, readyGameVersion } from "@/lib/addonVersions";
 import { loaderBuilds, loaderPin, pickableLoader, pinnedLoader } from "@/lib/loaderVersions";
 import { canChangeFiles } from "@/lib/files";
 import { forgetServerIcon, iconVersion, isServerIcon } from "@/lib/serverIcon";
@@ -300,11 +300,13 @@ export async function createServerAction(_: CreateServerState, form: FormData): 
     game.id === "mods"
       ? (await offeredLoaderVersions(parsed.data.loader)).find((v) => v === parsed.data.modVersion) ?? MOD_DEFAULT_VERSION
       : null;
-  // A Paper game on the version picked, when it's one offered for it ("Najnowsza" stays the default).
-  const paperVersion =
+  // A Paper game on the version picked, when it's one offered for it. "Najnowsza" stays the default,
+  // unless the game's own plugins aren't out for it yet: then the newest version they all run on.
+  const pickedVersion =
     edition === "JAVA" && game.id !== "mods" && parsed.data.version && parsed.data.version !== "LATEST"
       ? ((await offeredVersions(kind)).find((v) => v === parsed.data.version) ?? null)
       : null;
+  const paperVersion = pickedVersion ?? ("version" in game ? null : await readyGameVersion(kind, pluginIds(game.plugins)));
   // tModLoader needs more memory than the free plan has, and an x86 machine (rankNodes below).
   const tmod = terraria && kind === "tmodloader";
   if (tmod && !planAtLeast(plan, TMOD_MIN_PLAN)) return { error: "tmodPaidOnly", values };

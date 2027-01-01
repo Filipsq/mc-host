@@ -24,6 +24,7 @@ import {
   curseforgeModPage,
   hasCurseforgeMod,
   isProjectId,
+  islandBuild,
   pinsFor,
   pluginIds,
   pluginPage,
@@ -31,7 +32,7 @@ import {
   sitePlugin,
   type PluginSite,
 } from "@/lib/plugins";
-import { listFiles } from "@/lib/agent";
+import { listFiles, listWorlds } from "@/lib/agent";
 import { voiceAddress, webMapAddress } from "@/lib/servers";
 import CopyButton from "@/components/CopyButton";
 import { LOADER_NAMES, isServerKind } from "@/lib/modpacks";
@@ -161,7 +162,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   // A Modrinth category picked from the chips over the results.
   const category = active === "" ? addonCategory(type, cat) : undefined;
   const cfIds = server.plugins.map((p) => curseforgeMod(p)?.modId).filter((m) => m !== undefined);
-  const [infos, cfInfos, siteInfos, results, cfResults, siteResults, missed, jars] = await Promise.all([
+  const [infos, cfInfos, siteInfos, results, cfResults, siteResults, missed, jars, islandMc] = await Promise.all([
     getPluginInfos(server.plugins.filter((p) => !curseforgeMod(p) && !sitePlugin(p))),
     getCurseforgeModInfos(cfIds),
     getSitePluginInfos(server.plugins.filter((p) => sitePlugin(p))),
@@ -176,6 +177,15 @@ export default async function PluginsPage({ params, searchParams }: Props) {
     listFiles(server.id, type === "mod" ? "mods" : "plugins")
       .then((dir) => dir.entries.filter((e) => e.type === "file" && e.name.endsWith(".jar")).map((e) => e.name))
       .catch((): string[] => []),
+    // An island game mode picks its version at every start; its world knows the one it ran last.
+    type === "plugin" && server.kind in GAME_MODE_PLUGINS
+      ? Promise.race([
+          listWorlds(server.id, server.edition)
+            .then(({ worlds, active }) => worlds.find((w) => w.name === active)?.savedBy)
+            .catch(() => undefined),
+          new Promise<undefined>((resolve) => setTimeout(resolve, 4000)),
+        ])
+      : undefined,
   ]);
   const found = new Set(Array.isArray(results) ? results.map((r) => r.id) : []);
   const misses = missed.filter((m) => !found.has(m.id) && !server.plugins.includes(m.id)).slice(0, 5);
@@ -222,7 +232,10 @@ export default async function PluginsPage({ params, searchParams }: Props) {
   const names = [...included.map((p) => p.title), ...server.plugins.map((p) => nameOf(p) ?? p), ...byHand];
   const installedNames = names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "");
   // Opened by itself when something on it needs attention.
-  const broken = !!runs && server.plugins.some((p) => { const v = infos.get(p)?.gameVersions; return !!v && !runs.some((r) => v.includes(r)); });
+  const broken = server.plugins.some((p) => {
+    const v = infos.get(p)?.gameVersions;
+    return !!v && (runs ? !runs.some((r) => v.includes(r)) : !!islandMc && islandBuild(p, v, islandMc) === "skipped");
+  });
   const voice = voiceAddress(server);
   const tv = all.voice;
   const webMap = webMapAddress(server);
@@ -297,6 +310,7 @@ export default async function PluginsPage({ params, searchParams }: Props) {
             }
             const p = infos.get(pid);
             const title = p?.title ?? knownTitle(pid) ?? pid;
+            const island = islandMc && p?.gameVersions ? islandBuild(pid, p.gameVersions, islandMc) : null;
             return (
               <li key={pid}>
                 <PluginIcon src={p?.icon} />
@@ -307,6 +321,8 @@ export default async function PluginsPage({ params, searchParams }: Props) {
                   {runs && runsOn && p?.gameVersions && !runs.some((v) => p.gameVersions!.includes(v)) && (
                     <span className="error small">{format(all.plugins.noBuild, { version: runsOn })}</span>
                   )}
+                  {island === "skipped" && <span className="error small">{format(all.plugins.noBuild, { version: islandMc! })}</span>}
+                  {island && island !== "skipped" && <span className="muted small">{format(all.plugins.familyBuild, { version: islandMc!, family: island })}</span>}
                   {runsOn && <InstalledBuild id={server.id} pid={pid} list={builds.get(pid)} pin={pins[pid]} mc={runsOn} type={type} t={t} label={buildLabel} />}
                   {p && (
                     <a className="small" href={pluginPage(p.slug, type)} target="_blank" rel="noreferrer">

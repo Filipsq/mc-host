@@ -30,5 +30,5 @@ func refreshScripts(entry string) string {
 		}
 		entry = entry[:from] + body + entry[from+n+1:]
 	}
-	return entry
+	return refreshIslandsVersion(entry)
 }

@@ -180,6 +180,30 @@ export const KNOWN_PLUGINS = {
   "warps-for-bentobox": { id: "P08aFayx", title: "Warps" },
 } as const satisfies Record<string, { id: string; title: string }>;
 
+/**
+ * The add-ons Skyblock and OneBlock start with. On a patch of Minecraft they
+ * have no build for yet (26.4.1) the agent installs the one for its family
+ * (26.4, agent/islandaddons.go).
+ */
+const ISLAND_ADDONS: readonly string[] = [KNOWN_PLUGINS.level.id, KNOWN_PLUGINS["challenges-for-bentobox"].id, KNOWN_PLUGINS["warps-for-bentobox"].id];
+
+/**
+ * How an island server on Minecraft `mc` gets a plugin with builds for
+ * `gameVersions`: as it is (null), in a build for an earlier version of the
+ * family (that version), or not at all ("skipped").
+ */
+export function islandBuild(pid: string, gameVersions: string[], mc: string): string | null {
+  if (gameVersions.includes(mc)) return null;
+  const [year, minor, patch = "0"] = mc.split(".");
+  if (ISLAND_ADDONS.includes(pid) && Number(year) >= 26) {
+    for (let n = Number(patch) - 1; n >= 0; n--) {
+      const v = n ? `${year}.${minor}.${n}` : `${year}.${minor}`;
+      if (gameVersions.includes(v)) return v;
+    }
+  }
+  return "skipped";
+}
+
 /** FastAsyncWorldEdit, which stands in for WorldEdit. */
 const FAWE_ID = "z4HZZnLr";
 
