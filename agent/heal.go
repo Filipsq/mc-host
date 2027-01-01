@@ -236,6 +236,13 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 			why += "whitelist " + strings.Join(names, ", ") + " by offline ID"
 		}
 	}
+	if kept, reason := keepFunctionLevel(fixed, a.ownerFunctionLevel(ctx, id)); reason != "" {
+		fixed = kept
+		if why != "" {
+			why += ", "
+		}
+		why += reason
+	}
 	// Free servers built before they were the first the kernel kills. Those with
 	// the older 500 aren't rebuilt: watchOOMScores raises it once they run.
 	if labels, _ := c.Config["Labels"].(map[string]any); labels["mchost.autostop"] == "true" && c.HostConfig != nil {
