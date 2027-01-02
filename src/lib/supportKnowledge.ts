@@ -55,6 +55,7 @@ CZĘSTE PROBLEMY:
 - "Awaria": zwykle plugin/mod nie pasuje do wersji albo brakuje mu zależności. Konsola pokazuje błąd i podpowiedź w ramce "Co się dzieje z serwerem". Usuń ostatnio dodany plugin/mod i Uruchom.
 - "Outdated server/client": wersja gry gracza różni się od wersji serwera; zmień wersję w Ustawieniach albo w grze.
 - Darmowe miejsca zajęte: spróbuj za kilka minut.
+- Lagi, niski TPS przez moby: view-distance zmienia się w Ustawieniach (Pole widzenia), a simulation-distance tylko w Pliki > server.properties, potem Restart. Domyślnie 6, przy lagach 4; w darmowym planie najwyżej 6, w płatnym najwyżej tyle, co Pole widzenia.
 - Brak miejsca na dysku: usuń stare pliki/światy albo dokup dysk / ulepsz plan.
 - Ochrona DDoS jest w każdym planie.
 

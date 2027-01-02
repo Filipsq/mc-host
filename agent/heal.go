@@ -236,7 +236,15 @@ func (a *agent) healEnv(ctx context.Context, id string) {
 			why += "whitelist " + strings.Join(names, ", ") + " by offline ID"
 		}
 	}
-	if kept, reason := keepFunctionLevel(fixed, a.ownerFunctionLevel(ctx, id)); reason != "" {
+	props := a.ownerProperties(ctx, id)
+	if kept, reason := keepFunctionLevel(fixed, functionLevel(props)); reason != "" {
+		fixed = kept
+		if why != "" {
+			why += ", "
+		}
+		why += reason
+	}
+	if kept, reason := keepSimulation(fixed, numberProp(props, simulationProp)); reason != "" {
 		fixed = kept
 		if why != "" {
 			why += ", "

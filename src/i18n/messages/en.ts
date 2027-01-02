@@ -1325,7 +1325,7 @@ const en: Messages = {
     unzipConfirm: "Unpack {name} into this folder? Files with the same names will be replaced.",
     unzipped: "Unpacked. Files: {n}.",
     runningWarn: "The server is on. Stop it before you replace or delete the world, or it will save the old world back.",
-    settingsNote: "The description, game mode, difficulty, PvP and whitelist are set in Settings: they win over server.properties when the server starts.",
+    settingsNote: "The description, game mode, difficulty, PvP, whitelist and view distance are set in Settings: they win over server.properties when the server starts.",
     restartNote: "Changes to config and plugins take effect when the server restarts.",
     readOnly: "The server is suspended: you can only download files.",
     pluginsIgnored: "This server doesn't load plugins, so files in this folder change nothing. Plugins only work on a plain (Paper) server. On a mod server, add mods.",

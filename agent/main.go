@@ -903,6 +903,7 @@ func (a *agent) rebuild(ctx context.Context, req createRequest, start bool) erro
 		return err
 	}
 	a.fixBrokenLoader(ctx, req.ID) // reads the old container's log, which goes with it
+	a.renewSimulation(ctx, req)    // reads the old container's settings
 	if err := a.docker.RemoveContainer(ctx, name); err != nil && !errors.Is(err, errNotFound) {
 		return err
 	}
@@ -935,6 +936,9 @@ func (a *agent) run(ctx context.Context, req createRequest, start bool) error {
 	}
 	name := containerName(req.ID)
 	spec := a.containerSpec(req, image)
+	if req.Edition == "JAVA" {
+		spec["Env"], _ = keepSimulation(spec["Env"].([]string), numberProp(a.ownerProperties(ctx, req.ID), simulationProp))
+	}
 	hc := spec["HostConfig"].(map[string]any)
 	hc["Dns"] = gameDNS
 	if a.ensureGameNetwork(ctx) {
@@ -1167,17 +1171,9 @@ func (a *agent) gameSpec(req createRequest, image string) map[string]any {
 			// The panel's list replaces whatever the server had, so removing a player works.
 			env = append(env, "WHITELIST="+strings.Join(players, ","), "EXISTING_WHITELIST_FILE=SYNCHRONIZE", "ENFORCE_WHITELIST=TRUE")
 		}
-		// Fewer chunks around each player (Minecraft's default is 10) means new
-		// ground appears faster when someone runs or flies; free servers share
-		// less CPU, so they see a little less far.
-		view := 10
-		if req.Autostop {
-			view = 8
-		}
-		if req.ViewDistance != nil {
-			view = max(3, min(*req.ViewDistance, 32))
-		}
-		env = append(env, fmt.Sprintf("VIEW_DISTANCE=%d", view), fmt.Sprintf("SIMULATION_DISTANCE=%d", min(6, view)))
+		// run puts the owner's own simulation distance in place of ours (simulation.go).
+		view := req.viewDistance()
+		env = append(env, fmt.Sprintf("%s%d", viewDistanceEnv, view), fmt.Sprintf("%s%d", simulationEnv, ourSimulation(view)))
 		if req.Autostop {
 			// The image stops the server by itself once nobody has played for this long.
 			env = append(env, "ENABLE_AUTOSTOP=TRUE", a.autostopEst(), a.autostopInit())

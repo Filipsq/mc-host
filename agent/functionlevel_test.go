@@ -66,34 +66,54 @@ func TestStartKeepsTheOwnersFunctionLevel(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(data, "server.properties"), []byte("function-permission-level="+tc.level+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		sock := filepath.Join(t.TempDir(), "docker.sock")
-		ln, err := net.Listen("unix", sock)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var created struct{ Env []string }
-		fake := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch {
-			case r.URL.Path == "/volumes/mc-abc12345":
-				writeJSON(w, 200, map[string]string{"Mountpoint": data})
-			case r.Method == http.MethodGet && r.URL.Path == "/containers/mc-abc12345/json":
-				writeJSON(w, 200, map[string]any{"Config": map[string]any{"Env": []string{"TYPE=PAPER", "FUNCTION_PERMISSION_LEVEL=2", noWatchdog}}})
-			case r.Method == http.MethodDelete:
-				w.WriteHeader(204)
-			case r.Method == http.MethodPost && r.URL.Path == "/containers/create":
-				json.NewDecoder(r.Body).Decode(&created)
-				writeJSON(w, 201, map[string]string{"Id": "new"})
-			default:
-				writeError(w, 404, "not found")
-			}
-		})}
-		go fake.Serve(ln)
-		(&agent{docker: NewDocker(sock), volumesDir: volumes}).healEnv(context.Background(), "abc12345")
-		fake.Close()
-		if made := created.Env != nil; made != tc.made || slices.Contains(created.Env, "FUNCTION_PERMISSION_LEVEL=2") {
-			t.Errorf("level %s: rebuilt with %v", tc.level, created.Env)
+		created := healedAs(t, data, "TYPE=PAPER", "FUNCTION_PERMISSION_LEVEL=2", noWatchdog)
+		if made := created != nil; made != tc.made || slices.Contains(created, "FUNCTION_PERMISSION_LEVEL=2") {
+			t.Errorf("level %s: rebuilt with %v", tc.level, created)
 		}
 	}
+}
+
+// healedAs is the env a start gives the server abc12345, built with env, whose
+// files are in data; nil if it keeps its container.
+func healedAs(t *testing.T, data string, env ...string) []string {
+	t.Helper()
+	docker, created := fakeServerDocker(t, data, env)
+	(&agent{docker: docker, volumesDir: filepath.Dir(filepath.Dir(data))}).healEnv(context.Background(), "abc12345")
+	return *created
+}
+
+// fakeServerDocker has the server abc12345, built with env; the env of a
+// container made in its place lands in created.
+func fakeServerDocker(t *testing.T, data string, env []string) (docker *Docker, created *[]string) {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created = new([]string)
+	fake := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/volumes/mc-abc12345":
+			writeJSON(w, 200, map[string]string{"Mountpoint": data})
+		case r.Method == http.MethodGet && r.URL.Path == "/containers/mc-abc12345/json":
+			writeJSON(w, 200, map[string]any{"Config": map[string]any{"Env": env}})
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/images/"):
+			writeJSON(w, 200, map[string]any{})
+		case r.Method == http.MethodDelete, r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/stop"):
+			w.WriteHeader(204)
+		case r.Method == http.MethodPost && r.URL.Path == "/containers/create":
+			var spec struct{ Env []string }
+			json.NewDecoder(r.Body).Decode(&spec)
+			*created = spec.Env
+			writeJSON(w, 201, map[string]string{"Id": "new"})
+		default:
+			writeError(w, 404, "not found")
+		}
+	})}
+	go fake.Serve(ln)
+	t.Cleanup(func() { fake.Close() })
+	return NewDocker(sock), created
 }
 
 func TestUnlinkingPutsOurFunctionLevelBack(t *testing.T) {
