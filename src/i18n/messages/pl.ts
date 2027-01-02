@@ -1325,7 +1325,7 @@ const pl = {
     unzipConfirm: "Rozpakować {name} w tym folderze? Pliki o tych samych nazwach zostaną zastąpione.",
     unzipped: "Rozpakowano. Plików: {n}.",
     runningWarn: "Serwer jest włączony. Zanim podmienisz albo usuniesz świat, zatrzymaj serwer, inaczej zapisze stary świat z powrotem.",
-    settingsNote: "Opis, tryb gry, poziom trudności, PvP i białą listę ustawiasz w Ustawieniach: przy starcie mają pierwszeństwo przed server.properties.",
+    settingsNote: "Opis, tryb gry, poziom trudności, PvP, białą listę i pole widzenia (view-distance) ustawiasz w Ustawieniach: przy starcie mają pierwszeństwo przed server.properties.",
     restartNote: "Zmiany w konfiguracji i pluginach działają po ponownym uruchomieniu serwera.",
     readOnly: "Serwer jest zawieszony: pliki możesz tylko pobierać.",
     pluginsIgnored: "Ten serwer nie wczytuje pluginów, więc pliki w tym folderze nic nie zmienią. Pluginy działają tylko na zwykłym serwerze (Paper). Na serwerze z modami dodawaj mody.",

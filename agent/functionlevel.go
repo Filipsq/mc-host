@@ -51,33 +51,39 @@ func keepFunctionLevel(env []string, owner int) ([]string, string) {
 
 // functionLevel is the level in the text of a server.properties; 0 if it has none that Minecraft takes.
 func functionLevel(props string) int {
-	level := 0
-	for _, line := range strings.Split(props, "\n") {
-		if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == functionLevelProp {
-			level, _ = strconv.Atoi(strings.TrimSpace(v)) // the last one counts, as in Java
-		}
-	}
+	level := numberProp(props, functionLevelProp)
 	if level < 1 || level > 4 {
 		return 0
 	}
 	return level
 }
 
-// ownerFunctionLevel is functionLevel of the server's file; 0 if it can't be read.
-func (a *agent) ownerFunctionLevel(ctx context.Context, id string) int {
+// numberProp is a number in the text of a server.properties; 0 if it isn't there or isn't one.
+func numberProp(props, key string) int {
+	n := 0
+	for _, line := range strings.Split(props, "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == key {
+			n, _ = strconv.Atoi(strings.TrimSpace(v)) // the last one counts, as in Java
+		}
+	}
+	return n
+}
+
+// ownerProperties is the text of the server's server.properties; "" if it can't be read.
+func (a *agent) ownerProperties(ctx context.Context, id string) string {
 	if a.volumesDir == "" || a.docker == nil {
-		return 0
+		return ""
 	}
 	s, err := a.openFiles(ctx, id)
 	if err != nil {
-		return 0
+		return ""
 	}
 	defer s.Close()
 	props, err := s.readProperties()
 	if err != nil {
-		return 0
+		return ""
 	}
-	return functionLevel(props)
+	return props
 }
 
 func (s *serverFiles) readProperties() (string, error) {
@@ -103,13 +109,19 @@ func (s *serverFiles) dropLinksLevel() {
 	if functionLevel(props) != linksLevel {
 		return
 	}
-	lines := strings.Split(props, "\n")
-	for i, line := range lines {
-		if k, _, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == functionLevelProp {
-			lines[i] = functionLevelProp + "=2"
-		}
-	}
-	if _, err := s.writeFile("server.properties", strings.NewReader(strings.Join(lines, "\n"))); err != nil {
+	if err := s.writeNumberProp(props, functionLevelProp, 2); err != nil {
 		log.Printf("function level %s: %v", s.id, err)
 	}
+}
+
+// writeNumberProp writes props, the server.properties just read, back with key at n.
+func (s *serverFiles) writeNumberProp(props, key string, n int) error {
+	lines := strings.Split(props, "\n")
+	for i, line := range lines {
+		if k, _, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == key {
+			lines[i] = key + "=" + strconv.Itoa(n)
+		}
+	}
+	_, err := s.writeFile("server.properties", strings.NewReader(strings.Join(lines, "\n")))
+	return err
 }
